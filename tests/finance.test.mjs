@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const require = createRequire(import.meta.url);
+
+// Run the actual repositories and analytics against isolated SQLite data.
+// The production database is never opened.
+function createFixture() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(resolve(root, 'src/db/migrations/001_initial_schema.sql'), 'utf8'));
+  const bindings = (values) => Object.fromEntries(values.map((value, index) => [`$${index + 1}`, value]));
+  const bridge = {
+    async select(query, values = []) { return sqlite.prepare(query).all(bindings(values)); },
+    async execute(query, values = []) { return { rowsAffected: sqlite.prepare(query).run(bindings(values)).changes }; },
+  };
+  const modules = new Map();
+  const load = (filename) => {
+    if (modules.has(filename)) return modules.get(filename).exports;
+    const module = { exports: {} };
+    modules.set(filename, module);
+    const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.CommonJS },
+    });
+    runInNewContext(outputText, {
+      module, exports: module.exports, window: { __TAURI_INTERNALS__: {} }, crypto: globalThis.crypto,
+      require: (specifier) => {
+        if (specifier === '@tauri-apps/plugin-sql') return { default: { async load() { return bridge; } } };
+        if (specifier === 'date-fns') return require(specifier);
+        assert.ok(specifier.startsWith('.'), `Unexpected dependency: ${specifier}`);
+        return load(resolve(dirname(filename), `${specifier}.ts`));
+      },
+    }, { filename });
+    return module.exports;
+  };
+  return {
+    sqlite,
+    ...load(resolve(root, 'src/repositories/AccountRepository.ts')),
+    ...load(resolve(root, 'src/repositories/TransactionRepository.ts')),
+    ...load(resolve(root, 'src/repositories/CategoryRepository.ts')),
+    ...load(resolve(root, 'src/services/AnalyticsService.ts')),
+  };
+}
+
+const transaction = (account, overrides = {}) => ({
+  account_id: account.id, currency: account.currency, type: 'expense', amount: 25,
+  occurred_at: '2026-12-17T12:00:00.000Z', ...overrides,
+});
+
+test('monthly reports keep currencies separate and apply UAH budgets only to UAH', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, transactionRepository, categoryRepository, analyticsService } = fixture;
+  const uah = await accountRepository.create({ name: 'UAH', type: 'cash', currency: 'UAH' });
+  const usd = await accountRepository.create({ name: 'USD', type: 'cash', currency: 'USD' });
+  const category = await categoryRepository.create({ name: 'Food', type: 'expense', monthly_limit: 100 });
+  await transactionRepository.create(transaction(uah, { amount: 80, category_id: category.id }));
+  await transactionRepository.create(transaction(usd, { amount: 900, category_id: category.id }));
+  await transactionRepository.create(transaction(uah, { amount: 200, type: 'income' }));
+  await transactionRepository.create(transaction(usd, { amount: 3000, type: 'income' }));
+  await transactionRepository.create(transaction(uah, { amount: 40, occurred_at: '2026-11-17T12:00:00.000Z' }));
+  await transactionRepository.create(transaction(usd, { amount: 300, occurred_at: '2026-11-17T12:00:00.000Z' }));
+  const local = await analyticsService.getMonthlySummary('2026-12');
+  assert.equal(local.currency, 'UAH');
+  assert.equal(local.totalExpense, 80);
+  assert.equal(local.totalIncome, 200);
+  assert.equal(local.expenseChangePercent, 100);
+  assert.equal(local.dailySeries[16].expense, 80);
+  assert.equal(local.budgetProgress[0].limitUsagePercent, 80);
+  const foreign = await analyticsService.getMonthlySummary('2026-12', 'USD');
+  assert.equal(foreign.totalExpense, 900);
+  assert.equal(foreign.totalIncome, 3000);
+  assert.equal(foreign.expenseChangePercent, 200);
+  assert.equal(foreign.byCategory[0].monthlyLimit, null);
+  assert.equal(foreign.budgetProgress.length, 0);
+});
+
+test('valid transfers move balance once and never count as income or expense', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, transactionRepository, analyticsService } = fixture;
+  const source = await accountRepository.create({ name: 'Source', type: 'card', currency: 'USD', initial_balance: 100 });
+  const target = await accountRepository.create({ name: 'Target', type: 'cash', currency: 'USD', initial_balance: 10 });
+  const saved = await transactionRepository.create(transaction(source, { type: 'transfer', to_account_id: target.id }));
+  let balances = await accountRepository.findAllWithBalances();
+  assert.equal(balances.find((a) => a.id === source.id).current_balance, 75);
+  assert.equal(balances.find((a) => a.id === target.id).current_balance, 35);
+  const summary = await analyticsService.getMonthlySummary('2026-12', 'USD');
+  assert.equal(summary.totalIncome, 0);
+  assert.equal(summary.totalExpense, 0);
+  assert.equal(summary.byCategory.length, 0);
+  assert.ok(summary.dailySeries.every((day) => day.income === 0 && day.expense === 0));
+  await transactionRepository.softDelete(saved.id);
+  balances = await accountRepository.findAllWithBalances();
+  assert.equal(balances.find((a) => a.id === source.id).current_balance, 100);
+  assert.equal(balances.find((a) => a.id === target.id).current_balance, 10);
+});
+
+test('invalid transfers and amounts are rejected without writing rows', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, transactionRepository } = fixture;
+  const source = await accountRepository.create({ name: 'UAH', type: 'cash', currency: 'UAH' });
+  const foreign = await accountRepository.create({ name: 'USD', type: 'cash', currency: 'USD' });
+  for (const to_account_id of [null, source.id, foreign.id, 'missing']) {
+    await assert.rejects(transactionRepository.create(transaction(source, { type: 'transfer', to_account_id })));
+  }
+  for (const amount of [0, -25, NaN, Infinity]) {
+    await assert.rejects(transactionRepository.create(transaction(source, { amount })));
+  }
+  await assert.rejects(transactionRepository.create(transaction(source, { currency: 'USD' })));
+  assert.equal((await transactionRepository.findFiltered({ limit: null })).length, 0);
+});
+
+test('monthly totals include transactions beyond the old 5000-row cap', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, analyticsService, sqlite } = fixture;
+  const account = await accountRepository.create({ name: 'Cash', type: 'cash' });
+  const insert = sqlite.prepare(`INSERT INTO transactions
+    (id, account_id, type, amount, currency, occurred_at, description, created_at, updated_at, sync_status)
+    VALUES (?, ?, 'expense', 1, 'UAH', '2026-12-17T12:00:00.000Z', '', '2026-12-17', '2026-12-17', 'pending')`);
+  sqlite.exec('BEGIN');
+  for (let index = 0; index < 5001; index += 1) insert.run(`entry-${index}`, account.id);
+  sqlite.exec('COMMIT');
+  const summary = await analyticsService.getMonthlySummary('2026-12');
+  assert.equal(summary.totalExpense, 5001);
+  assert.equal(summary.dailySeries[16].expense, 5001);
+});

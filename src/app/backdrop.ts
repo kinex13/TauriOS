@@ -1,0 +1,272 @@
+import type React from 'react';
+
+export type BackdropPreset = 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'custom';
+export type GlassLevel = 'solid' | 'frosted' | 'airy';
+
+export interface BackdropSettings {
+  preset: BackdropPreset;
+  customImage: string | null;
+  glass: GlassLevel;
+  blur: number; // backdrop image blur: 0 - 24 px
+  scrim: number; // backdrop readability scrim: 0 - 75 %
+  cardTransparency: number; // 0 - 80 % (alpha = 1 - pct/100)
+  railTransparency: number; // 0 - 80 %
+  cardBlur: number; // frosted card blur: 0 - 28 px
+  autoHideRail: boolean;
+}
+
+export const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
+
+export const GLASS_PRESETS: Record<
+  GlassLevel,
+  { cardTransparency: number; railTransparency: number; cardBlur: number }
+> = {
+  airy: { cardTransparency: 66, railTransparency: 68, cardBlur: 20 },
+  frosted: { cardTransparency: 44, railTransparency: 48, cardBlur: 18 },
+  solid: { cardTransparency: 14, railTransparency: 16, cardBlur: 10 },
+};
+
+export const DEFAULT_BACKDROP: BackdropSettings = {
+  preset: 'ocean',
+  customImage: null,
+  glass: 'frosted',
+  blur: 6,
+  scrim: 32,
+  cardTransparency: 44,
+  railTransparency: 48,
+  cardBlur: 18,
+  autoHideRail: true,
+};
+
+const OCEAN_SVG_DARK = encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#071318"/>
+        <stop offset="45%" stop-color="#0d2229"/>
+        <stop offset="100%" stop-color="#09151a"/>
+      </linearGradient>
+      <radialGradient id="glow1" cx="72%" cy="22%" r="48%">
+        <stop offset="0%" stop-color="#3a7d7b" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#0d2229" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="glow2" cx="18%" cy="76%" r="52%">
+        <stop offset="0%" stop-color="#1e4954" stop-opacity="0.5"/>
+        <stop offset="100%" stop-color="#071318" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="crest1" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#7dd3c8" stop-opacity="0.06"/>
+        <stop offset="50%" stop-color="#99e2d8" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#5db8ad" stop-opacity="0.05"/>
+      </linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bg)"/>
+    <rect width="1600" height="900" fill="url(#glow1)"/>
+    <rect width="1600" height="900" fill="url(#glow2)"/>
+    <path d="M0,490 C280,410 490,560 820,470 C1140,385 1340,475 1600,390 L1600,900 L0,900 Z" fill="#0b1d24" fill-opacity="0.72"/>
+    <path d="M0,560 C340,475 610,635 980,530 C1260,450 1440,510 1600,470 L1600,900 L0,900 Z" fill="#071419" fill-opacity="0.82"/>
+    <path d="M-40,445 C290,360 540,520 880,425 C1190,340 1390,425 1640,340" fill="none" stroke="url(#crest1)" stroke-width="42" stroke-linecap="round"/>
+    <path d="M-40,565 C340,480 610,640 980,535 C1260,455 1440,515 1640,475" fill="none" stroke="url(#crest1)" stroke-width="18" stroke-linecap="round"/>
+  </svg>`
+);
+
+const OCEAN_SVG_LIGHT = encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#d8e4e3"/>
+        <stop offset="50%" stop-color="#c4d6d6"/>
+        <stop offset="100%" stop-color="#d4dfd9"/>
+      </linearGradient>
+      <radialGradient id="glow1" cx="74%" cy="22%" r="50%">
+        <stop offset="0%" stop-color="#8abdb5" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#c4d6d6" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="glow2" cx="22%" cy="78%" r="50%">
+        <stop offset="0%" stop-color="#96b9c2" stop-opacity="0.4"/>
+        <stop offset="100%" stop-color="#d8e4e3" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bg)"/>
+    <rect width="1600" height="900" fill="url(#glow1)"/>
+    <rect width="1600" height="900" fill="url(#glow2)"/>
+    <path d="M0,510 C300,430 560,570 900,480 C1200,400 1390,480 1600,415 L1600,900 L0,900 Z" fill="#b7ccca" fill-opacity="0.55"/>
+    <path d="M0,600 C360,520 660,645 1020,560 C1280,500 1460,545 1600,510 L1600,900 L0,900 Z" fill="#adc3c0" fill-opacity="0.6"/>
+  </svg>`
+);
+
+export interface BackdropPresetMeta {
+  id: Exclude<BackdropPreset, 'custom'>;
+  labelEn: string;
+  labelRu: string;
+  labelUk: string;
+  swatch: string;
+  getStyle: (theme: 'light' | 'dark') => React.CSSProperties;
+}
+
+export const BACKDROP_PRESETS: BackdropPresetMeta[] = [
+  {
+    id: 'solid',
+    labelEn: 'Minimal',
+    labelRu: 'Чистый',
+    labelUk: 'Мінімал',
+    swatch: 'linear-gradient(135deg, rgb(var(--canvas)) 0%, rgb(var(--inset)) 100%)',
+    getStyle: () => ({}),
+  },
+  {
+    id: 'ocean',
+    labelEn: 'Ocean',
+    labelRu: 'Океан',
+    labelUk: 'Океан',
+    swatch: 'linear-gradient(135deg, #0b2027 0%, #24575c 55%, #0a171c 100%)',
+    getStyle: (theme) => ({
+      backgroundImage: `url("data:image/svg+xml,${theme === 'dark' ? OCEAN_SVG_DARK : OCEAN_SVG_LIGHT}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    }),
+  },
+  {
+    id: 'sage',
+    labelEn: 'Sage Mist',
+    labelRu: 'Шалфей',
+    labelUk: 'Шавлія',
+    swatch: 'linear-gradient(135deg, #1b2f24 0%, #528466 55%, #16221c 100%)',
+    getStyle: (theme) => ({
+      backgroundImage:
+        theme === 'dark'
+          ? 'radial-gradient(circle at 18% 20%, rgba(114, 184, 138, 0.34), transparent 52%), radial-gradient(circle at 82% 78%, rgba(74, 134, 110, 0.28), transparent 55%), linear-gradient(135deg, #0c1410 0%, #14211a 50%, #0d1512 100%)'
+          : 'radial-gradient(circle at 18% 20%, rgba(132, 198, 152, 0.45), transparent 52%), radial-gradient(circle at 82% 78%, rgba(154, 206, 178, 0.38), transparent 55%), linear-gradient(135deg, #dde6df 0%, #d3dfd6 50%, #dfe5df 100%)',
+    }),
+  },
+  {
+    id: 'aurora',
+    labelEn: 'Aurora',
+    labelRu: 'Аврора',
+    labelUk: 'Аврора',
+    swatch: 'linear-gradient(135deg, #10252a 0%, #2d6a64 48%, #2b3863 100%)',
+    getStyle: (theme) => ({
+      backgroundImage:
+        theme === 'dark'
+          ? 'radial-gradient(circle at 22% 24%, rgba(56, 189, 168, 0.32), transparent 50%), radial-gradient(circle at 78% 28%, rgba(99, 102, 241, 0.26), transparent 48%), radial-gradient(circle at 50% 85%, rgba(20, 83, 75, 0.35), transparent 55%), linear-gradient(145deg, #090e14 0%, #0f1b24 55%, #0b1018 100%)'
+          : 'radial-gradient(circle at 22% 24%, rgba(94, 204, 186, 0.38), transparent 50%), radial-gradient(circle at 78% 28%, rgba(140, 148, 246, 0.3), transparent 48%), linear-gradient(145deg, #dae6e6 0%, #d8dfeb 55%, #dce4e2 100%)',
+    }),
+  },
+  {
+    id: 'dusk',
+    labelEn: 'Warm Dusk',
+    labelRu: 'Закат',
+    labelUk: 'Захід',
+    swatch: 'linear-gradient(135deg, #271b18 0%, #7c4d3e 52%, #1d1a22 100%)',
+    getStyle: (theme) => ({
+      backgroundImage:
+        theme === 'dark'
+          ? 'radial-gradient(circle at 75% 22%, rgba(217, 130, 96, 0.28), transparent 50%), radial-gradient(circle at 20% 78%, rgba(124, 96, 152, 0.24), transparent 52%), linear-gradient(135deg, #120e0e 0%, #1c1618 55%, #111115 100%)'
+          : 'radial-gradient(circle at 75% 22%, rgba(232, 168, 138, 0.42), transparent 50%), radial-gradient(circle at 20% 78%, rgba(178, 164, 206, 0.35), transparent 52%), linear-gradient(135deg, #eae2dd 0%, #e4dcd9 55%, #e3e0e4 100%)',
+    }),
+  },
+];
+
+const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
+
+export function loadBackdropSettings(): BackdropSettings {
+  try {
+    const raw = localStorage.getItem(BACKDROP_STORAGE_KEY);
+    if (!raw) return DEFAULT_BACKDROP;
+    const parsed = JSON.parse(raw) as Partial<BackdropSettings>;
+    const validPresets: BackdropPreset[] = ['solid', 'ocean', 'sage', 'aurora', 'dusk', 'custom'];
+    const validGlass: GlassLevel[] = ['solid', 'frosted', 'airy'];
+    const preset = validPresets.includes(parsed.preset as BackdropPreset)
+      ? (parsed.preset as BackdropPreset)
+      : DEFAULT_BACKDROP.preset;
+    const glass = validGlass.includes(parsed.glass as GlassLevel)
+      ? (parsed.glass as GlassLevel)
+      : DEFAULT_BACKDROP.glass;
+    const fallbackGlass = GLASS_PRESETS[glass];
+    const customImage =
+      typeof parsed.customImage === 'string' && parsed.customImage.startsWith('data:image/')
+        ? parsed.customImage
+        : null;
+
+    return {
+      preset: preset === 'custom' && !customImage ? 'ocean' : preset,
+      customImage,
+      glass,
+      blur: typeof parsed.blur === 'number' ? clamp(parsed.blur, 0, 24) : DEFAULT_BACKDROP.blur,
+      scrim: typeof parsed.scrim === 'number' ? clamp(parsed.scrim, 0, 75) : DEFAULT_BACKDROP.scrim,
+      cardTransparency:
+        typeof parsed.cardTransparency === 'number'
+          ? clamp(parsed.cardTransparency, 0, 80)
+          : fallbackGlass.cardTransparency,
+      railTransparency:
+        typeof parsed.railTransparency === 'number'
+          ? clamp(parsed.railTransparency, 0, 80)
+          : fallbackGlass.railTransparency,
+      cardBlur:
+        typeof parsed.cardBlur === 'number'
+          ? clamp(parsed.cardBlur, 0, 28)
+          : fallbackGlass.cardBlur,
+      autoHideRail: typeof parsed.autoHideRail === 'boolean' ? parsed.autoHideRail : true,
+    };
+  } catch {
+    return DEFAULT_BACKDROP;
+  }
+}
+
+export function saveBackdropSettings(settings: BackdropSettings): void {
+  try {
+    localStorage.setItem(BACKDROP_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function applyBackdropCssTokens(settings: BackdropSettings): void {
+  const root = document.documentElement;
+  const isRich = settings.preset !== 'solid';
+  root.setAttribute('data-backdrop', isRich ? 'rich' : 'solid');
+
+  const cardAlpha = Math.max(0.16, 1 - settings.cardTransparency / 100);
+  const insetAlpha = Math.max(0.12, cardAlpha * 0.78);
+  const railAlpha = Math.max(0.16, 1 - settings.railTransparency / 100);
+
+  root.style.setProperty('--card-alpha', cardAlpha.toFixed(2));
+  root.style.setProperty('--inset-alpha', insetAlpha.toFixed(2));
+  root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
+  root.style.setProperty('--card-blur', `${clamp(settings.cardBlur, 0, 28)}px`);
+}
+
+export async function compressImageToDataUrl(file: File): Promise<string> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл изображения.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Неверный формат изображения.'));
+    image.src = rawUrl;
+  });
+
+  const maxDim = 1920;
+  const ratio = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const width = Math.max(1, Math.round(img.width * ratio));
+  const height = Math.max(1, Math.round(img.height * ratio));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return rawUrl;
+  ctx.drawImage(img, 0, 0, width, height);
+
+  let quality = 0.84;
+  let output = canvas.toDataURL('image/jpeg', quality);
+  while (output.length > 520_000 && quality > 0.5) {
+    quality -= 0.1;
+    output = canvas.toDataURL('image/jpeg', quality);
+  }
+  return output;
+}

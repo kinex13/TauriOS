@@ -1,0 +1,231 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Tauri OS — Soft Sage design system
+ * Calm neutral surfaces, rounded cards, hairline borders and one pastel-green accent.
+ * All colors are RGB channels so Tailwind opacity modifiers work (bg-accent/20).
+ */
+@layer base {
+  :root {
+    --canvas: 232 232 230;
+    --card: 245 245 243;
+    --inset: 236 236 233;
+    --ink: 24 24 23;
+    --muted: 118 118 114;
+    --faint: 160 160 156;
+    --line: 226 226 222;
+    --accent: 167 214 178;
+    --accent-ink: 58 138 88;
+    --info: 128 124 236;
+    --danger: 226 124 102;
+    --warn: 214 152 60;
+    --hatch: 24 24 23;
+    --hatch-alpha: 0.13;
+    --tooltip: 24 24 23;
+    --tooltip-ink: 245 245 243;
+    --card-sheen: 0.55;
+    color-scheme: light;
+  }
+
+  :root.dark {
+    --canvas: 13 14 15;
+    --card: 22 23 25;
+    --inset: 30 32 34;
+    --ink: 236 236 232;
+    --muted: 142 144 146;
+    --faint: 96 99 102;
+    --line: 39 41 44;
+    --accent: 124 190 142;
+    --accent-ink: 142 210 160;
+    --info: 152 148 246;
+    --danger: 238 136 114;
+    --warn: 230 178 92;
+    --hatch: 236 236 232;
+    --hatch-alpha: 0.12;
+    --tooltip: 244 244 240;
+    --tooltip-ink: 22 23 25;
+    --card-sheen: 0.06;
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: rgb(var(--canvas));
+    color: rgb(var(--ink));
+    font-family: 'Urbanist Variable', 'Urbanist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-feature-settings: 'tnum' 0;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* Smooth GPU atomic crossfade when switching Light / Dark theme */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 170ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background-color: rgb(var(--ink) / 0.12); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--ink) / 0.24); }
+
+  input, textarea, select { color: rgb(var(--ink)); }
+  input::placeholder, textarea::placeholder { color: rgb(var(--faint)); }
+  select option { background: rgb(var(--card)); color: rgb(var(--ink)); }
+  input[type="date"], input[type="time"] {
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.15s ease;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover,
+  input[type="time"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+}
+
+/* Shell, accessibility and responsive behaviour */
+.lifeos-shell { height: 100dvh; }
+.lifeos-shell :focus-visible { outline: 2px solid rgb(var(--accent-ink)); outline-offset: 3px; border-radius: 8px; }
+.lifeos-shell input:focus-visible,
+.lifeos-shell textarea:focus-visible {
+  outline: none;
+}
+.search-shell {
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.search-shell:focus-within {
+  border-color: rgb(var(--accent-ink) / 0.72);
+  box-shadow: 0 0 0 2px rgb(var(--accent-ink) / 0.22);
+}
+.search-shell input:focus,
+.search-shell input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.lifeos-shell button:disabled { cursor: not-allowed; opacity: .55; }
+.lifeos-shell main { min-width: 0; }
+.lifeos-shell main > div, .bento-card, .bento-card-emerald { min-width: 0; }
+.skip-to-content { position: fixed; left: 16px; top: -80px; z-index: 100; padding: 12px 18px; border-radius: 12px; background: rgb(var(--ink)); color: rgb(var(--canvas)); }
+.skip-to-content:focus { top: 12px; }
+.workspace-scroll { scrollbar-gutter: stable; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Old screens used these sizes heavily; Urbanist runs small, so nudge them up a touch. */
+.lifeos-shell main .text-\[10px\] { font-size: 11px; }
+.lifeos-shell main .text-\[10\.5px\] { font-size: 11.5px; }
+.lifeos-shell main .text-\[11px\] { font-size: 12px; }
+.lifeos-shell main .text-xs { font-size: 12.5px; }
+
+/* Compact rail → bottom tab bar on small screens */
+@media (max-width: 767px) {
+  .app-rail {
+    position: fixed; z-index: 70; inset: auto 0 0 0; top: auto !important; width: auto !important; height: auto !important;
+    transform: none !important; opacity: 1 !important;
+    flex-direction: row; justify-content: space-around; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 0; border-width: 1px 0 0; background: rgb(var(--card));
+  }
+  .app-rail .rail-logo, .app-rail .rail-spacer, .app-rail .rail-label { display: none; }
+  .app-rail nav, .app-rail .rail-bottom { flex-direction: row; gap: 4px; padding-top: 0; border-top-width: 0; }
+  .workspace-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom)); scrollbar-gutter: auto; }
+  .window-controls { display: none; }
+  .lifeos-shell main :is(input, textarea, select) { font-size: 16px; min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@layer utilities {
+  .titlebar-drag { -webkit-app-region: drag; app-region: drag; }
+  .titlebar-no-drag { -webkit-app-region: no-drag; app-region: no-drag; }
+
+  /* Diagonal hatching — chart remainders and the performance strip */
+  .bento-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 4px,
+      rgb(var(--hatch) / var(--hatch-alpha)) 4px 5.5px
+    );
+  }
+
+  .bento-divider { height: 1px; width: 100%; background: rgb(var(--line)); }
+
+  /* Card — soft, rounded, quiet border (no transform transition conflict with JS animations) */
+  .bento-card,
+  .bento-card-emerald {
+    background: rgb(var(--card));
+    border: 1px solid rgb(var(--line) / 0.7);
+    border-radius: 22px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
+    transition: border-color .16s ease, box-shadow .16s ease;
+  }
+  .bento-card:hover,
+  .bento-card-emerald:hover {
+    border-color: rgb(var(--line));
+    box-shadow: 0 6px 24px -14px rgb(0 0 0 / 0.18);
+  }
+
+  /* Nested surface (quick actions, inputs, inner panels) */
+  .bento-inner {
+    background: rgb(var(--inset));
+    border: 1px solid rgb(var(--line) / 0.6);
+    border-radius: 14px;
+    transition: border-color .15s ease;
+  }
+  .bento-inner:hover { border-color: rgb(var(--line)); }
+
+  .bento-row { border-radius: 12px; transition: background-color .15s ease; }
+  .bento-row:hover { background: rgb(var(--inset)); }
+
+  /* Small pill used for "Last 7 Days" selectors and filters */
+  .soft-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border-radius: 10px; padding: 5px 10px; font-size: 12px;
+    background: rgb(var(--inset)); color: rgb(var(--muted));
+    border: 1px solid rgb(var(--line) / 0.7);
+  }
+
+  .glass-bar {
+    background: rgb(var(--card));
+    border-color: rgb(var(--line) / 0.7);
+  }
+}
+
+/* Frosted glass elevation when a workspace backdrop is active */
+:root[data-backdrop="rich"] .bento-card,
+:root[data-backdrop="rich"] .bento-card-emerald {
+  background: rgb(var(--card) / var(--card-alpha, 0.56));
+  backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  border-color: rgb(var(--ink) / 0.11);
+  box-shadow: 0 10px 30px -16px rgb(0 0 0 / 0.36), inset 0 1px 0 0 rgb(255 255 255 / var(--card-sheen, 0.06));
+}
+
+:root[data-backdrop="rich"] .bento-card:hover,
+:root[data-backdrop="rich"] .bento-card-emerald:hover {
+  border-color: rgb(var(--ink) / 0.18);
+}
+
+:root[data-backdrop="rich"] .bento-inner {
+  background: rgb(var(--inset) / var(--inset-alpha, 0.44));
+  border-color: rgb(var(--ink) / 0.08);
+}
+
+:root[data-backdrop="rich"] .glass-bar {
+  background: rgb(var(--card) / var(--rail-alpha, 0.52));
+  backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  border-color: rgb(var(--ink) / 0.11);
+}
