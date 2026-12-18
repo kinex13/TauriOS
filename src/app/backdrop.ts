@@ -21,20 +21,20 @@ export const GLASS_PRESETS: Record<
   GlassLevel,
   { cardTransparency: number; railTransparency: number; cardBlur: number }
 > = {
-  airy: { cardTransparency: 66, railTransparency: 68, cardBlur: 12 },
-  frosted: { cardTransparency: 44, railTransparency: 48, cardBlur: 10 },
-  solid: { cardTransparency: 14, railTransparency: 16, cardBlur: 8 },
+  airy: { cardTransparency: 22, railTransparency: 46, cardBlur: 16 },
+  frosted: { cardTransparency: 12, railTransparency: 36, cardBlur: 14 },
+  solid: { cardTransparency: 4, railTransparency: 14, cardBlur: 10 },
 };
 
 export const DEFAULT_BACKDROP: BackdropSettings = {
   preset: 'ocean',
   customImage: null,
   glass: 'frosted',
-  blur: 6,
+  blur: 4,
   scrim: 32,
-  cardTransparency: 44,
-  railTransparency: 48,
-  cardBlur: 10,
+  cardTransparency: 12,
+  railTransparency: 36,
+  cardBlur: 14,
   autoHideRail: true,
 };
 
@@ -225,16 +225,16 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   const isRich = settings.preset !== 'solid';
   root.setAttribute('data-backdrop', isRich ? 'rich' : 'solid');
 
-  const cardAlpha = Math.max(0.16, 1 - settings.cardTransparency / 100);
-  const insetAlpha = Math.max(0.12, cardAlpha * 0.78);
-  const railAlpha = Math.max(0.16, 1 - settings.railTransparency / 100);
+  // BentoCards use blur-free translucent fill (default 0.88 alpha) to keep WebView2 at 60-120fps
+  const cardAlpha = Math.max(0.62, 1 - settings.cardTransparency / 100);
+  const insetAlpha = Math.max(0.5, cardAlpha * 0.84);
+  const railAlpha = Math.max(0.24, 1 - settings.railTransparency / 100);
 
   root.style.setProperty('--card-alpha', cardAlpha.toFixed(2));
   root.style.setProperty('--inset-alpha', insetAlpha.toFixed(2));
   root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
-  const clampedBlur = clamp(settings.cardBlur, 0, 24);
+  const clampedBlur = clamp(settings.cardBlur, 0, 20);
   root.style.setProperty('--rail-blur', `${clampedBlur}px`);
-  root.style.setProperty('--card-blur', `${Math.min(12, clampedBlur)}px`);
 }
 
 export async function compressImageToDataUrl(file: File): Promise<string> {

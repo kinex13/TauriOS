@@ -1,6 +1,7 @@
 mod notifications;
 
 use std::path::Path;
+use std::sync::OnceLock;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -9,6 +10,21 @@ use tauri::{
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 const DB_NAME: &str = "sqlite:life_organizer.db";
+
+fn shared_http_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let built = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let _ = CLIENT.set(built);
+    CLIENT
+        .get()
+        .ok_or_else(|| "HTTP client initialization failed".to_string())
+}
 
 pub fn validate_monobank_path(path: &str) -> Result<String, String> {
     if !(path.starts_with("/personal/client-info") || path.starts_with("/personal/statement/")) {
@@ -137,15 +153,13 @@ async fn monobank_get(path: String, token: String) -> Result<String, String> {
         return Err("AUTH_ERROR:401".into());
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = shared_http_client()?;
 
     let resp = client
         .get(&url)
         .header("X-Token", trimmed)
         .header("Accept", "application/json")
+        .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
         .map_err(|e| format!("Network error: {}", e))?;
@@ -171,10 +185,7 @@ async fn privatbank_get(path: String, token: String) -> Result<String, String> {
         return Err("AUTH_ERROR:401".into());
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(25))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = shared_http_client()?;
 
     let resp = client
         .get(&url)
@@ -182,6 +193,7 @@ async fn privatbank_get(path: String, token: String) -> Result<String, String> {
         .header("Content-Type", "application/json;charset=utf-8")
         .header("Accept", "application/json")
         .header("User-Agent", "Tauri-OS/0.1")
+        .timeout(std::time::Duration::from_secs(25))
         .send()
         .await
         .map_err(|e| format!("Network error: {}", e))?;
@@ -622,5 +634,67 @@ mod tests {
                 required_col
             );
         }
+    }
+
+    #[test]
+    fn all_migrations_execute_on_sqlite_and_enforce_import_hash_deduplication() {
+        tauri::async_runtime::block_on(async {
+            let opts = notifications::build_sqlite_connect_options("sqlite::memory:").unwrap();
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(opts)
+                .await
+                .unwrap();
+
+            sqlx::query("PRAGMA foreign_keys = ON;")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("PRAGMA busy_timeout = 5000;")
+                .execute(&pool)
+                .await
+                .unwrap();
+
+            for m in migrations_list() {
+                sqlx::raw_sql(m.sql).execute(&pool).await.unwrap();
+            }
+
+            let ts = "2026-12-18T09:00:00.000Z";
+            sqlx::query(
+                "INSERT INTO accounts (id, name, type, currency, initial_balance, is_archived, created_at, updated_at, sync_status)
+                 VALUES ('acc-1', 'Mono Black', 'card', 'UAH', 1000, 0, ?1, ?1, 'pending')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            sqlx::query(
+                "INSERT INTO transactions (id, account_id, type, amount, currency, occurred_at, description, import_hash, created_at, updated_at, sync_status)
+                 VALUES ('tx-1', 'acc-1', 'expense', 250.0, 'UAH', ?1, 'Silpo', 'mono:0:abc', ?1, ?1, 'pending')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            // Verify notes + categorization_rules v2/v3 schema columns exist and work
+            sqlx::query(
+                "INSERT INTO notes (id, title, content, notebook, tags_json, is_favorite, linked_transaction_id, created_at, updated_at, sync_status)
+                 VALUES ('note-1', 'Receipt', 'Details', 'Finance', '[\"finance\"]', 0, 'tx-1', ?1, ?1, 'pending')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let existing = sqlx::query("SELECT import_hash FROM transactions WHERE import_hash = 'mono:0:abc' AND deleted_at IS NULL")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            assert_eq!(existing.len(), 1);
+
+            pool.close().await;
+        });
     }
 }

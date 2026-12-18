@@ -373,6 +373,14 @@ function parseWhatsAppPayload(rawText: string): MessengerMessage[] {
 }
 
 class MessengerSyncService {
+  private syncingChannels = new Set<MessengerChannel>();
+  private batchSyncing = false;
+
+  isBusy(channel?: MessengerChannel): boolean {
+    if (channel) return this.syncingChannels.has(channel);
+    return this.batchSyncing || this.syncingChannels.size > 0;
+  }
+
   getState(): MessengerSyncState {
     return readState();
   }
@@ -523,7 +531,31 @@ class MessengerSyncService {
     channel: MessengerChannel,
     locale: Locale = 'ru'
   ): Promise<{ ok: boolean; addedCount: number; message: string }> {
-    const state = readState();
+    if (this.syncingChannels.has(channel)) {
+      return {
+        ok: false,
+        addedCount: 0,
+        message: tr(
+          locale,
+          'Channel sync is already running.',
+          'Синхронизация канала уже выполняется.',
+          'Синхронізація каналу вже триває.'
+        ),
+      };
+    }
+    this.syncingChannels.add(channel);
+    try {
+      return await this.syncChannelLocked(channel, locale);
+    } finally {
+      this.syncingChannels.delete(channel);
+    }
+  }
+
+  private async syncChannelLocked(
+    channel: MessengerChannel,
+    locale: Locale = 'ru'
+  ): Promise<{ ok: boolean; addedCount: number; message: string }> {
+    const initialState = readState();
     const secrets = readSecrets();
     const nowIso = new Date().toISOString();
 
@@ -534,8 +566,8 @@ class MessengerSyncService {
         'Синхронизация работает в десктопном приложении Tauri.',
         'Синхронізація працює в десктопному додатку Tauri.'
       );
-      state.channels[channel].lastError = msg;
-      saveState(state);
+      initialState.channels[channel].lastError = msg;
+      saveState(initialState);
       return { ok: false, addedCount: 0, message: msg };
     }
 
@@ -551,10 +583,10 @@ class MessengerSyncService {
           query: '',
         });
         const meJson = JSON.parse(meRaw) as { ok?: boolean; result?: { username?: string } };
-        if (meJson.result?.username) {
-          state.channels.telegram.botUsername = `@${meJson.result.username}`;
-        }
-        const offset = state.channels.telegram.lastUpdateId > 0 ? state.channels.telegram.lastUpdateId + 1 : 0;
+        const offset =
+          initialState.channels.telegram.lastUpdateId > 0
+            ? initialState.channels.telegram.lastUpdateId + 1
+            : 0;
         const query = offset > 0 ? `offset=${offset}&limit=25` : 'limit=25';
         const updRaw = await invoke<string>('telegram_api_get', {
           token,
@@ -562,6 +594,12 @@ class MessengerSyncService {
           query,
         });
         const updJson = JSON.parse(updRaw) as { ok?: boolean; result?: unknown[] };
+
+        // Re-read fresh state after async HTTP to preserve concurrent read/dismiss actions
+        const state = readState();
+        if (meJson.result?.username) {
+          state.channels.telegram.botUsername = `@${meJson.result.username}`;
+        }
         const parsed = parseTelegramUpdates(updJson.result ?? [], state.channels.telegram.chatFilter);
         if (parsed.maxUpdateId > state.channels.telegram.lastUpdateId) {
           state.channels.telegram.lastUpdateId = parsed.maxUpdateId;
@@ -579,13 +617,14 @@ class MessengerSyncService {
       }
 
       if (channel === 'gmail') {
-        const cfg = state.channels.gmail;
+        const cfg = initialState.channels.gmail;
         const raw = await invoke<string>('gmail_fetch_feed', {
           email: cfg.mode === 'app_password' ? cfg.email : '',
           appPassword: cfg.mode === 'app_password' ? secrets.gmailAppPassword : '',
           bearerToken: cfg.mode === 'oauth' ? secrets.gmailOauthToken : '',
         });
 
+        const state = readState();
         let incoming: MessengerMessage[] = [];
         if (raw.trim().startsWith('<')) {
           incoming = parseGmailAtomXml(raw);
@@ -621,7 +660,7 @@ class MessengerSyncService {
       }
 
       if (channel === 'signal') {
-        const cfg = state.channels.signal;
+        const cfg = initialState.channels.signal;
         const baseUrl = cfg.bridgeUrl.trim().replace(/\/+$/, '');
         if (!baseUrl) {
           throw new Error(tr(locale, 'Enter Signal REST bridge URL.', 'Укажите URL Signal REST bridge.', 'Вкажіть URL Signal REST bridge.'));
@@ -637,6 +676,7 @@ class MessengerSyncService {
           authValue: secrets.signalApiToken ? `Bearer ${secrets.signalApiToken}` : '',
         });
 
+        const state = readState();
         const incoming = phone ? parseSignalEnvelopes(raw) : [];
         const { merged, addedCount } = mergeMessages(state.messages, incoming);
         state.messages = merged;
@@ -647,7 +687,7 @@ class MessengerSyncService {
       }
 
       // WhatsApp Bridge / Cloud API
-      const wa = state.channels.whatsapp;
+      const wa = initialState.channels.whatsapp;
       const endpoint = wa.endpointUrl.trim();
       if (!endpoint) {
         throw new Error(tr(locale, 'Enter WhatsApp bridge or API URL.', 'Укажите URL WhatsApp bridge или API.', 'Вкажіть URL WhatsApp bridge або API.'));
@@ -657,6 +697,8 @@ class MessengerSyncService {
         authHeader: wa.authHeader.trim(),
         authValue: secrets.whatsappApiToken.trim(),
       });
+
+      const state = readState();
       const incoming = parseWhatsAppPayload(raw);
       const { merged, addedCount } = mergeMessages(state.messages, incoming);
       state.messages = merged;
@@ -671,6 +713,7 @@ class MessengerSyncService {
           : typeof cause === 'string'
           ? cause
           : 'Sync failed';
+      const state = readState();
       state.channels[channel].lastError = errText;
       saveState(state);
       return { ok: false, addedCount: 0, message: errText };
@@ -681,21 +724,29 @@ class MessengerSyncService {
     totalAdded: number;
     results: { channel: MessengerChannel; ok: boolean; addedCount: number; message: string }[];
   }> {
-    const state = readState();
-    const order: MessengerChannel[] = ['telegram', 'whatsapp', 'signal', 'gmail'];
-    const enabled = order.filter((ch) => state.channels[ch].enabled);
-    if (enabled.length === 0) {
+    if (this.batchSyncing) {
       return { totalAdded: 0, results: [] };
     }
+    this.batchSyncing = true;
+    try {
+      const state = readState();
+      const order: MessengerChannel[] = ['telegram', 'whatsapp', 'signal', 'gmail'];
+      const enabled = order.filter((ch) => state.channels[ch].enabled);
+      if (enabled.length === 0) {
+        return { totalAdded: 0, results: [] };
+      }
 
-    const results: { channel: MessengerChannel; ok: boolean; addedCount: number; message: string }[] = [];
-    let totalAdded = 0;
-    for (const ch of enabled) {
-      const res = await this.syncChannel(ch, locale);
-      totalAdded += res.addedCount;
-      results.push({ channel: ch, ...res });
+      const results: { channel: MessengerChannel; ok: boolean; addedCount: number; message: string }[] = [];
+      let totalAdded = 0;
+      for (const ch of enabled) {
+        const res = await this.syncChannel(ch, locale);
+        totalAdded += res.addedCount;
+        results.push({ channel: ch, ...res });
+      }
+      return { totalAdded, results };
+    } finally {
+      this.batchSyncing = false;
     }
-    return { totalAdded, results };
   }
 }
 

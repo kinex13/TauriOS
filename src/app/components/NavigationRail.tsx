@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { HotkeyActionId } from '../hotkeys';
 import { tr } from '../i18n';
-import { usePreferences } from '../LifeOSContext';
+import { useUIStore } from '../../stores';
 import { NAV_ITEMS, NavSection } from '../navigation';
 
 interface NavigationRailProps {
@@ -72,10 +72,11 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(({
   theme,
   onToggleTheme,
 }) => {
-  const { locale, backdrop, hotkeys } = usePreferences();
+  const locale = useUIStore((s) => s.locale);
+  const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
+  const hotkeys = useUIStore((s) => s.hotkeys);
   const [railExpanded, setRailExpanded] = useState(false);
   const leaveTimerRef = useRef<number | null>(null);
-  const autoHide = backdrop.autoHideRail;
   const isExpanded = autoHide && railExpanded;
   const mainNav = NAV_ITEMS.filter((n) => n.id !== 'settings');
 

@@ -104,13 +104,29 @@ export function SoftSelect<T extends string = string>({
       const nextPos = computeMenuPos();
       if (nextPos) setPos(nextPos);
     };
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && triggerRef.current) {
+      ro = new ResizeObserver(onResize);
+      ro.observe(triggerRef.current);
+    }
     window.addEventListener('mousedown', onPointerDown);
     window.addEventListener('resize', onResize);
     window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('keydown', onKeyCapture, true);
     return () => {
+      ro?.disconnect();
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('keydown', onKeyCapture, true);
     };
   }, [open, computeMenuPos]);
 
@@ -231,7 +247,7 @@ export function SoftSelect<T extends string = string>({
                   transformOrigin: pos.openUp ? 'bottom center' : 'top center',
                   willChange: 'transform, opacity',
                 }}
-                className="z-[90] overflow-y-auto rounded-2xl bg-card border border-line shadow-pop p-1.5"
+                className="z-[120] overflow-y-auto rounded-2xl glass-popover border border-line shadow-pop p-1.5"
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;

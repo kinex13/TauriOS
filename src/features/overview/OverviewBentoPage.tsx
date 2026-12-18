@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { useIntegrations, usePreferences, useWorkspace } from '../../app/LifeOSContext';
+import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
 import { BentoCard, CardHeader } from '../../components/bento/BentoCard';
 import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
 import { accountRepository } from '../../repositories/AccountRepository';
@@ -362,7 +363,9 @@ export const OverviewBentoPage: React.FC = () => {
       {/* ── Tasks activity ── */}
       <BentoCard className="col-span-2 md:col-span-6 xl:col-span-5 p-5 md:p-6 flex flex-col gap-5">
         <CardHeader title={t('Tasks Activity', 'Активность задач', 'Активність завдань')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
-        <HatchedBarChart items={activity.items} ticks={activity.ticks} height={176} />
+        <WidgetErrorBoundary>
+          <HatchedBarChart items={activity.items} ticks={activity.ticks} height={176} />
+        </WidgetErrorBoundary>
       </BentoCard>
 
       {/* ── Module status ── */}
@@ -529,10 +532,12 @@ export const OverviewBentoPage: React.FC = () => {
       />
 
       {/* ── Notifications (Messenger & Mail inbox) ── */}
-      <NotificationsCard
-        busy={busy}
-        onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)}
-      />
+      <WidgetErrorBoundary className="col-span-2 md:col-span-3 xl:col-span-4">
+        <NotificationsCard
+          busy={busy}
+          onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)}
+        />
+      </WidgetErrorBoundary>
 
       {/* ── Recent notes (compact 4 cols on xl) ── */}
       <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 flex flex-col gap-3">

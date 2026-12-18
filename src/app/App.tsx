@@ -12,15 +12,10 @@ import { seedService } from '../services/SeedService';
 import { matchesCombo } from './hotkeys';
 import { loadStoredLocale, tr } from './i18n';
 import { Layout } from './Layout';
-import {
-  LifeOSProvider,
-  ThemeMode,
-  useIntegrations,
-  usePreferences,
-  useWorkspace,
-} from './LifeOSContext';
+import { LifeOSProvider, ThemeMode } from './LifeOSContext';
 import { NavSection } from './navigation';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
+import { useFinanceStore, useUIStore } from '../stores';
 
 let initialization: Promise<void> | undefined;
 const initializeData = () =>
@@ -47,9 +42,11 @@ type DocWithViewTransition = Document & {
 };
 
 const GlobalHotkeyListener: React.FC = () => {
-  const { hotkeys, isRecordingHotkey, toggleTheme } = usePreferences();
-  const { navigate, openQuickExpense } = useWorkspace();
-  const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } = useIntegrations();
+  const hotkeys = useUIStore((s) => s.hotkeys);
+  const isRecordingHotkey = useUIStore((s) => s.isRecordingHotkey);
+  const toggleTheme = useUIStore((s) => s.toggleTheme);
+  const navigate = useUIStore((s) => s.navigate);
+  const openQuickExpense = useUIStore((s) => s.openQuickExpense);
 
   useEffect(() => {
     if (!hotkeys.enabled || isRecordingHotkey) return;
@@ -94,6 +91,8 @@ const GlobalHotkeyListener: React.FC = () => {
         openQuickExpense();
       } else if (matchesCombo(e, b.sync_banks)) {
         e.preventDefault();
+        const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } =
+          useFinanceStore.getState();
         if (monobank.connected && !monobank.syncing) void triggerMonobankSync().catch(() => {});
         if (privatbank.connected && !privatbank.syncing) void triggerPrivatBankSync().catch(() => {});
       }
@@ -101,19 +100,7 @@ const GlobalHotkeyListener: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    hotkeys,
-    isRecordingHotkey,
-    navigate,
-    toggleTheme,
-    openQuickExpense,
-    monobank.connected,
-    monobank.syncing,
-    privatbank.connected,
-    privatbank.syncing,
-    triggerMonobankSync,
-    triggerPrivatBankSync,
-  ]);
+  }, [hotkeys, isRecordingHotkey, navigate, toggleTheme, openQuickExpense]);
 
   return null;
 };

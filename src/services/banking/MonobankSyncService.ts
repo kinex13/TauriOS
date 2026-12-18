@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { dbClient } from '../../db/client';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { ruleRepository } from '../../repositories/RuleRepository';
@@ -63,6 +64,14 @@ const DEFAULT_META: MonobankStoredMeta = {
   cooldownUntil: 0,
 };
 
+function computePersistentCooldown(lastSyncAt: string | null, storedCooldown: number): number {
+  const syncTs =
+    lastSyncAt && !Number.isNaN(Date.parse(lastSyncAt))
+      ? Date.parse(lastSyncAt) + COOLDOWN_MS
+      : 0;
+  return Math.max(storedCooldown, syncTs);
+}
+
 function readMeta(): MonobankStoredMeta {
   try {
     const raw = localStorage.getItem(META_KEY);
@@ -71,13 +80,16 @@ function readMeta(): MonobankStoredMeta {
     const syncDays: SyncDaysOption = VALID_SYNC_DAYS.includes(parsed.syncDays as SyncDaysOption)
       ? (parsed.syncDays as SyncDaysOption)
       : 30;
+    const lastSyncAt = parsed.lastSyncAt ?? null;
+    const rawCooldown = typeof parsed.cooldownUntil === 'number' ? parsed.cooldownUntil : 0;
     return {
       clientName: parsed.clientName ?? '',
       accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
       selectedAccountIds: Array.isArray(parsed.selectedAccountIds) ? parsed.selectedAccountIds : [],
       syncDays,
-      lastSyncAt: parsed.lastSyncAt ?? null,
-      cooldownUntil: typeof parsed.cooldownUntil === 'number' ? parsed.cooldownUntil : 0,
+      lastSyncAt,
+      // Enforce strict 60s cooldown on lastSyncAt even after app restart
+      cooldownUntil: computePersistentCooldown(lastSyncAt, rawCooldown),
     };
   } catch {
     return { ...DEFAULT_META };
@@ -144,6 +156,12 @@ function matchCategoryByMcc(
 }
 
 class MonobankSyncService {
+  private isSyncing = false;
+
+  isBusy(): boolean {
+    return this.isSyncing;
+  }
+
   getToken(): string {
     try {
       return localStorage.getItem(TOKEN_KEY) ?? '';
@@ -190,13 +208,21 @@ class MonobankSyncService {
   }
 
   async saveTokenAndConnect(token: string): Promise<MonobankStoredMeta> {
+    if (this.isSyncing) {
+      throw new Error('Синхронизация Monobank уже выполняется. Подождите завершения.');
+    }
     const trimmed = token.trim();
     if (!trimmed) {
       throw new Error('Введите токен Monobank (X-Token).');
     }
 
+    this.isSyncing = true;
     try {
       const prevMeta = readMeta();
+      if (Date.now() < prevMeta.cooldownUntil) {
+        const secLeft = Math.max(1, Math.ceil((prevMeta.cooldownUntil - Date.now()) / 1000));
+        throw new Error(`Лимит Monobank (1 запрос/мин). Подождите ${secLeft} сек.`);
+      }
       const info = await monobankConnector.fetchClientInfo(trimmed);
       const validIds = new Set(info.accounts.map((a) => a.externalId));
       const preservedSelection = prevMeta.selectedAccountIds.filter((id) => validIds.has(id));
@@ -228,6 +254,8 @@ class MonobankSyncService {
         throw new Error('Неверный токен Monobank (401/403). Проверьте X-Token на api.monobank.ua.');
       }
       throw err;
+    } finally {
+      this.isSyncing = false;
     }
   }
 
@@ -245,6 +273,30 @@ class MonobankSyncService {
   }
 
   private async runSync(targetAccountIds: string[], options: SyncRunOptions): Promise<MonobankSyncResult> {
+    if (this.isSyncing) {
+      const meta = readMeta();
+      return {
+        syncedAccounts: 0,
+        importedCount: 0,
+        skippedDuplicates: 0,
+        rateLimited: false,
+        cancelled: false,
+        cooldownUntil: meta.cooldownUntil,
+        message: 'Синхронизация Monobank уже выполняется.',
+      };
+    }
+    this.isSyncing = true;
+    try {
+      return await this.runSyncLocked(targetAccountIds, options);
+    } finally {
+      this.isSyncing = false;
+    }
+  }
+
+  private async runSyncLocked(
+    targetAccountIds: string[],
+    options: SyncRunOptions
+  ): Promise<MonobankSyncResult> {
     const { days: daysOverride, signal, onProgress, onChunkSaved } = options;
     const token = this.getToken().trim();
     let meta = readMeta();
@@ -332,9 +384,10 @@ class MonobankSyncService {
       }
 
       const connectorKey = `monobank:${monoAcc.externalId}`;
-      let localAcc = await accountRepository.findByExternalConnectorId(connectorKey);
-      if (!localAcc) {
-        localAcc = await accountRepository.create({
+      const localAcc = await dbClient.withWriteLock(async () => {
+        const existing = await accountRepository.findByExternalConnectorId(connectorKey);
+        if (existing) return existing;
+        return accountRepository.create({
           name: monoAcc.name,
           type: 'card',
           currency: monoAcc.currency,
@@ -343,7 +396,7 @@ class MonobankSyncService {
           icon: 'credit-card',
           external_connector_id: connectorKey,
         });
-      }
+      });
 
       for (const chunk of dateChunks) {
         if (signal?.aborted) {
@@ -410,50 +463,55 @@ class MonobankSyncService {
           break;
         }
 
-        const hashes = statement.map((tx) => `mono:${monoAcc.externalId}:${tx.externalId}`);
-        const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
+        const syncedIso = new Date().toISOString();
+        const chunkCooldownUntil = Date.now() + COOLDOWN_MS;
+        await dbClient.withWriteLock(async () => {
+          const hashes = statement.map((tx) => `mono:${monoAcc.externalId}:${tx.externalId}`);
+          const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
 
-        for (const tx of statement) {
-          const hash = `mono:${monoAcc.externalId}:${tx.externalId}`;
-          if (existingHashes.has(hash)) {
-            skippedDuplicates++;
-            continue;
+          for (const tx of statement) {
+            const hash = `mono:${monoAcc.externalId}:${tx.externalId}`;
+            if (existingHashes.has(hash)) {
+              skippedDuplicates++;
+              continue;
+            }
+            if (tx.amount <= 0) continue;
+
+            const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
+            const matchedRuleCategory =
+              ruleCategoryId &&
+              activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
+                ? ruleCategoryId
+                : null;
+            const categoryId = matchedRuleCategory ?? matchCategoryByMcc(tx.mcc, tx.type, activeCategories);
+
+            await transactionRepository.create({
+              account_id: localAcc.id,
+              category_id: categoryId,
+              type: tx.type,
+              amount: tx.amount,
+              currency: monoAcc.currency,
+              occurred_at: tx.occurredAt,
+              description: tx.description,
+              import_hash: hash,
+            });
+            existingHashes.add(hash);
+            importedCount++;
           }
-          if (tx.amount <= 0) continue;
 
-          const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
-          const matchedRuleCategory =
-            ruleCategoryId &&
-            activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
-              ? ruleCategoryId
-              : null;
-          const categoryId = matchedRuleCategory ?? matchCategoryByMcc(tx.mcc, tx.type, activeCategories);
-
-          await transactionRepository.create({
-            account_id: localAcc.id,
-            category_id: categoryId,
-            type: tx.type,
-            amount: tx.amount,
+          // Recalibrate initial_balance after each chunk so live balance remains accurate
+          const netDelta = await accountRepository.getNetTransactionDelta(localAcc.id);
+          const calibratedInitial = Number((monoAcc.balance - netDelta).toFixed(2));
+          await accountRepository.update(localAcc.id, {
+            name: monoAcc.name,
             currency: monoAcc.currency,
-            occurred_at: tx.occurredAt,
-            description: tx.description,
-            import_hash: hash,
+            initial_balance: calibratedInitial,
           });
-          existingHashes.add(hash);
-          importedCount++;
-        }
-
-        // Recalibrate initial_balance after each chunk so live balance remains accurate
-        const netDelta = await accountRepository.getNetTransactionDelta(localAcc.id);
-        const calibratedInitial = Number((monoAcc.balance - netDelta).toFixed(2));
-        await accountRepository.update(localAcc.id, {
-          name: monoAcc.name,
-          currency: monoAcc.currency,
-          initial_balance: calibratedInitial,
         });
 
         syncedAccountSet.add(monoAcc.externalId);
-        writeMeta({ ...meta, lastSyncAt: new Date().toISOString() });
+        meta = { ...meta, lastSyncAt: syncedIso, cooldownUntil: chunkCooldownUntil };
+        writeMeta(meta);
         onChunkSaved?.();
 
         if (currentChunk < totalChunks) {

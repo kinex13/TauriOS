@@ -1,7 +1,7 @@
 import React, { memo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, ChevronRight, Plus } from 'lucide-react';
-import { usePreferences } from '../../../app/LifeOSContext';
+import { useUIStore } from '../../../stores';
 import { tr } from '../../../app/i18n';
 import { BentoCard, CardHeader } from '../../../components/bento/BentoCard';
 import { TaskWithDetails } from '../../../types/tasks';
@@ -21,7 +21,7 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(({
   onOpenBoard,
   onOpenComposer,
 }) => {
-  const { locale } = usePreferences();
+  const locale = useUIStore((s) => s.locale);
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]

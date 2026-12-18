@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { dbClient } from '../../db/client';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { ruleRepository } from '../../repositories/RuleRepository';
@@ -101,6 +102,12 @@ function buildDateChunks(days: number, nowMs: number): { fromMs: number; toMs: n
 }
 
 class PrivatBankSyncService {
+  private isSyncing = false;
+
+  isBusy(): boolean {
+    return this.isSyncing;
+  }
+
   getToken(): string {
     try {
       return localStorage.getItem(TOKEN_KEY) ?? '';
@@ -147,12 +154,16 @@ class PrivatBankSyncService {
   }
 
   async saveTokenAndConnect(token: string, optionalIban = ''): Promise<PrivatBankStoredMeta> {
+    if (this.isSyncing) {
+      throw new Error('Синхронизация PrivatBank уже выполняется. Подождите завершения.');
+    }
     const trimmed = token.trim();
     if (!trimmed) {
       throw new Error('Введите токен PrivatBank API.');
     }
 
     const cleanIban = optionalIban.trim().toUpperCase();
+    this.isSyncing = true;
     try {
       const prevMeta = readMeta();
       const info = await privatBankConnector.fetchClientAccounts(trimmed, cleanIban);
@@ -179,6 +190,8 @@ class PrivatBankSyncService {
         throw new Error('Токен PrivatBank отклонён (401/403). Проверьте токен в Privat24 / Автоклієнт.');
       }
       throw err;
+    } finally {
+      this.isSyncing = false;
     }
   }
 
@@ -196,6 +209,27 @@ class PrivatBankSyncService {
   }
 
   private async runSync(targetIds: string[], options: PrivatSyncRunOptions): Promise<PrivatBankSyncResult> {
+    if (this.isSyncing) {
+      return {
+        syncedAccounts: 0,
+        importedCount: 0,
+        skippedDuplicates: 0,
+        cancelled: false,
+        message: 'PrivatBank: синхронизация уже выполняется.',
+      };
+    }
+    this.isSyncing = true;
+    try {
+      return await this.runSyncLocked(targetIds, options);
+    } finally {
+      this.isSyncing = false;
+    }
+  }
+
+  private async runSyncLocked(
+    targetIds: string[],
+    options: PrivatSyncRunOptions
+  ): Promise<PrivatBankSyncResult> {
     const { days: daysOverride, signal, onProgress, onChunkSaved } = options;
     const token = this.getToken().trim();
     let meta = readMeta();
@@ -250,9 +284,10 @@ class PrivatBankSyncService {
       }
 
       const connectorKey = `privatbank:${pbAcc.externalId}`;
-      let localAcc = await accountRepository.findByExternalConnectorId(connectorKey);
-      if (!localAcc) {
-        localAcc = await accountRepository.create({
+      const localAcc = await dbClient.withWriteLock(async () => {
+        const existing = await accountRepository.findByExternalConnectorId(connectorKey);
+        if (existing) return existing;
+        return accountRepository.create({
           name: pbAcc.name,
           type: 'bank_account',
           currency: pbAcc.currency,
@@ -261,7 +296,7 @@ class PrivatBankSyncService {
           icon: 'landmark',
           external_connector_id: connectorKey,
         });
-      }
+      });
 
       for (const chunk of dateChunks) {
         if (signal?.aborted) {
@@ -288,47 +323,50 @@ class PrivatBankSyncService {
           pbAcc.currency
         );
 
-        const hashes = statement.map((tx) => `privat:${pbAcc.externalId}:${tx.externalId}`);
-        const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
+        await dbClient.withWriteLock(async () => {
+          const hashes = statement.map((tx) => `privat:${pbAcc.externalId}:${tx.externalId}`);
+          const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
 
-        for (const tx of statement) {
-          const hash = `privat:${pbAcc.externalId}:${tx.externalId}`;
-          if (existingHashes.has(hash)) {
-            skippedDuplicates++;
-            continue;
+          for (const tx of statement) {
+            const hash = `privat:${pbAcc.externalId}:${tx.externalId}`;
+            if (existingHashes.has(hash)) {
+              skippedDuplicates++;
+              continue;
+            }
+            if (tx.amount <= 0) continue;
+
+            const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
+            const categoryId =
+              ruleCategoryId && activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
+                ? ruleCategoryId
+                : null;
+
+            await transactionRepository.create({
+              account_id: localAcc.id,
+              category_id: categoryId,
+              type: tx.type,
+              amount: tx.amount,
+              currency: pbAcc.currency,
+              occurred_at: tx.occurredAt,
+              description: tx.description,
+              import_hash: hash,
+            });
+            existingHashes.add(hash);
+            importedCount++;
           }
-          if (tx.amount <= 0) continue;
 
-          const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
-          const categoryId =
-            ruleCategoryId && activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
-              ? ruleCategoryId
-              : null;
-
-          await transactionRepository.create({
-            account_id: localAcc.id,
-            category_id: categoryId,
-            type: tx.type,
-            amount: tx.amount,
+          const netDelta = await accountRepository.getNetTransactionDelta(localAcc.id);
+          const calibratedInitial = Number((pbAcc.balance - netDelta).toFixed(2));
+          await accountRepository.update(localAcc.id, {
+            name: pbAcc.name,
             currency: pbAcc.currency,
-            occurred_at: tx.occurredAt,
-            description: tx.description,
-            import_hash: hash,
+            initial_balance: calibratedInitial,
           });
-          existingHashes.add(hash);
-          importedCount++;
-        }
-
-        const netDelta = await accountRepository.getNetTransactionDelta(localAcc.id);
-        const calibratedInitial = Number((pbAcc.balance - netDelta).toFixed(2));
-        await accountRepository.update(localAcc.id, {
-          name: pbAcc.name,
-          currency: pbAcc.currency,
-          initial_balance: calibratedInitial,
         });
 
         syncedSet.add(pbAcc.externalId);
-        writeMeta({ ...meta, lastSyncAt: new Date().toISOString() });
+        meta = { ...meta, lastSyncAt: new Date().toISOString() };
+        writeMeta(meta);
         onChunkSaved?.();
 
         if (currentChunk < totalChunks) {

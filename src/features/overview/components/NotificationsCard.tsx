@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useIntegrations, usePreferences, useWorkspace } from '../../../app/LifeOSContext';
+import { useUIStore } from '../../../stores';
 import { getDateFnsLocale, tr } from '../../../app/i18n';
 import { BentoCard, CardHeader } from '../../../components/bento/BentoCard';
 import { MessengerChannel, MessengerMessage } from '../../../services/messaging/MessengerSyncService';
@@ -54,15 +54,13 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(({
   busy,
   onCreateTaskFromMessage,
 }) => {
-  const { locale } = usePreferences();
-  const {
-    messengersState,
-    messengersSyncing,
-    syncMessengers,
-    markMessageRead,
-    dismissMessage,
-  } = useIntegrations();
-  const { openSyncSettings } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const messengersState = useUIStore((s) => s.messengersState);
+  const messengersSyncing = useUIStore((s) => s.messengersSyncing);
+  const syncMessengers = useUIStore((s) => s.syncMessengers);
+  const markMessageRead = useUIStore((s) => s.markMessageRead);
+  const dismissMessage = useUIStore((s) => s.dismissMessage);
+  const openSyncSettings = useUIStore((s) => s.openSyncSettings);
 
   const [msgFilter, setMsgFilter] = useState<'all' | MessengerChannel>('all');
 

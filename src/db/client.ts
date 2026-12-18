@@ -8,6 +8,7 @@ export function isTauriRuntime(): boolean {
 
 class DbClient {
   private dbPromise: Promise<Database> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   async getDb(): Promise<Database> {
     if (!isTauriRuntime()) {
@@ -19,6 +20,7 @@ class DbClient {
       this.dbPromise = (async () => {
         const db = await Database.load(DB_URL);
         await db.execute('PRAGMA foreign_keys = ON;');
+        await db.execute('PRAGMA busy_timeout = 5000;');
         return db;
       })().catch((error: unknown) => {
         // Share one attempt across callers, but allow a later action to retry
@@ -28,6 +30,25 @@ class DbClient {
       });
     }
     return this.dbPromise;
+  }
+
+  /**
+   * Serializes multi-statement write batches (e.g. concurrent Monobank + PrivatBank sync chunks)
+   * on the JS side in addition to SQLite's 5000ms busy_timeout so batches never interleave.
+   */
+  async withWriteLock<T>(task: () => Promise<T>): Promise<T> {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const prev = this.writeChain;
+    this.writeChain = prev.then(() => gate, () => gate);
+    await prev;
+    try {
+      return await task();
+    } finally {
+      release();
+    }
   }
 
   async select<T>(query: string, bindValues: unknown[] = []): Promise<T[]> {

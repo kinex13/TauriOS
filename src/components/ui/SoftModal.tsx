@@ -62,7 +62,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
             exit={{ opacity: 0, scale: 0.98, y: 6 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             style={{ willChange: 'transform, opacity' }}
-            className={`w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-[22px] bg-card border border-line shadow-pop overflow-hidden`}
+            className={`w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-[22px] glass-popover border border-line shadow-pop overflow-hidden`}
           >
             {(title || headerRight) && (
               <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0">

@@ -1,0 +1,338 @@
+import { create } from 'zustand';
+import {
+  applyBackdropCssTokens,
+  BackdropSettings,
+  loadBackdropSettings,
+  saveBackdropSettings,
+} from '../app/backdrop';
+import {
+  DEFAULT_HOTKEYS,
+  HotkeyActionId,
+  HotkeyConfig,
+  loadHotkeys,
+  saveHotkeys,
+} from '../app/hotkeys';
+import { loadStoredLocale, tr } from '../app/i18n';
+import { Locale, NavSection } from '../app/navigation';
+import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
+import {
+  MessengerChannel,
+  MessengerSyncState,
+  messengerSyncService,
+} from '../services/messaging/MessengerSyncService';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type PendingIntent =
+  | 'add-expense'
+  | 'open-monobank-settings'
+  | 'open-banks-settings'
+  | 'open-sync-settings'
+  | null;
+
+const DISPLAY_CURRENCY_KEY = 'lifeos_display_currency';
+
+function loadInitialUserName(): string {
+  try {
+    return localStorage.getItem('lifeos_user_name') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function loadInitialCurrency(): string {
+  try {
+    const saved = localStorage.getItem(DISPLAY_CURRENCY_KEY);
+    return saved ? saved.toUpperCase() : 'UAH';
+  } catch {
+    return 'UAH';
+  }
+}
+
+let messengerSyncLock = false;
+
+export interface UIStoreState {
+  section: NavSection;
+  _onNavigate: ((section: NavSection) => void) | null;
+  navigate: (section: NavSection) => void;
+  _syncNavFromApp: (section: NavSection, onNavigate: (section: NavSection) => void) => void;
+
+  locale: Locale;
+  setLocale: (locale: Locale) => void;
+
+  userName: string;
+  setUserName: (name: string) => void;
+
+  theme: 'light' | 'dark';
+  themeMode: ThemeMode;
+  _onChangeThemeMode: ((mode: ThemeMode) => void) | null;
+  _onToggleTheme: (() => void) | null;
+  setThemeMode: (mode: ThemeMode) => void;
+  toggleTheme: () => void;
+  _syncThemeFromApp: (
+    theme: 'light' | 'dark',
+    themeMode: ThemeMode,
+    onChangeThemeMode: (mode: ThemeMode) => void,
+    onToggleTheme: () => void
+  ) => void;
+
+  backdrop: BackdropSettings;
+  setBackdrop: (next: BackdropSettings) => void;
+  updateBackdrop: (patch: Partial<BackdropSettings>) => void;
+
+  displayCurrency: string;
+  setDisplayCurrency: (currency: string) => void;
+  fxRates: FxRatesSnapshot;
+  fxLoading: boolean;
+  refreshFxRates: () => Promise<FxRatesSnapshot>;
+
+  hotkeys: HotkeyConfig;
+  setHotkeysEnabled: (enabled: boolean) => void;
+  updateHotkey: (id: HotkeyActionId, combo: string) => void;
+  resetHotkeys: () => void;
+  isRecordingHotkey: boolean;
+  setIsRecordingHotkey: (recording: boolean) => void;
+
+  revision: number;
+  bumpRevision: () => void;
+
+  pendingIntent: PendingIntent;
+  consumeIntent: () => void;
+  openQuickExpense: () => void;
+  openMonobankSettings: () => void;
+  openBanksSettings: () => void;
+  openSyncSettings: () => void;
+
+  messengersState: MessengerSyncState;
+  messengersSyncing: boolean;
+  refreshMessengersState: () => void;
+  syncMessengers: (
+    channel?: MessengerChannel
+  ) => Promise<{ ok: boolean; addedCount: number; message: string }>;
+  markMessageRead: (id: string) => void;
+  markAllMessagesRead: () => void;
+  dismissMessage: (id: string) => void;
+  clearMessengerMessages: () => void;
+  pushTestMessengerMessage: (channel: MessengerChannel) => void;
+}
+
+export const useUIStore = create<UIStoreState>((set, get) => ({
+  section: 'overview',
+  _onNavigate: null,
+  navigate: (section) => {
+    const handler = get()._onNavigate;
+    if (handler) handler(section);
+    else set({ section });
+  },
+  _syncNavFromApp: (section, onNavigate) => {
+    const cur = get();
+    if (cur.section !== section || cur._onNavigate !== onNavigate) {
+      set({ section, _onNavigate: onNavigate });
+    }
+  },
+
+  locale: loadStoredLocale(),
+  setLocale: (next) => {
+    set({ locale: next });
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = next;
+    }
+    try {
+      localStorage.setItem('lifeos_locale', next);
+    } catch {
+      // ignore storage failure
+    }
+  },
+
+  userName: loadInitialUserName(),
+  setUserName: (next) => {
+    set({ userName: next });
+    try {
+      localStorage.setItem('lifeos_user_name', next.trim());
+    } catch {
+      // ignore storage failure
+    }
+  },
+
+  theme: 'light',
+  themeMode: 'light',
+  _onChangeThemeMode: null,
+  _onToggleTheme: null,
+  setThemeMode: (mode) => {
+    const handler = get()._onChangeThemeMode;
+    if (handler) handler(mode);
+    else set({ themeMode: mode });
+  },
+  toggleTheme: () => {
+    const handler = get()._onToggleTheme;
+    if (handler) handler();
+  },
+  _syncThemeFromApp: (theme, themeMode, onChangeThemeMode, onToggleTheme) => {
+    const cur = get();
+    if (
+      cur.theme !== theme ||
+      cur.themeMode !== themeMode ||
+      cur._onChangeThemeMode !== onChangeThemeMode ||
+      cur._onToggleTheme !== onToggleTheme
+    ) {
+      set({
+        theme,
+        themeMode,
+        _onChangeThemeMode: onChangeThemeMode,
+        _onToggleTheme: onToggleTheme,
+      });
+    }
+  },
+
+  backdrop: loadBackdropSettings(),
+  setBackdrop: (next) => {
+    applyBackdropCssTokens(next);
+    saveBackdropSettings(next);
+    set({ backdrop: next });
+  },
+  updateBackdrop: (patch) => {
+    const next = { ...get().backdrop, ...patch };
+    applyBackdropCssTokens(next);
+    saveBackdropSettings(next);
+    set({ backdrop: next });
+  },
+
+  displayCurrency: loadInitialCurrency(),
+  setDisplayCurrency: (next) => {
+    const normalized = next.trim().toUpperCase() || 'UAH';
+    set({ displayCurrency: normalized });
+    try {
+      localStorage.setItem(DISPLAY_CURRENCY_KEY, normalized);
+    } catch {
+      // ignore storage failure
+    }
+  },
+  fxRates: currencyService.getRatesSnapshot(),
+  fxLoading: false,
+  refreshFxRates: async () => {
+    set({ fxLoading: true });
+    try {
+      const updated = await currencyService.refreshRates();
+      set({ fxRates: updated });
+      return updated;
+    } finally {
+      set({ fxLoading: false });
+    }
+  },
+
+  hotkeys: loadHotkeys(),
+  setHotkeysEnabled: (enabled) => {
+    const next: HotkeyConfig = { ...get().hotkeys, enabled };
+    saveHotkeys(next);
+    set({ hotkeys: next });
+  },
+  updateHotkey: (id, combo) => {
+    const cur = get().hotkeys;
+    const next: HotkeyConfig = {
+      ...cur,
+      bindings: { ...cur.bindings, [id]: combo },
+    };
+    saveHotkeys(next);
+    set({ hotkeys: next });
+  },
+  resetHotkeys: () => {
+    const next: HotkeyConfig = { enabled: true, bindings: { ...DEFAULT_HOTKEYS } };
+    saveHotkeys(next);
+    set({ hotkeys: next });
+  },
+  isRecordingHotkey: false,
+  setIsRecordingHotkey: (recording) => set({ isRecordingHotkey: recording }),
+
+  revision: 0,
+  bumpRevision: () => set((s) => ({ revision: s.revision + 1 })),
+
+  pendingIntent: null,
+  consumeIntent: () => set({ pendingIntent: null }),
+  openQuickExpense: () => {
+    set({ pendingIntent: 'add-expense' });
+    get().navigate('banking');
+  },
+  openMonobankSettings: () => {
+    set({ pendingIntent: 'open-banks-settings' });
+    get().navigate('settings');
+  },
+  openBanksSettings: () => {
+    set({ pendingIntent: 'open-banks-settings' });
+    get().navigate('settings');
+  },
+  openSyncSettings: () => {
+    set({ pendingIntent: 'open-sync-settings' });
+    get().navigate('settings');
+  },
+
+  messengersState: messengerSyncService.getState(),
+  messengersSyncing: false,
+  refreshMessengersState: () => {
+    set({ messengersState: messengerSyncService.getState() });
+  },
+  syncMessengers: async (channel) => {
+    const { locale } = get();
+    if (messengerSyncLock || messengerSyncService.isBusy(channel)) {
+      return {
+        ok: false,
+        addedCount: 0,
+        message: tr(
+          locale,
+          'Sync is already running.',
+          'Синхронизация уже выполняется.',
+          'Синхронізація вже триває.'
+        ),
+      };
+    }
+    messengerSyncLock = true;
+    set({ messengersSyncing: true });
+    try {
+      if (channel) {
+        const res = await messengerSyncService.syncChannel(channel, locale);
+        set({ messengersState: messengerSyncService.getState() });
+        return res;
+      }
+      const batch = await messengerSyncService.syncAllEnabled(locale);
+      set({ messengersState: messengerSyncService.getState() });
+      if (batch.results.length === 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          message: tr(
+            locale,
+            'Enable at least one messenger in Settings → Sync.',
+            'Включите хотя бы один канал в Настройки → Синхронизация.',
+            'Увімкніть хоча б один канал у Налаштування → Синхронізація.'
+          ),
+        };
+      }
+      const anyOk = batch.results.some((r) => r.ok);
+      const firstErr = batch.results.find((r) => !r.ok)?.message;
+      return {
+        ok: anyOk,
+        addedCount: batch.totalAdded,
+        message: anyOk
+          ? `${tr(locale, 'Synced messages:', 'Новых сообщений:', 'Нових повідомлень:')} +${batch.totalAdded}`
+          : firstErr || tr(locale, 'Sync failed.', 'Ошибка синхронизации.', 'Помилка синхронізації.'),
+      };
+    } finally {
+      messengerSyncLock = false;
+      set({ messengersSyncing: false });
+    }
+  },
+  markMessageRead: (id) => {
+    set({ messengersState: messengerSyncService.markRead(id) });
+  },
+  markAllMessagesRead: () => {
+    set({ messengersState: messengerSyncService.markAllRead() });
+  },
+  dismissMessage: (id) => {
+    set({ messengersState: messengerSyncService.dismissMessage(id) });
+  },
+  clearMessengerMessages: () => {
+    set({ messengersState: messengerSyncService.clearMessages() });
+  },
+  pushTestMessengerMessage: (channel) => {
+    const { locale } = get();
+    set({ messengersState: messengerSyncService.pushTestMessage(channel, locale) });
+  },
+}));

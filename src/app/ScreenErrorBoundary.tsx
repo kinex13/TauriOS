@@ -53,3 +53,61 @@ export class ScreenErrorBoundary extends React.Component<Props, State> {
     );
   }
 }
+
+interface WidgetErrorBoundaryProps {
+  children: React.ReactNode;
+  title?: string;
+  className?: string;
+}
+
+/**
+ * Granular error boundary for individual charts, feeds, and bank/messenger connectors.
+ * Isolates a widget render/parse error so it never crashes an entire page.
+ */
+export class WidgetErrorBoundary extends React.Component<WidgetErrorBoundaryProps, State> {
+  state: State = { error: null };
+
+  static getDerivedStateFromError(error: Error): State {
+    return { error };
+  }
+
+  private handleReset = () => {
+    this.setState({ error: null });
+  };
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const locale = loadStoredLocale();
+
+    return (
+      <div
+        role="alert"
+        className={`bento-inner p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[120px] ${
+          this.props.className ?? ''
+        }`}
+      >
+        <AlertCircle className="w-5 h-5 text-warn" aria-hidden="true" />
+        <div className="text-xs font-medium text-ink">
+          {this.props.title ??
+            tr(
+              locale,
+              'Widget temporarily unavailable',
+              'Виджет временно недоступен',
+              'Віджет тимчасово недоступний'
+            )}
+        </div>
+        <p className="text-[11px] text-muted max-w-xs break-words line-clamp-2">
+          {this.state.error.message}
+        </p>
+        <button
+          type="button"
+          onClick={this.handleReset}
+          className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-line text-[11px] font-medium text-ink hover:border-accent-ink/50 transition-colors"
+        >
+          <RotateCcw className="w-3 h-3" />
+          {tr(locale, 'Retry widget', 'Перезагрузить блок', 'Перезавантажити блок')}
+        </button>
+      </div>
+    );
+  }
+}

@@ -1,31 +1,66 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { addDays, format, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckSquare, FileText, Search, X } from 'lucide-react';
 import { isTauriRuntime } from '../../db/client';
 import { noteRepository } from '../../repositories/NoteRepository';
 import { taskRepository } from '../../repositories/TaskRepository';
-import { usePreferences, useWorkspace } from '../LifeOSContext';
+import { useNotesStore, useUIStore } from '../../stores';
 import { tr } from '../i18n';
 
 interface SearchHit {
   id: string;
   kind: 'task' | 'note';
   title: string;
+  titleLower: string;
   meta: string;
+  metaLower: string;
 }
 
-/** Global search across tasks (±1 year) and notes. Uses configured shortcut event. */
+interface MenuRect {
+  top: number;
+  left: number;
+  width: number;
+}
+
+/** Global search across tasks (±1 year) and notes with deferred filtering and Portal results. */
 export const GlobalSearch: React.FC = memo(() => {
-  const { locale } = usePreferences();
-  const { navigate, setActiveNoteId, revision } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const revision = useUIStore((s) => s.revision);
+  const navigate = useUIStore((s) => s.navigate);
+  const setActiveNoteId = useNotesStore((s) => s.setActiveNoteId);
+
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState<SearchHit[] | null>(null);
   const [cursor, setCursor] = useState(0);
+  const [menuRect, setMenuRect] = useState<MenuRect | null>(null);
+
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const loadedRevision = useRef(-1);
+
+  const updateMenuRect = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setMenuRect({
+      top: r.bottom + 8,
+      left: Math.max(12, Math.min(r.left, window.innerWidth - r.width - 12)),
+      width: r.width,
+    });
+  }, []);
 
   const ensureIndex = useCallback(async () => {
     if (!isTauriRuntime() || loadedRevision.current === revision) return;
@@ -45,21 +80,28 @@ export const GlobalSearch: React.FC = memo(() => {
       tasks.forEach((t) => {
         if (t.isVirtualOccurrence || seen.has(t.id)) return;
         seen.add(t.id);
+        const meta = `${t.scheduled_date} · ${t.status.replace('_', ' ')}`;
         hits.push({
           id: t.id,
           kind: 'task',
           title: t.title,
-          meta: `${t.scheduled_date} · ${t.status.replace('_', ' ')}`,
+          titleLower: t.title.toLowerCase(),
+          meta,
+          metaLower: meta.toLowerCase(),
         });
       });
-      notes.forEach((n) =>
+      notes.forEach((n) => {
+        const title = n.title || untitled;
+        const meta = `${n.notebook} · ${n.content.replace(/\s+/g, ' ').slice(0, 60)}`;
         hits.push({
           id: n.id,
           kind: 'note',
-          title: n.title || untitled,
-          meta: `${n.notebook} · ${n.content.replace(/\s+/g, ' ').slice(0, 60)}`,
-        })
-      );
+          title,
+          titleLower: title.toLowerCase(),
+          meta,
+          metaLower: meta.toLowerCase(),
+        });
+      });
       setIndex(hits);
     } catch {
       loadedRevision.current = -1;
@@ -71,7 +113,9 @@ export const GlobalSearch: React.FC = memo(() => {
       inputRef.current?.focus();
     };
     const onPointerDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     window.addEventListener('tauri-os:focus-search', onFocusSearch);
     window.addEventListener('mousedown', onPointerDown);
@@ -81,19 +125,39 @@ export const GlobalSearch: React.FC = memo(() => {
     };
   }, []);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q || !index) return [];
-    return index.filter((h) => h.title.toLowerCase().includes(q) || h.meta.toLowerCase().includes(q)).slice(0, 8);
-  }, [query, index]);
+  useEffect(() => {
+    if (!open) return;
+    updateMenuRect();
+    window.addEventListener('resize', updateMenuRect);
+    window.addEventListener('scroll', updateMenuRect, true);
+    return () => {
+      window.removeEventListener('resize', updateMenuRect);
+      window.removeEventListener('scroll', updateMenuRect, true);
+    };
+  }, [open, updateMenuRect]);
 
-  useEffect(() => setCursor(0), [query]);
+  const results = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q || !index) return [];
+    const matched: SearchHit[] = [];
+    for (let i = 0; i < index.length && matched.length < 8; i++) {
+      const h = index[i];
+      if (h.titleLower.includes(q) || h.metaLower.includes(q)) {
+        matched.push(h);
+      }
+    }
+    return matched;
+  }, [deferredQuery, index]);
+
+  useEffect(() => setCursor(0), [deferredQuery]);
 
   const pick = (hit: SearchHit) => {
     if (hit.kind === 'note') {
       setActiveNoteId(hit.id);
       navigate('notes');
-    } else navigate('tasks');
+    } else {
+      navigate('tasks');
+    }
     setQuery('');
     setOpen(false);
     inputRef.current?.blur();
@@ -108,9 +172,13 @@ export const GlobalSearch: React.FC = memo(() => {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setOpen(true);
+            if (!open) {
+              updateMenuRect();
+              setOpen(true);
+            }
           }}
           onFocus={() => {
+            updateMenuRect();
             setOpen(true);
             void ensureIndex();
           }}
@@ -149,44 +217,62 @@ export const GlobalSearch: React.FC = memo(() => {
         )}
       </label>
 
-      <AnimatePresence>
-        {open && query.trim() && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: -6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: -4 }}
-            transition={{ duration: 0.17, ease: [0.16, 1, 0.3, 1] }}
-            style={{ willChange: 'transform, opacity', transformOrigin: 'top center' }}
-            className="glass-bar absolute z-50 left-0 right-0 mt-2 rounded-2xl border shadow-pop p-1.5"
-            role="listbox"
-          >
-            {results.length === 0 ? (
-              <p className="px-3 py-4 text-sm text-muted">
-                {index ? tr(locale, 'No matches', 'Ничего не найдено', 'Нічого не знайдено') : '…'}
-              </p>
-            ) : (
-              results.map((hit, i) => (
-                <button
-                  key={`${hit.kind}-${hit.id}`}
-                  type="button"
-                  role="option"
-                  aria-selected={i === cursor}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setCursor(i)}
-                  onClick={() => pick(hit)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left ${i === cursor ? 'bg-inset' : ''}`}
-                >
-                  {hit.kind === 'note' ? <FileText className="w-4 h-4 text-muted" /> : <CheckSquare className="w-4 h-4 text-muted" />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm truncate">{hit.title}</span>
-                    <span className="block text-xs text-muted truncate">{hit.meta}</span>
-                  </span>
-                </button>
-              ))
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && query.trim() && menuRect && (
+              <motion.div
+                ref={menuRef}
+                initial={{ opacity: 0, scale: 0.97, y: -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98, y: -4 }}
+                transition={{ duration: 0.17, ease: [0.16, 1, 0.3, 1] }}
+                style={{
+                  position: 'fixed',
+                  top: menuRect.top,
+                  left: menuRect.left,
+                  width: menuRect.width,
+                  willChange: 'transform, opacity',
+                  transformOrigin: 'top center',
+                }}
+                className="glass-popover z-[110] rounded-2xl border border-line shadow-pop p-1.5"
+                role="listbox"
+              >
+                {results.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-muted">
+                    {index ? tr(locale, 'No matches', 'Ничего не найдено', 'Нічого не знайдено') : '…'}
+                  </p>
+                ) : (
+                  results.map((hit, i) => (
+                    <button
+                      key={`${hit.kind}-${hit.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={i === cursor}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setCursor(i)}
+                      onClick={() => pick(hit)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left ${
+                        i === cursor ? 'bg-inset' : ''
+                      }`}
+                    >
+                      {hit.kind === 'note' ? (
+                        <FileText className="w-4 h-4 text-muted shrink-0" />
+                      ) : (
+                        <CheckSquare className="w-4 h-4 text-muted shrink-0" />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm truncate">{hit.title}</span>
+                        <span className="block text-xs text-muted truncate">{hit.meta}</span>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </motion.div>
             )}
-          </motion.div>
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 });

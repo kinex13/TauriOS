@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
+import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
 import { BentoCard } from '../../components/bento/BentoCard';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import { MonthlyBudgetModal } from '../finance/MonthlyBudgetModal';
@@ -223,34 +224,36 @@ export const AnalyticsPage: React.FC = () => {
               ) : (
                 <div className="space-y-4">
                   <div className="h-44">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={summary.byCategory}
-                          dataKey="amount"
-                          nameKey="categoryName"
-                          innerRadius={48}
-                          outerRadius={74}
-                          paddingAngle={2}
-                          stroke="none"
-                          animationDuration={350}
-                        >
-                          {summary.byCategory.map((entry, idx) => (
-                            <Cell key={idx} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          formatter={(value: number) => formatMoney(Number(value))}
-                          contentStyle={{
-                            backgroundColor: 'rgb(var(--card))',
-                            border: '1px solid rgb(var(--line))',
-                            borderRadius: '10px',
-                            fontSize: '11px',
-                            color: 'rgb(var(--ink))',
-                          }}
-                        />
-                      </PieChart>
-                    </ResponsiveContainer>
+                    <WidgetErrorBoundary>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={summary.byCategory}
+                            dataKey="amount"
+                            nameKey="categoryName"
+                            innerRadius={48}
+                            outerRadius={74}
+                            paddingAngle={2}
+                            stroke="none"
+                            animationDuration={350}
+                          >
+                            {summary.byCategory.map((entry, idx) => (
+                              <Cell key={idx} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            formatter={(value: number) => formatMoney(Number(value))}
+                            contentStyle={{
+                              backgroundColor: 'rgb(var(--card))',
+                              border: '1px solid rgb(var(--line))',
+                              borderRadius: '10px',
+                              fontSize: '11px',
+                              color: 'rgb(var(--ink))',
+                            }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </WidgetErrorBoundary>
                   </div>
 
                   <div className="divide-y divide-line max-h-40 overflow-y-auto pr-1">
@@ -282,33 +285,35 @@ export const AnalyticsPage: React.FC = () => {
                 {t('Daily Expense Trend', 'Траты по дням месяца', 'Витрати по днях місяця')}
               </h2>
               <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={summary.dailySeries.filter((point) => point.date <= format(new Date(), 'yyyy-MM-dd'))}>
-                    <CartesianGrid stroke="rgb(var(--line))" vertical={false} />
-                    <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} width={46} axisLine={false} tickLine={false} />
-                    <Tooltip
-                      formatter={(value: number) => [formatMoney(Number(value)), t('Expense', 'Расход', 'Витрата')]}
-                      labelFormatter={(day) => `${t('Day', 'День', 'День')} ${day}`}
-                      contentStyle={{
-                        backgroundColor: 'rgb(var(--card))',
-                        border: '1px solid rgb(var(--line))',
-                        borderRadius: '10px',
-                        fontSize: '11px',
-                        color: 'rgb(var(--ink))',
-                      }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="expense"
-                      stroke="rgb(var(--accent))"
-                      strokeWidth={2}
-                      dot={false}
-                      isAnimationActive={false}
-                      activeDot={{ r: 4, fill: 'rgb(var(--accent))', stroke: 'rgb(var(--card))', strokeWidth: 2 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                <WidgetErrorBoundary>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={summary.dailySeries.filter((point) => point.date <= format(new Date(), 'yyyy-MM-dd'))}>
+                      <CartesianGrid stroke="rgb(var(--line))" vertical={false} />
+                      <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} width={46} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        formatter={(value: number) => [formatMoney(Number(value)), t('Expense', 'Расход', 'Витрата')]}
+                        labelFormatter={(day) => `${t('Day', 'День', 'День')} ${day}`}
+                        contentStyle={{
+                          backgroundColor: 'rgb(var(--card))',
+                          border: '1px solid rgb(var(--line))',
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                          color: 'rgb(var(--ink))',
+                        }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="expense"
+                        stroke="rgb(var(--accent))"
+                        strokeWidth={2}
+                        dot={false}
+                        isAnimationActive={false}
+                        activeDot={{ r: 4, fill: 'rgb(var(--accent))', stroke: 'rgb(var(--card))', strokeWidth: 2 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </WidgetErrorBoundary>
               </div>
             </BentoCard>
 

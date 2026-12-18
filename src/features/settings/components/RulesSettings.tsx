@@ -1,14 +1,100 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
-import { usePreferences, useWorkspace } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { ruleRepository } from '../../../repositories/RuleRepository';
+import { useUIStore } from '../../../stores';
 import { CategorizationRule, Category, RuleMatchType } from '../../../types/finance';
 
 type RuleSortBy = 'keyword' | 'category';
+
+interface RuleRowProps {
+  rule: CategorizationRule;
+  categoryName: string;
+  categoryColor: string;
+  disabled: boolean;
+  toggleLabel: string;
+  editLabel: string;
+  deleteLabel: string;
+  onToggle: (rule: CategorizationRule) => void;
+  onEdit: (rule: CategorizationRule) => void;
+  onDelete: (rule: CategorizationRule) => void;
+}
+
+const RuleRow: React.FC<RuleRowProps> = memo(({
+  rule,
+  categoryName,
+  categoryColor,
+  disabled,
+  toggleLabel,
+  editLabel,
+  deleteLabel,
+  onToggle,
+  onEdit,
+  onDelete,
+}) => {
+  const isActive = rule.is_active !== 0;
+  return (
+    <div
+      className={`bento-row px-2.5 py-2.5 flex items-center justify-between text-xs gap-2 ${
+        isActive ? '' : 'opacity-55'
+      }`}
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="font-mono text-ink truncate">&ldquo;{rule.keyword}&rdquo;</span>
+        <span className="text-faint shrink-0">→</span>
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: categoryColor }}
+          />
+          <span className="truncate text-ink">{categoryName}</span>
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isActive}
+          aria-label={`${toggleLabel} ${rule.keyword}`}
+          disabled={disabled}
+          onClick={() => onToggle(rule)}
+          className={`relative w-8 h-[18px] rounded-full transition-colors ${
+            isActive ? 'bg-accent-ink' : 'bg-line'
+          }`}
+        >
+          <span
+            className={`block w-3.5 h-3.5 rounded-full bg-canvas shadow transition-transform ${
+              isActive ? 'translate-x-[15px]' : 'translate-x-[2px]'
+            }`}
+          />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`${editLabel} ${rule.keyword}`}
+          onClick={() => onEdit(rule)}
+          className="p-1 text-muted hover:text-ink transition-colors"
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`${deleteLabel} ${rule.keyword}`}
+          onClick={() => onDelete(rule)}
+          className="p-1 text-muted hover:text-danger transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+});
+RuleRow.displayName = 'RuleRow';
 
 interface RulesSettingsProps {
   categories: Category[];
@@ -31,8 +117,8 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
   runAction,
   onNotify,
 }) => {
-  const { locale } = usePreferences();
-  const { bumpRevision } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const bumpRevision = useUIStore((s) => s.bumpRevision);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -40,6 +126,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
   );
 
   const [ruleSearch, setRuleSearch] = useState('');
+  const deferredRuleSearch = useDeferredValue(ruleSearch);
   const [ruleSort, setRuleSort] = useState<RuleSortBy>('keyword');
   const [ruleKeyword, setRuleKeyword] = useState('');
   const [ruleCategoryId, setRuleCategoryId] = useState(() => categories[0]?.id ?? '');
@@ -60,7 +147,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const filteredRules = useMemo(() => {
-    const q = ruleSearch.trim().toLowerCase();
+    const q = deferredRuleSearch.trim().toLowerCase();
     const list = q
       ? rules.filter((r) => {
           const catName = catMap.get(r.category_id)?.name.toLowerCase() ?? '';
@@ -77,7 +164,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
       return a.keyword.localeCompare(b.keyword);
     });
     return list;
-  }, [rules, ruleSearch, ruleSort, catMap]);
+  }, [rules, deferredRuleSearch, ruleSort, catMap]);
 
   const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +173,9 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
         throw new Error(t('Enter a keyword.', 'Введите ключевое слово.', 'Введіть ключове слово.'));
       }
       if (!categories.some((category) => category.id === ruleCategoryId)) {
-        throw new Error(t('Choose an existing category.', 'Выберите существующую категорию.', 'Оберіть наявну категорію.'));
+        throw new Error(
+          t('Choose an existing category.', 'Выберите существующую категорию.', 'Оберіть наявну категорію.')
+        );
       }
       await ruleRepository.create({ keyword: ruleKeyword.trim(), category_id: ruleCategoryId });
       setRuleKeyword('');
@@ -95,12 +184,12 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
     });
   };
 
-  const openEditRule = (rule: CategorizationRule) => {
+  const openEditRule = useCallback((rule: CategorizationRule) => {
     setEditRule(rule);
     setEditRuleKeyword(rule.keyword);
     setEditRuleMatchType(rule.match_type);
     setEditRuleCategoryId(rule.category_id);
-  };
+  }, []);
 
   const handleSaveRule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,13 +212,20 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
     });
   };
 
-  const handleToggleRule = (rule: CategorizationRule) => {
-    const nextActive = rule.is_active === 0 ? 1 : 0;
-    void runAction(async () => {
-      await ruleRepository.update(rule.id, { is_active: nextActive });
-      bumpRevision();
-    });
-  };
+  const handleToggleRule = useCallback(
+    (rule: CategorizationRule) => {
+      const nextActive = rule.is_active === 0 ? 1 : 0;
+      void runAction(async () => {
+        await ruleRepository.update(rule.id, { is_active: nextActive });
+        bumpRevision();
+      });
+    },
+    [runAction, bumpRevision]
+  );
+
+  const handleRequestDeleteRule = useCallback((rule: CategorizationRule) => {
+    setDeleteRuleTarget(rule);
+  }, []);
 
   const handleDeleteRule = () => {
     if (!deleteRuleTarget) return;
@@ -141,6 +237,20 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
       onNotify(t('Deleted.', 'Удалено.', 'Видалено.'));
     });
   };
+
+  const deletedLabel = t('Deleted', 'Удалена', 'Видалена');
+  const toggleLabel = t('Toggle rule', 'Переключить правило', 'Перемкнути правило');
+  const editLabel = t('Edit rule', 'Редактировать правило', 'Редагувати правило');
+  const deleteLabel = t('Delete rule', 'Удалить правило', 'Видалити правило');
+  const categoryOptions = useMemo(
+    () =>
+      categories.map((c) => ({
+        value: c.id,
+        label: c.name,
+        dotColor: c.color,
+      })),
+    [categories]
+  );
 
   return (
     <>
@@ -155,13 +265,17 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
           </span>
         </div>
 
-        <form onSubmit={handleAddRule} className="space-y-2">
+        <form onSubmit={(e) => void handleAddRule(e)} className="space-y-2">
           <fieldset disabled={disabled || categories.length === 0} className="min-w-0 space-y-2">
             <input
               id="settings-rule-keyword"
               type="text"
               required
-              placeholder={t('Keyword (e.g. ATB, Bolt)…', 'Ключевое слово (напр. АТБ, Bolt)…', 'Ключове слово (напр. АТБ, Bolt)…')}
+              placeholder={t(
+                'Keyword (e.g. ATB, Bolt)…',
+                'Ключевое слово (напр. АТБ, Bolt)…',
+                'Ключове слово (напр. АТБ, Bolt)…'
+              )}
               value={ruleKeyword}
               onChange={(e) => setRuleKeyword(e.target.value)}
               className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
@@ -173,12 +287,12 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
                 onChange={(val) => setRuleCategoryId(val)}
                 disabled={disabled || categories.length === 0}
                 fullWidth
-                placeholder={t('Add a category first', 'Сначала добавьте категорию', 'Спочатку додайте категорію')}
-                options={categories.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                  dotColor: c.color,
-                }))}
+                placeholder={t(
+                  'Add a category first',
+                  'Сначала добавьте категорию',
+                  'Спочатку додайте категорію'
+                )}
+                options={categoryOptions}
               />
               <button
                 type="submit"
@@ -240,66 +354,20 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
           )}
           {filteredRules.map((r) => {
             const cat = catMap.get(r.category_id);
-            const isActive = r.is_active !== 0;
             return (
-              <div
+              <RuleRow
                 key={r.id}
-                className={`bento-row px-2.5 py-2.5 flex items-center justify-between text-xs gap-2 ${
-                  isActive ? '' : 'opacity-55'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-ink truncate">&ldquo;{r.keyword}&rdquo;</span>
-                  <span className="text-faint shrink-0">→</span>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: cat?.color ?? '#94a3b8' }}
-                    />
-                    <span className="truncate text-ink">
-                      {cat?.name ?? t('Deleted', 'Удалена', 'Видалена')}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isActive}
-                    aria-label={`${t('Toggle rule', 'Переключить правило', 'Перемкнути правило')} ${r.keyword}`}
-                    disabled={disabled}
-                    onClick={() => handleToggleRule(r)}
-                    className={`relative w-8 h-[18px] rounded-full transition-colors ${
-                      isActive ? 'bg-accent-ink' : 'bg-line'
-                    }`}
-                  >
-                    <span
-                      className={`block w-3.5 h-3.5 rounded-full bg-canvas shadow transition-transform ${
-                        isActive ? 'translate-x-[15px]' : 'translate-x-[2px]'
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`${t('Edit rule', 'Редактировать правило', 'Редагувати правило')} ${r.keyword}`}
-                    onClick={() => openEditRule(r)}
-                    className="p-1 text-muted hover:text-ink transition-colors"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`${t('Delete rule', 'Удалить правило', 'Видалити правило')} ${r.keyword}`}
-                    onClick={() => setDeleteRuleTarget(r)}
-                    className="p-1 text-muted hover:text-danger transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+                rule={r}
+                categoryName={cat?.name ?? deletedLabel}
+                categoryColor={cat?.color ?? '#94a3b8'}
+                disabled={disabled}
+                toggleLabel={toggleLabel}
+                editLabel={editLabel}
+                deleteLabel={deleteLabel}
+                onToggle={handleToggleRule}
+                onEdit={openEditRule}
+                onDelete={handleRequestDeleteRule}
+              />
             );
           })}
         </div>
@@ -309,10 +377,10 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
       <SoftModal
         open={Boolean(editRule)}
         onClose={() => !busy && setEditRule(null)}
-        title={t('Edit rule', 'Редактировать правило', 'Редагувати правило')}
+        title={editLabel}
         maxWidthClass="max-w-sm"
       >
-        <form onSubmit={handleSaveRule} className="space-y-3.5">
+        <form onSubmit={(e) => void handleSaveRule(e)} className="space-y-3.5">
           <input
             type="text"
             required
@@ -337,11 +405,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
             value={editRuleCategoryId}
             onChange={(val) => setEditRuleCategoryId(val)}
             fullWidth
-            options={categories.map((c) => ({
-              value: c.id,
-              label: c.name,
-              dotColor: c.color,
-            }))}
+            options={categoryOptions}
           />
           <div className="flex justify-end gap-2 pt-1">
             <button

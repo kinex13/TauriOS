@@ -8,7 +8,7 @@ import { GlobalSearch } from './components/GlobalSearch';
 import { NavigationRail } from './components/NavigationRail';
 import { RemindersPopover } from './components/RemindersPopover';
 import { tr } from './i18n';
-import { useIntegrations, usePreferences, useWorkspace } from './LifeOSContext';
+import { useFinanceStore, useUIStore } from '../stores';
 import { Locale, NAV_ITEMS, NavSection } from './navigation';
 
 interface LayoutProps {
@@ -60,12 +60,16 @@ const greeting = (locale: Locale) => {
 };
 
 export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme, onToggleTheme, children }) => {
-  const { locale, userName: rawUserName, backdrop } = usePreferences();
-  const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } = useIntegrations();
-  const { openBanksSettings } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const rawUserName = useUIStore((s) => s.userName);
+  const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
+  const openBanksSettings = useUIStore((s) => s.openBanksSettings);
+  const monobank = useFinanceStore((s) => s.monobank);
+  const privatbank = useFinanceStore((s) => s.privatbank);
+  const triggerMonobankSync = useFinanceStore((s) => s.triggerMonobankSync);
+  const triggerPrivatBankSync = useFinanceStore((s) => s.triggerPrivatBankSync);
 
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const autoHide = backdrop.autoHideRail;
   const userName = rawUserName.trim();
   const activeItem = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
 

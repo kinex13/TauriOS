@@ -44,12 +44,15 @@ test('concurrent reads wait for a single fully initialized database', async () =
   let loadCount = 0;
   let initialized = false;
   let finishInitialization;
+  const pragmas = [];
   const initialization = new Promise((resolve) => { finishInitialization = resolve; });
   const db = {
     async execute(query) {
-      assert.equal(query, 'PRAGMA foreign_keys = ON;');
-      await initialization;
-      initialized = true;
+      pragmas.push(query);
+      if (query === 'PRAGMA busy_timeout = 5000;') {
+        await initialization;
+        initialized = true;
+      }
     },
     async select() {
       assert.equal(initialized, true);
@@ -61,7 +64,33 @@ test('concurrent reads wait for a single fully initialized database', async () =
   const second = client.select('SELECT 42');
   finishInitialization();
   assert.deepEqual(await Promise.all([first, second]), [[{ value: 42 }], [{ value: 42 }]]);
+  assert.deepEqual(pragmas, ['PRAGMA foreign_keys = ON;', 'PRAGMA busy_timeout = 5000;']);
   assert.equal(loadCount, 1);
+});
+
+test('withWriteLock serializes concurrent sync write batches without interleaving', async () => {
+  const { client } = loadDataLayer({ async load() { return { async execute() {} }; } });
+  const trace = [];
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+
+  const batchA = client.withWriteLock(async () => {
+    trace.push('A:start');
+    await firstGate;
+    trace.push('A:end');
+    return 'A';
+  });
+  const batchB = client.withWriteLock(async () => {
+    trace.push('B:start');
+    trace.push('B:end');
+    return 'B';
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(trace, ['A:start']);
+  releaseFirst();
+  assert.deepEqual(await Promise.all([batchA, batchB]), ['A', 'B']);
+  assert.deepEqual(trace, ['A:start', 'A:end', 'B:start', 'B:end']);
 });
 
 for (const failureStage of ['load', 'initialize']) {

@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { LoaderCircle, Search, Upload } from 'lucide-react';
 import { getIntlLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
+import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
 import { BentoCard } from '../../components/bento/BentoCard';
 import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
 import { TrendAreaChart } from '../../components/bento/TrendAreaChart';
@@ -378,16 +379,18 @@ export const BankingBentoPage: React.FC = () => {
 
       {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
       <div className="lg:col-span-4 flex flex-col gap-4">
-        <AccountsLimitsCard
-          accounts={accounts}
-          activeAccount={activeAccount}
-          convertedTotalBalance={convertedTotalBalance}
-          summary={summary}
-          onCycleAccount={handleCycleAccount}
-          onOpenNewAccount={handleOpenNewAccount}
-          onOpenAddExpense={handleOpenAddExpense}
-          onOpenBudgetModal={() => setShowBudgetModal(true)}
-        />
+        <WidgetErrorBoundary>
+          <AccountsLimitsCard
+            accounts={accounts}
+            activeAccount={activeAccount}
+            convertedTotalBalance={convertedTotalBalance}
+            summary={summary}
+            onCycleAccount={handleCycleAccount}
+            onOpenNewAccount={handleOpenNewAccount}
+            onOpenAddExpense={handleOpenAddExpense}
+            onOpenBudgetModal={() => setShowBudgetModal(true)}
+          />
+        </WidgetErrorBoundary>
 
         {/* Spending vs Budget Trend */}
         <BentoCard className="p-4 flex-1 space-y-3.5">
@@ -465,7 +468,9 @@ export const BankingBentoPage: React.FC = () => {
           </div>
 
           {(trend?.totalExpense ?? 0) > 0 && trend ? (
-            <TrendAreaChart data={trend.points} height={138} />
+            <WidgetErrorBoundary>
+              <TrendAreaChart data={trend.points} height={138} />
+            </WidgetErrorBoundary>
           ) : (
             <div className="h-[138px] flex items-center justify-center text-xs text-muted">
               {t(
@@ -479,16 +484,18 @@ export const BankingBentoPage: React.FC = () => {
       </div>
 
       {/* CENTER COLUMN: Live Transactions & Notes */}
-      <TransactionsFeedCard
-        transactions={filteredTransactions}
-        txTypeFilter={txTypeFilter}
-        onChangeTypeFilter={setTxTypeFilter}
-        showSearch={showSearch}
-        search={search}
-        onChangeSearch={setSearch}
-        onOpenNote={handleOpenNote}
-        onDeleteTx={handleDeleteTx}
-      />
+      <WidgetErrorBoundary className="lg:col-span-4">
+        <TransactionsFeedCard
+          transactions={filteredTransactions}
+          txTypeFilter={txTypeFilter}
+          onChangeTypeFilter={setTxTypeFilter}
+          showSearch={showSearch}
+          search={search}
+          onChangeSearch={setSearch}
+          onOpenNote={handleOpenNote}
+          onDeleteTx={handleDeleteTx}
+        />
+      </WidgetErrorBoundary>
 
       {/* RIGHT COLUMN: Category Spending Breakdown + Accounts Overview */}
       <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4">
@@ -534,7 +541,9 @@ export const BankingBentoPage: React.FC = () => {
               : t('Budget used · bars show category share', 'Использование бюджета по категориям', 'Використання бюджету за категоріями')}
           </div>
           {hatchedCategories.length > 0 ? (
-            <HatchedBarChart items={hatchedCategories} />
+            <WidgetErrorBoundary>
+              <HatchedBarChart items={hatchedCategories} />
+            </WidgetErrorBoundary>
           ) : (
             <div className="h-[148px] flex items-center justify-center text-xs text-muted">
               {t('No expenses this month', 'Нет расходов в этом месяце', 'Немає витрат цього місяця')}

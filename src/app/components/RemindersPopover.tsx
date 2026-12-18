@@ -5,14 +5,16 @@ import { Bell } from 'lucide-react';
 import { isTauriRuntime } from '../../db/client';
 import { reminderRepository } from '../../repositories/ReminderRepository';
 import { Reminder } from '../../types/tasks';
-import { usePreferences, useWorkspace } from '../LifeOSContext';
+import { useTasksStore, useUIStore } from '../../stores';
 import { tr } from '../i18n';
 
 type UpcomingReminder = Reminder & { task_title: string; scheduled_date: string };
 
 export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(({ onNavigateTasks }) => {
-  const { locale } = usePreferences();
-  const { snapshot, revision } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const revision = useUIStore((s) => s.revision);
+  const upcomingRemindersCount = useTasksStore((s) => s.snapshot.upcomingRemindersCount);
+  const lastReminderTriggeredAt = useTasksStore((s) => s.lastReminderTriggeredAt);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<UpcomingReminder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,7 +52,7 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
   useEffect(() => {
     if (!open || !isTauriRuntime()) return;
     void reminderRepository.findUpcoming(6).then(setItems).catch(() => {});
-  }, [revision, open]);
+  }, [revision, lastReminderTriggeredAt, open]);
 
   return (
     <div ref={wrapRef} className="relative">
@@ -60,14 +62,14 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
         aria-label={tr(locale, 'Reminders', 'Напоминания', 'Нагадування')}
         aria-expanded={open}
         title={
-          snapshot.upcomingRemindersCount > 0
-            ? `${snapshot.upcomingRemindersCount} ${tr(locale, 'upcoming reminders', 'напоминаний', 'нагадувань')}`
+          upcomingRemindersCount > 0
+            ? `${upcomingRemindersCount} ${tr(locale, 'upcoming reminders', 'напоминаний', 'нагадувань')}`
             : tr(locale, 'Reminders', 'Напоминания', 'Нагадування')
         }
         className="glass-bar relative w-10 h-10 rounded-2xl border flex items-center justify-center text-muted hover:text-ink hover:border-line transition-colors"
       >
         <Bell className="w-[17px] h-[17px]" strokeWidth={1.75} />
-        {snapshot.upcomingRemindersCount > 0 && (
+        {upcomingRemindersCount > 0 && (
           <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-accent ring-2 ring-card" />
         )}
       </button>
@@ -87,7 +89,7 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
                 {tr(locale, 'Upcoming Reminders', 'Напоминания', 'Нагадування')}
               </span>
               <span className="text-[11px] text-muted tabular">
-                {snapshot.upcomingRemindersCount}
+                {upcomingRemindersCount}
               </span>
             </div>
 
