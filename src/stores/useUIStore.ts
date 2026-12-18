@@ -20,6 +20,7 @@ import {
   MessengerSyncState,
   messengerSyncService,
 } from '../services/messaging/MessengerSyncService';
+import type { GlobalSyncStatus } from './useFinanceStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type PendingIntent =
@@ -94,6 +95,17 @@ export interface UIStoreState {
 
   revision: number;
   bumpRevision: () => void;
+
+  globalSyncStatus: GlobalSyncStatus;
+  lastGlobalSyncAt: string | null;
+  globalSyncError: string | null;
+  setGlobalSyncState: (
+    patch: Partial<{
+      globalSyncStatus: GlobalSyncStatus;
+      lastGlobalSyncAt: string | null;
+      globalSyncError: string | null;
+    }>
+  ) => void;
 
   pendingIntent: PendingIntent;
   consumeIntent: () => void;
@@ -244,6 +256,11 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
 
   revision: 0,
   bumpRevision: () => set((s) => ({ revision: s.revision + 1 })),
+
+  globalSyncStatus: 'idle',
+  lastGlobalSyncAt: null,
+  globalSyncError: null,
+  setGlobalSyncState: (patch) => set((prev) => ({ ...prev, ...patch })),
 
   pendingIntent: null,
   consumeIntent: () => set({ pendingIntent: null }),

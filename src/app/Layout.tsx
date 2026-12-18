@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { format } from 'date-fns';
 import { motion } from 'framer-motion';
-import { Minus, RefreshCw, Square, X } from 'lucide-react';
+import { LoaderCircle, Minus, Square, X } from 'lucide-react';
 import { WorkspaceBackdrop } from '../components/layout/WorkspaceBackdrop';
 import { isTauriRuntime } from '../db/client';
 import { GlobalSearch } from './components/GlobalSearch';
@@ -64,12 +65,16 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
   const rawUserName = useUIStore((s) => s.userName);
   const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
   const openBanksSettings = useUIStore((s) => s.openBanksSettings);
+  const globalSyncStatus = useUIStore((s) => s.globalSyncStatus);
+  const lastGlobalSyncAt = useUIStore((s) => s.lastGlobalSyncAt);
+  const globalSyncError = useUIStore((s) => s.globalSyncError);
+  const messengersSyncing = useUIStore((s) => s.messengersSyncing);
   const monobank = useFinanceStore((s) => s.monobank);
   const privatbank = useFinanceStore((s) => s.privatbank);
-  const triggerMonobankSync = useFinanceStore((s) => s.triggerMonobankSync);
-  const triggerPrivatBankSync = useFinanceStore((s) => s.triggerPrivatBankSync);
+  const bankSyncStatus = useFinanceStore((s) => s.bankSyncStatus);
+  const bankLastSyncAt = useFinanceStore((s) => s.bankLastSyncAt);
+  const bankSyncError = useFinanceStore((s) => s.bankSyncError);
 
-  const [nowTick, setNowTick] = useState(() => Date.now());
   const userName = rawUserName.trim();
   const activeItem = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
 
@@ -85,20 +90,16 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
       : label(activeItem.id);
   const subtitle = SUBTITLES[activeSection][locale];
 
-  const cooldownSec = Math.max(0, Math.ceil((monobank.cooldownUntil - nowTick) / 1000));
-  const anyBankConnected = monobank.connected || privatbank.connected;
-  const anyBankSyncing = monobank.syncing || privatbank.syncing;
-
-  useEffect(() => {
-    if (!monobank.connected || monobank.cooldownUntil <= Date.now()) return;
-    setNowTick(Date.now());
-    const id = window.setInterval(() => {
-      const now = Date.now();
-      setNowTick(now);
-      if (now >= monobank.cooldownUntil) window.clearInterval(id);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [monobank.connected, monobank.cooldownUntil]);
+  const anySyncing = monobank.syncing || privatbank.syncing || messengersSyncing || globalSyncStatus === 'syncing';
+  const hasSyncError = !anySyncing && (globalSyncStatus === 'error' || bankSyncStatus === 'error');
+  const latestSyncIso = bankLastSyncAt || lastGlobalSyncAt;
+  const syncStatusTooltip = anySyncing
+    ? tr(locale, 'Background sync running…', 'Идёт фоновая синхронизация…', 'Триває фонова синхронізація…')
+    : hasSyncError
+    ? `${tr(locale, 'Sync issue (check Settings):', 'Ошибка фоновой синхронизации:', 'Помилка фонової синхронізації:')} ${bankSyncError || globalSyncError || ''}`
+    : latestSyncIso
+    ? `${tr(locale, 'Last auto-sync:', 'Последняя автосинхронизация:', 'Остання автосинхронізація:')} ${format(new Date(latestSyncIso), 'dd.MM HH:mm')}`
+    : tr(locale, 'Local SQLite database', 'Локальная база SQLite', 'Локальна база SQLite');
 
   const win = (action: 'minimize' | 'toggleMaximize' | 'close') => {
     if (isTauriRuntime()) void getCurrentWindow()[action]();
@@ -176,10 +177,26 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
                   <h1 className="text-[20px] md:text-[22px] font-medium tracking-[-0.015em] leading-tight truncate">
                     {title}
                   </h1>
-                  <span className="glass-bar hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium text-accent-ink">
-                    <span className="w-1.5 h-1.5 rounded-full bg-accent-ink" />
-                    {statusBadgeText}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={openBanksSettings}
+                    title={syncStatusTooltip}
+                    aria-label={syncStatusTooltip}
+                    className="glass-bar hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium text-accent-ink hover:border-accent-ink/50 transition-colors"
+                  >
+                    {anySyncing ? (
+                      <LoaderCircle className="w-3 h-3 text-accent-ink animate-spin" />
+                    ) : (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          hasSyncError ? 'bg-warn' : 'bg-accent-ink'
+                        }`}
+                      />
+                    )}
+                    {anySyncing
+                      ? tr(locale, 'Syncing…', 'Обновление…', 'Оновлення…')
+                      : statusBadgeText}
+                  </button>
                 </div>
                 <p className="hidden xl:block text-[12px] text-muted truncate mt-0.5">{subtitle}</p>
               </motion.div>
@@ -189,42 +206,6 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
               </div>
 
               <div className="ml-auto shrink-0 flex items-center gap-2 titlebar-no-drag">
-                {anyBankConnected && (
-                  <button
-                    type="button"
-                    disabled={!anyBankSyncing && monobank.connected && !privatbank.connected && cooldownSec > 0}
-                    onClick={() => {
-                      if (anyBankSyncing) {
-                        openBanksSettings();
-                      } else {
-                        if (monobank.connected && cooldownSec === 0) void triggerMonobankSync().catch(() => {});
-                        if (privatbank.connected) void triggerPrivatBankSync().catch(() => {});
-                      }
-                    }}
-                    title={
-                      monobank.progress
-                        ? `${monobank.progress.currentChunk}/${monobank.progress.totalChunks} · ${monobank.progress.currentRangeLabel}`
-                        : privatbank.progress
-                        ? `${privatbank.progress.currentChunk}/${privatbank.progress.totalChunks} · ${privatbank.progress.currentRangeLabel}`
-                        : tr(locale, 'Sync connected banks', 'Синхронизировать банки', 'Синхронізувати банки')
-                    }
-                    className="glass-bar inline-flex items-center gap-1.5 h-10 px-3 rounded-2xl border text-xs font-medium text-ink hover:border-accent-ink/50 transition-colors"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 text-accent-ink ${anyBankSyncing ? 'animate-spin' : ''}`} />
-                    <span className="hidden lg:inline tabular-nums">
-                      {monobank.progress
-                        ? `${monobank.progress.currentChunk}/${monobank.progress.totalChunks}`
-                        : privatbank.progress
-                        ? `${privatbank.progress.currentChunk}/${privatbank.progress.totalChunks}`
-                        : anyBankSyncing
-                        ? tr(locale, 'Syncing…', 'Синхр…', 'Синхр…')
-                        : monobank.connected && !privatbank.connected && cooldownSec > 0
-                        ? `${cooldownSec}s`
-                        : tr(locale, 'Sync', 'Банки', 'Банки')}
-                    </span>
-                  </button>
-                )}
-
                 <RemindersPopover onNavigateTasks={() => onNavigate('tasks')} />
 
                 <button

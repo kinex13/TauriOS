@@ -1,24 +1,34 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import {
-  Eye,
-  EyeOff,
+  CheckCircle2,
+  ChevronDown,
+  ExternalLink,
+  KeyRound,
+  LoaderCircle,
+  Lock,
   Mail,
   MessageCircle,
+  Phone,
+  QrCode,
   RefreshCw,
   Send,
   Shield,
   Trash2,
+  Unplug,
 } from 'lucide-react';
-import { useIntegrations, usePreferences } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { QrCodeBox } from '../../../components/ui/QrCodeBox';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import {
+  ChannelAuthStatus,
   MessengerChannel,
   messengerSyncService,
+  QrLinkSession,
   SyncIntervalMinutes,
 } from '../../../services/messaging/MessengerSyncService';
+import { useUIStore } from '../../../stores';
 
 interface MessengerSettingsProps {
   onNotify: (msg: string) => void;
@@ -26,66 +36,213 @@ interface MessengerSettingsProps {
   onClearStatus: () => void;
 }
 
+const StatusPill: React.FC<{
+  status: ChannelAuthStatus;
+  t: (en: string, ruText: string, ukText: string) => string;
+}> = ({ status, t }) => {
+  const styles: Record<ChannelAuthStatus, string> = {
+    disconnected: 'bg-inset text-muted border-line',
+    connecting: 'bg-info/15 text-info border-info/40',
+    connected: 'bg-accent/20 text-accent-ink border-accent/60',
+    error: 'bg-danger/15 text-danger border-danger/40',
+  };
+  const label =
+    status === 'connected'
+      ? t('Connected', 'Подключён', 'Підключено')
+      : status === 'connecting'
+      ? t('Connecting…', 'Подключение…', 'Підключення…')
+      : status === 'error'
+      ? t('Error', 'Ошибка', 'Помилка')
+      : t('Disconnected', 'Отключён', 'Відключено');
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${styles[status]}`}>
+      <span
+        className={`w-1.5 h-1.5 rounded-full ${
+          status === 'connected'
+            ? 'bg-accent-ink'
+            : status === 'connecting'
+            ? 'bg-info animate-pulse'
+            : status === 'error'
+            ? 'bg-danger'
+            : 'bg-muted'
+        }`}
+      />
+      {label}
+    </span>
+  );
+};
+
 export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   onNotify,
   onError,
   onClearStatus,
 }) => {
-  const { locale } = usePreferences();
-  const {
-    messengersState,
-    messengersSyncing,
-    refreshMessengersState,
-    syncMessengers,
-    clearMessengerMessages,
-    pushTestMessengerMessage,
-  } = useIntegrations();
+  const locale = useUIStore((s) => s.locale);
+  const messengersState = useUIStore((s) => s.messengersState);
+  const messengersSyncing = useUIStore((s) => s.messengersSyncing);
+  const refreshMessengersState = useUIStore((s) => s.refreshMessengersState);
+  const syncMessengers = useUIStore((s) => s.syncMessengers);
+  const clearMessengerMessages = useUIStore((s) => s.clearMessengerMessages);
+  const pushTestMessengerMessage = useUIStore((s) => s.pushTestMessengerMessage);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
   );
 
-  const [msgSecrets, setMsgSecrets] = useState(() => messengerSyncService.getSecrets());
-  const [showMsgSecrets, setShowMsgSecrets] = useState<Record<MessengerChannel, boolean>>({
+  const [syncingChannel, setSyncingChannel] = useState<MessengerChannel | null>(null);
+
+  // Gmail OAuth Connect Flow state
+  const [gmailClientSecret, setGmailClientSecret] = useState('');
+  const [gmailHasSecret, setGmailHasSecret] = useState(false);
+  const [showGmailConfig, setShowGmailConfig] = useState(false);
+
+  // Telegram Phone/QR Connect Flow state
+  const [tgPhoneStep, setTgPhoneStep] = useState<'idle' | 'code' | '2fa'>('idle');
+  const [tgCodeHash, setTgCodeHash] = useState('');
+  const [tgCode, setTgCode] = useState('');
+  const [tg2fa, setTg2fa] = useState('');
+  const [tgBusy, setTgBusy] = useState(false);
+  const [showBridgeUrls, setShowBridgeUrls] = useState<Record<'telegram' | 'whatsapp' | 'signal', boolean>>({
     telegram: false,
     whatsapp: false,
     signal: false,
-    gmail: false,
   });
-  const [syncingChannel, setSyncingChannel] = useState<MessengerChannel | null>(null);
 
-  const syncSingleChannel = async (channel: MessengerChannel) => {
+  // Active QR linking sessions for Telegram / WhatsApp / Signal
+  const [qrSessions, setQrSessions] = useState<
+    Partial<Record<'telegram' | 'whatsapp' | 'signal', QrLinkSession>>
+  >({});
+
+  useEffect(() => {
+    void messengerSyncService.migrateLegacySecrets().then(() => refreshMessengersState());
+    void messengerSyncService.getGmailClientSecretExists().then(setGmailHasSecret);
+  }, [refreshMessengersState]);
+
+  // Poll active QR linking sessions every 2.5s until connected / expired / cancelled
+  useEffect(() => {
+    const activeEntries = (['telegram', 'whatsapp', 'signal'] as const)
+      .filter((ch) => messengersState.channels[ch].authStatus === 'connecting' && Boolean(qrSessions[ch]));
+
+    if (activeEntries.length === 0) return;
+
+    const timer = window.setInterval(() => {
+      for (const ch of activeEntries) {
+        const sess = qrSessions[ch];
+        if (!sess) continue;
+        const bridgeUrl = messengersState.channels[ch].bridgeUrl;
+        void messengerSyncService.pollQrLinking(ch, bridgeUrl, sess.sessionId, locale).then((res) => {
+          refreshMessengersState();
+          if (res.status === 'connected') {
+            setQrSessions((prev) => {
+              const next = { ...prev };
+              delete next[ch];
+              return next;
+            });
+            onNotify(
+              `${ch.toUpperCase()} ${t('connected:', 'подключён:', 'підключено:')} ${res.accountLabel ?? ''}`
+            );
+          } else if (res.status === 'expired' || res.status === 'error') {
+            setQrSessions((prev) => {
+              const next = { ...prev };
+              delete next[ch];
+              return next;
+            });
+          }
+        });
+      }
+    }, 2500);
+
+    return () => window.clearInterval(timer);
+  }, [messengersState.channels, qrSessions, locale, refreshMessengersState, onNotify, t]);
+
+  const handleSyncSingle = async (channel: MessengerChannel) => {
     setSyncingChannel(channel);
     onClearStatus();
     onError(null);
-    messengerSyncService.updateChannelConfig(channel, { enabled: true });
-    refreshMessengersState();
     const res = await syncMessengers(channel);
+    refreshMessengersState();
     setSyncingChannel(null);
     if (res.ok) onNotify(res.message);
     else onError(res.message);
   };
+
+  const handleDisconnect = async (channel: MessengerChannel) => {
+    onClearStatus();
+    onError(null);
+    if (channel === 'telegram') {
+      setTgPhoneStep('idle');
+      setTgCode('');
+      setTg2fa('');
+      setTgCodeHash('');
+    }
+    if (channel !== 'gmail') {
+      setQrSessions((prev) => {
+        const next = { ...prev };
+        delete next[channel];
+        return next;
+      });
+    }
+    await messengerSyncService.disconnectChannel(channel);
+    refreshMessengersState();
+    onNotify(t('Disconnected securely.', 'Сессия отключена и ключи удалены.', 'Сесію відключено, ключі видалено.'));
+  };
+
+  const handleStartQr = async (channel: 'telegram' | 'whatsapp' | 'signal') => {
+    onClearStatus();
+    onError(null);
+    const bridgeUrl = messengersState.channels[channel].bridgeUrl;
+    const res = await messengerSyncService.startQrLinking(channel, bridgeUrl, locale);
+    refreshMessengersState();
+    if (res.ok && res.session) {
+      setQrSessions((prev) => ({ ...prev, [channel]: res.session }));
+    } else if (res.error) {
+      onError(res.error);
+    }
+  };
+
+  const handleCancelConnecting = (channel: MessengerChannel) => {
+    if (channel === 'telegram') {
+      setTgPhoneStep('idle');
+      setTgCode('');
+      setTg2fa('');
+    }
+    if (channel !== 'gmail') {
+      setQrSessions((prev) => {
+        const next = { ...prev };
+        delete next[channel];
+        return next;
+      });
+    }
+    messengerSyncService.cancelConnecting(channel);
+    refreshMessengersState();
+  };
+
+  const gmailCfg = messengersState.channels.gmail;
+  const tgCfg = messengersState.channels.telegram;
+  const waCfg = messengersState.channels.whatsapp;
+  const sigCfg = messengersState.channels.signal;
 
   return (
     <div className="space-y-4">
       <BentoCard className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm font-medium text-ink">
-            <RefreshCw className="w-4 h-4 text-accent-ink shrink-0" />
+            <Lock className="w-4 h-4 text-accent-ink shrink-0" />
             <span>
               {t(
-                'Messengers & Mail Sync',
-                'Синхронизация мессенджеров и почты',
-                'Синхронізація месенджерів і пошти'
+                'Messengers & Mail Connect Flow',
+                'Единое подключение мессенджеров и почты',
+                'Єдине підключення месенджерів і пошти'
               )}
             </span>
           </div>
           <p className="text-[11px] text-muted mt-0.5">
             {t(
-              'Incoming messages appear in Overview → Notifications. Tokens stay locally on this device.',
-              'Новые сообщения появляются на «Обзоре» в блоке «Уведомления». Токены хранятся только локально.',
-              'Нові повідомлення з’являються на «Огляді» в блоці «Сповіщення». Токени зберігаються лише локально.'
+              'OAuth 2.0 & bridge sessions are encrypted natively in Windows DPAPI vault (never stored in localStorage).',
+              'Токены OAuth 2.0 и сессии хранятся только локально в зашифрованном хранилище Windows DPAPI.',
+              'Токени OAuth 2.0 та сесії зберігаються лише локально в зашифрованому сховищі Windows DPAPI.'
             )}
           </p>
         </div>
@@ -115,6 +272,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               onClearStatus();
               onError(null);
               const res = await syncMessengers();
+              refreshMessengersState();
               if (res.ok) onNotify(res.message);
               else onError(res.message);
             }}
@@ -141,559 +299,761 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
       </BentoCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-        {/* Telegram */}
+        {/* GMAIL — OAuth 2.0 Loopback + PKCE */}
         <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#38BDF8]/15 text-[#38BDF8]">
-                  <Send className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-medium text-ink">Telegram</h2>
-                  <p className="text-[11px] text-muted">
-                    {messengersState.channels.telegram.botUsername
-                      ? `${messengersState.channels.telegram.botUsername} · Bot API`
-                      : 'Telegram Bot API'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={messengersState.channels.telegram.enabled}
-                aria-label="Telegram sync"
-                onClick={() => {
-                  messengerSyncService.updateChannelConfig('telegram', {
-                    enabled: !messengersState.channels.telegram.enabled,
-                  });
-                  refreshMessengersState();
-                }}
-                className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                  messengersState.channels.telegram.enabled ? 'bg-accent-ink' : 'bg-line'
-                }`}
-              >
-                <span
-                  className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                    messengersState.channels.telegram.enabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <div className="relative">
-                <input
-                  type={showMsgSecrets.telegram ? 'text' : 'password'}
-                  value={msgSecrets.telegramBotToken}
-                  onChange={(e) => {
-                    const next = messengerSyncService.updateSecrets({ telegramBotToken: e.target.value });
-                    setMsgSecrets(next);
-                  }}
-                  placeholder={t('Bot Token (@BotFather)…', 'Bot Token (от @BotFather)…', 'Bot Token (від @BotFather)…')}
-                  className="w-full h-9 rounded-xl bg-inset border border-line pl-3 pr-9 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowMsgSecrets((s) => ({ ...s, telegram: !s.telegram }))}
-                  aria-label={t('Show token', 'Показать токен', 'Показати токен')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
-                >
-                  {showMsgSecrets.telegram ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              <input
-                type="text"
-                value={messengersState.channels.telegram.chatFilter}
-                onChange={(e) => {
-                  messengerSyncService.updateChannelConfig('telegram', { chatFilter: e.target.value });
-                  refreshMessengersState();
-                }}
-                placeholder={t(
-                  'Optional chat ID or @username filter…',
-                  'Опционально: фильтр по Chat ID или @username…',
-                  'Опціонально: фільтр за Chat ID або @username…'
-                )}
-                className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
-              />
-            </div>
-
-            {messengersState.channels.telegram.lastError && (
-              <p className="text-[11px] text-danger break-words">{messengersState.channels.telegram.lastError}</p>
-            )}
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <div className="text-[10.5px] text-muted flex items-center justify-between">
-              <span>{t('Create a bot via @BotFather and paste its token.', 'Создайте бота в @BotFather и вставьте токен.', 'Створіть бота в @BotFather і вставте токен.')}</span>
-              {messengersState.channels.telegram.lastSyncAt && (
-                <span className="tabular shrink-0 ml-2">
-                  {format(new Date(messengersState.channels.telegram.lastSyncAt), 'HH:mm')}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={syncingChannel !== null || messengersSyncing}
-                onClick={() => void syncSingleChannel('telegram')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
-              >
-                <RefreshCw className={`w-3 h-3 ${syncingChannel === 'telegram' ? 'animate-spin' : ''}`} />
-                {t('Test & Sync', 'Проверить и синхр.', 'Перевірити і синхр.')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  pushTestMessengerMessage('telegram');
-                  onNotify(t('Test Telegram message added to Overview.', 'Тестовое сообщение Telegram добавлено в «Обзор».', 'Тестове повідомлення Telegram додано в «Огляд».'));
-                }}
-                className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
-              >
-                {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  messengerSyncService.disconnectChannel('telegram');
-                  setMsgSecrets(messengerSyncService.getSecrets());
-                  refreshMessengersState();
-                }}
-                className="ml-auto h-8 px-2.5 rounded-xl text-xs text-muted hover:text-danger"
-              >
-                {t('Reset', 'Сбросить', 'Скинути')}
-              </button>
-            </div>
-          </div>
-        </BentoCard>
-
-        {/* WhatsApp */}
-        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#34D399]/15 text-[#34D399]">
-                  <MessageCircle className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-medium text-ink">WhatsApp</h2>
-                  <p className="text-[11px] text-muted">
-                    {messengersState.channels.whatsapp.instanceLabel || 'Cloud API / WAHA Bridge'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={messengersState.channels.whatsapp.enabled}
-                aria-label="WhatsApp sync"
-                onClick={() => {
-                  messengerSyncService.updateChannelConfig('whatsapp', {
-                    enabled: !messengersState.channels.whatsapp.enabled,
-                  });
-                  refreshMessengersState();
-                }}
-                className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                  messengersState.channels.whatsapp.enabled ? 'bg-accent-ink' : 'bg-line'
-                }`}
-              >
-                <span
-                  className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                    messengersState.channels.whatsapp.enabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <input
-                type="url"
-                value={messengersState.channels.whatsapp.endpointUrl}
-                onChange={(e) => {
-                  messengerSyncService.updateChannelConfig('whatsapp', { endpointUrl: e.target.value });
-                  refreshMessengersState();
-                }}
-                placeholder={t(
-                  'Bridge or API URL (https://... or http://localhost:3000/...)',
-                  'URL моста или API (https://... или http://localhost:3000/...)',
-                  'URL мосту або API (https://... чи http://localhost:3000/...)'
-                )}
-                className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-              />
-              <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-                <input
-                  type="text"
-                  value={messengersState.channels.whatsapp.authHeader}
-                  onChange={(e) => {
-                    messengerSyncService.updateChannelConfig('whatsapp', { authHeader: e.target.value });
-                    refreshMessengersState();
-                  }}
-                  placeholder="Authorization"
-                  className="h-9 rounded-xl bg-inset border border-line px-2.5 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                />
-                <div className="relative">
-                  <input
-                    type={showMsgSecrets.whatsapp ? 'text' : 'password'}
-                    value={msgSecrets.whatsappApiToken}
-                    onChange={(e) => {
-                      const next = messengerSyncService.updateSecrets({ whatsappApiToken: e.target.value });
-                      setMsgSecrets(next);
-                    }}
-                    placeholder={t('API Key / Bearer token…', 'API ключ / Bearer токен…', 'API ключ / Bearer токен…')}
-                    className="w-full h-9 rounded-xl bg-inset border border-line pl-3 pr-9 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowMsgSecrets((s) => ({ ...s, whatsapp: !s.whatsapp }))}
-                    aria-label={t('Show token', 'Показать токен', 'Показати токен')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
-                  >
-                    {showMsgSecrets.whatsapp ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {messengersState.channels.whatsapp.lastError && (
-              <p className="text-[11px] text-danger break-words">{messengersState.channels.whatsapp.lastError}</p>
-            )}
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <div className="text-[10.5px] text-muted flex items-center justify-between">
-              <span>{t('Supports WAHA, Green-API or any JSON webhook feed.', 'Поддерживает WAHA, Green-API или JSON-фид сообщений.', 'Підтримує WAHA, Green-API або JSON-фід повідомлень.')}</span>
-              {messengersState.channels.whatsapp.lastSyncAt && (
-                <span className="tabular shrink-0 ml-2">
-                  {format(new Date(messengersState.channels.whatsapp.lastSyncAt), 'HH:mm')}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={syncingChannel !== null || messengersSyncing}
-                onClick={() => void syncSingleChannel('whatsapp')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
-              >
-                <RefreshCw className={`w-3 h-3 ${syncingChannel === 'whatsapp' ? 'animate-spin' : ''}`} />
-                {t('Test & Sync', 'Проверить и синхр.', 'Перевірити і синхр.')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  pushTestMessengerMessage('whatsapp');
-                  onNotify(t('Test WhatsApp message added to Overview.', 'Тестовое сообщение WhatsApp добавлено в «Обзор».', 'Тестове повідомлення WhatsApp додано в «Огляд».'));
-                }}
-                className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
-              >
-                {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  messengerSyncService.disconnectChannel('whatsapp');
-                  setMsgSecrets(messengerSyncService.getSecrets());
-                  refreshMessengersState();
-                }}
-                className="ml-auto h-8 px-2.5 rounded-xl text-xs text-muted hover:text-danger"
-              >
-                {t('Reset', 'Сбросить', 'Скинути')}
-              </button>
-            </div>
-          </div>
-        </BentoCard>
-
-        {/* Signal */}
-        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#6366F1]/15 text-[#6366F1]">
-                  <Shield className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-medium text-ink">Signal</h2>
-                  <p className="text-[11px] text-muted">signal-cli REST API</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={messengersState.channels.signal.enabled}
-                aria-label="Signal sync"
-                onClick={() => {
-                  messengerSyncService.updateChannelConfig('signal', {
-                    enabled: !messengersState.channels.signal.enabled,
-                  });
-                  refreshMessengersState();
-                }}
-                className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                  messengersState.channels.signal.enabled ? 'bg-accent-ink' : 'bg-line'
-                }`}
-              >
-                <span
-                  className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                    messengersState.channels.signal.enabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <input
-                type="url"
-                value={messengersState.channels.signal.bridgeUrl}
-                onChange={(e) => {
-                  messengerSyncService.updateChannelConfig('signal', { bridgeUrl: e.target.value });
-                  refreshMessengersState();
-                }}
-                placeholder="http://127.0.0.1:8080"
-                className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={messengersState.channels.signal.phoneNumber}
-                  onChange={(e) => {
-                    messengerSyncService.updateChannelConfig('signal', { phoneNumber: e.target.value });
-                    refreshMessengersState();
-                  }}
-                  placeholder="+380..."
-                  className="h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                />
-                <div className="relative">
-                  <input
-                    type={showMsgSecrets.signal ? 'text' : 'password'}
-                    value={msgSecrets.signalApiToken}
-                    onChange={(e) => {
-                      const next = messengerSyncService.updateSecrets({ signalApiToken: e.target.value });
-                      setMsgSecrets(next);
-                    }}
-                    placeholder={t('Auth token (optional)', 'Токен (опц.)', 'Токен (опц.)')}
-                    className="w-full h-9 rounded-xl bg-inset border border-line pl-3 pr-9 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowMsgSecrets((s) => ({ ...s, signal: !s.signal }))}
-                    aria-label={t('Show token', 'Показать токен', 'Показати токен')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
-                  >
-                    {showMsgSecrets.signal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {messengersState.channels.signal.lastError && (
-              <p className="text-[11px] text-danger break-words">{messengersState.channels.signal.lastError}</p>
-            )}
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <div className="text-[10.5px] text-muted flex items-center justify-between">
-              <span>{t('Polls /v1/receive/<number> on your local or HTTPS bridge.', 'Опрашивает /v1/receive/<номер> вашего signal-cli моста.', 'Опитує /v1/receive/<номер> вашого signal-cli мосту.')}</span>
-              {messengersState.channels.signal.lastSyncAt && (
-                <span className="tabular shrink-0 ml-2">
-                  {format(new Date(messengersState.channels.signal.lastSyncAt), 'HH:mm')}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={syncingChannel !== null || messengersSyncing}
-                onClick={() => void syncSingleChannel('signal')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
-              >
-                <RefreshCw className={`w-3 h-3 ${syncingChannel === 'signal' ? 'animate-spin' : ''}`} />
-                {t('Test & Sync', 'Проверить и синхр.', 'Перевірити і синхр.')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  pushTestMessengerMessage('signal');
-                  onNotify(t('Test Signal message added to Overview.', 'Тестовое сообщение Signal добавлено в «Обзор».', 'Тестове повідомлення Signal додано в «Огляд».'));
-                }}
-                className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
-              >
-                {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  messengerSyncService.disconnectChannel('signal');
-                  setMsgSecrets(messengerSyncService.getSecrets());
-                  refreshMessengersState();
-                }}
-                className="ml-auto h-8 px-2.5 rounded-xl text-xs text-muted hover:text-danger"
-              >
-                {t('Reset', 'Сбросить', 'Скинути')}
-              </button>
-            </div>
-          </div>
-        </BentoCard>
-
-        {/* Gmail */}
-        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#F87171]/15 text-[#F87171]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#F87171]/15 text-[#F87171] shrink-0">
                   <Mail className="w-4 h-4" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-medium text-ink">Gmail</h2>
-                  <p className="text-[11px] text-muted">
-                    {messengersState.channels.gmail.mode === 'app_password'
-                      ? 'Atom Inbox Feed (App Password)'
-                      : 'Gmail REST API (OAuth Bearer)'}
+                  <p className="text-[11px] text-muted truncate">
+                    {gmailCfg.accountLabel || 'Google OAuth 2.0 (Loopback + PKCE)'}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-full bg-inset border border-line p-0.5 text-[10.5px]">
-                  {(['app_password', 'oauth'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        messengerSyncService.updateChannelConfig('gmail', { mode: m });
-                        refreshMessengersState();
-                      }}
-                      className={`px-2 py-0.5 rounded-full transition-colors ${
-                        messengersState.channels.gmail.mode === m ? 'bg-card text-ink shadow-sm' : 'text-muted'
-                      }`}
-                    >
-                      {m === 'app_password' ? 'App Pass' : 'OAuth'}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={messengersState.channels.gmail.enabled}
-                  aria-label="Gmail sync"
-                  onClick={() => {
-                    messengerSyncService.updateChannelConfig('gmail', {
-                      enabled: !messengersState.channels.gmail.enabled,
-                    });
-                    refreshMessengersState();
-                  }}
-                  className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                    messengersState.channels.gmail.enabled ? 'bg-accent-ink' : 'bg-line'
-                  }`}
-                >
-                  <span
-                    className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                      messengersState.channels.gmail.enabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                    }`}
-                  />
-                </button>
-              </div>
+              <StatusPill status={gmailCfg.authStatus} t={t} />
             </div>
 
-            {messengersState.channels.gmail.mode === 'app_password' ? (
-              <div className="space-y-2">
-                <input
-                  type="email"
-                  value={messengersState.channels.gmail.email}
-                  onChange={(e) => {
-                    messengerSyncService.updateChannelConfig('gmail', { email: e.target.value });
-                    refreshMessengersState();
+            {gmailCfg.authStatus === 'connecting' ? (
+              <div className="bento-inner p-4 text-center space-y-2.5">
+                <LoaderCircle className="w-6 h-6 text-info animate-spin mx-auto" />
+                <div className="text-xs font-medium text-ink">
+                  {t(
+                    'Complete sign-in in your browser…',
+                    'Завершите вход в открывшемся окне браузера…',
+                    'Завершіть вхід у відкритому вікні браузера…'
+                  )}
+                </div>
+                <p className="text-[11px] text-muted">
+                  {t(
+                    'Waiting for local OAuth callback on 127.0.0.1…',
+                    'Ожидаем подтверждение Google OAuth 2.0 на локальном порту…',
+                    'Очікуємо підтвердження Google OAuth 2.0 на локальному порту…'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleCancelConnecting('gmail')}
+                  className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-muted hover:text-ink"
+                >
+                  {t('Cancel', 'Отмена', 'Скасувати')}
+                </button>
+              </div>
+            ) : gmailCfg.authStatus === 'connected' ? (
+              <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
+                  <span className="truncate font-medium text-ink">{gmailCfg.accountLabel || gmailCfg.email}</span>
+                </div>
+                {gmailCfg.lastSyncAt && (
+                  <span className="text-[11px] text-muted tabular-nums shrink-0">
+                    {format(new Date(gmailCfg.lastSyncAt), 'HH:mm')}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <p className="text-xs text-muted leading-relaxed">
+                  {t(
+                    'Sign in securely via Google OAuth 2.0 without entering raw passwords or API tokens.',
+                    'Безопасный вход через Google OAuth 2.0 в браузере без ручного ввода паролей и токенов.',
+                    'Безпечний вхід через Google OAuth 2.0 у браузері без ручного введення паролів і токенів.'
+                  )}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setShowGmailConfig((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
+                >
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showGmailConfig ? 'rotate-180' : ''}`} />
+                  {t('OAuth App Settings (Client ID)', 'Параметры OAuth-приложения (Client ID)', 'Параметри OAuth-додатка (Client ID)')}
+                </button>
+
+                {(showGmailConfig || !gmailCfg.oauthClientId.trim()) && (
+                  <div className="bento-inner p-3 space-y-2">
+                    <input
+                      type="text"
+                      value={gmailCfg.oauthClientId}
+                      onChange={(e) => {
+                        messengerSyncService.updateChannelConfig('gmail', { oauthClientId: e.target.value });
+                        refreshMessengersState();
+                      }}
+                      placeholder="1234567890-xxx.apps.googleusercontent.com"
+                      className="w-full h-9 rounded-xl bg-card border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                    />
+                    <input
+                      type="password"
+                      value={gmailClientSecret}
+                      onChange={(e) => setGmailClientSecret(e.target.value)}
+                      placeholder={
+                        gmailHasSecret
+                          ? t('Client Secret saved in DPAPI vault (leave blank to keep)', 'Client Secret сохранён в DPAPI (не менять)', 'Client Secret збережено в DPAPI')
+                          : t('Client Secret (optional for Desktop OAuth)', 'Client Secret (опционально для Desktop OAuth)', 'Client Secret (опціонально для Desktop OAuth)')
+                      }
+                      className="w-full h-9 rounded-xl bg-card border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {gmailCfg.lastError && (
+              <p className="text-[11px] text-danger break-words">{gmailCfg.lastError}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {gmailCfg.authStatus === 'connected' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncingChannel !== null || messengersSyncing}
+                  onClick={() => void handleSyncSingle('gmail')}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingChannel === 'gmail' ? 'animate-spin' : ''}`} />
+                  {t('Sync now', 'Синхронизировать', 'Синхронізувати')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('gmail');
+                    onNotify(t('Test Gmail notice added.', 'Тестовое уведомление Gmail добавлено.', 'Тестове сповіщення Gmail додано.'));
                   }}
-                  placeholder="name@gmail.com"
-                  className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
+                  className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnect('gmail')}
+                  className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
+                >
+                  <Unplug className="w-3 h-3" />
+                  {t('Disconnect', 'Отключить', 'Відключити')}
+                </button>
+              </>
+            ) : gmailCfg.authStatus !== 'connecting' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearStatus();
+                    onError(null);
+                    void messengerSyncService
+                      .startGmailOAuth(gmailCfg.oauthClientId, gmailClientSecret || undefined, locale)
+                      .then((res) => {
+                        setGmailClientSecret('');
+                        void messengerSyncService.getGmailClientSecretExists().then(setGmailHasSecret);
+                        refreshMessengersState();
+                        if (res.ok) onNotify(res.message);
+                        else onError(res.message);
+                      });
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  {t('Sign in with Google', 'Подключить через Google', 'Підключити через Google')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('gmail');
+                    onNotify(t('Test Gmail notice added.', 'Тестовое уведомление Gmail добавлено.', 'Тестове сповіщення Gmail додано.'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </BentoCard>
+
+        {/* TELEGRAM — Phone + OTP / QR Code Flow */}
+        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#38BDF8]/15 text-[#38BDF8] shrink-0">
+                  <Send className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-medium text-ink">Telegram</h2>
+                  <p className="text-[11px] text-muted truncate">
+                    {tgCfg.accountLabel || t('Phone code or QR session', 'Вход по телефону или QR-коду', 'Вхід за телефоном або QR-кодом')}
+                  </p>
+                </div>
+              </div>
+              <StatusPill status={tgCfg.authStatus} t={t} />
+            </div>
+
+            {tgCfg.authStatus === 'connected' ? (
+              <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
+                  <span className="truncate font-medium text-ink">{tgCfg.accountLabel || tgCfg.phoneNumber}</span>
+                </div>
+                {tgCfg.lastSyncAt && (
+                  <span className="text-[11px] text-muted tabular-nums shrink-0">
+                    {format(new Date(tgCfg.lastSyncAt), 'HH:mm')}
+                  </span>
+                )}
+              </div>
+            ) : tgCfg.authStatus === 'connecting' && tgCfg.authMethod === 'qr' ? (
+              <div className="bento-inner p-4 flex flex-col items-center text-center gap-2.5">
+                <QrCodeBox
+                  qrImageUrl={qrSessions.telegram?.qrImageUrl}
+                  qrText={qrSessions.telegram?.qrText}
+                  alt="Telegram QR"
                 />
-                <div className="relative">
-                  <input
-                    type={showMsgSecrets.gmail ? 'text' : 'password'}
-                    value={msgSecrets.gmailAppPassword}
-                    onChange={(e) => {
-                      const next = messengerSyncService.updateSecrets({ gmailAppPassword: e.target.value });
-                      setMsgSecrets(next);
-                    }}
-                    placeholder={t('16-char Google App Password…', '16-значный пароль приложений Google…', '16-значний пароль додатків Google…')}
-                    className="w-full h-9 rounded-xl bg-inset border border-line pl-3 pr-9 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                  />
+                <p className="text-[11px] text-muted">
+                  {t(
+                    'Open Telegram → Settings → Devices → Link Desktop Device.',
+                    'Откройте Telegram → Настройки → Устройства → Подключить устройство.',
+                    'Відкрийте Telegram → Налаштування → Пристрої → Підключити пристрій.'
+                  )}
+                </p>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowMsgSecrets((s) => ({ ...s, gmail: !s.gmail }))}
-                    aria-label={t('Show password', 'Показать пароль', 'Показати пароль')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+                    onClick={() => void handleStartQr('telegram')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-ink hover:border-accent-ink/50"
                   >
-                    {showMsgSecrets.gmail ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {t('Refresh QR', 'Обновить QR', 'Оновити QR')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelConnecting('telegram')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-muted hover:text-ink"
+                  >
+                    {t('Cancel', 'Отмена', 'Скасувати')}
+                  </button>
+                </div>
+              </div>
+            ) : tgCfg.authStatus === 'connecting' && tgPhoneStep !== 'idle' ? (
+              <div className="bento-inner p-3.5 space-y-2.5">
+                <div className="text-xs font-medium text-ink">
+                  {tgPhoneStep === '2fa'
+                    ? t('Enter Telegram 2FA Cloud Password', 'Введите облачный пароль (2FA)', 'Введіть хмарний пароль (2FA)')
+                    : `${t('Confirmation code sent to', 'Код подтверждения отправлен на', 'Код підтвердження надіслано на')} ${tgCfg.phoneNumber}`}
+                </div>
+                {tgPhoneStep === 'code' ? (
+                  <input
+                    type="text"
+                    value={tgCode}
+                    onChange={(e) => setTgCode(e.target.value)}
+                    placeholder={t('5-digit code from Telegram…', 'Код из Telegram…', 'Код із Telegram…')}
+                    className="w-full h-9 rounded-xl bg-card border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                  />
+                ) : (
+                  <div className="relative">
+                    <KeyRound className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      value={tg2fa}
+                      onChange={(e) => setTg2fa(e.target.value)}
+                      placeholder={t('2FA Password…', 'Облачный пароль…', 'Хмарний пароль…')}
+                      className="w-full h-9 rounded-xl bg-card border border-line pl-8 pr-3 text-xs text-ink outline-none focus:border-accent-ink/60"
+                    />
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={tgBusy || (tgPhoneStep === 'code' ? !tgCode.trim() : !tg2fa.trim())}
+                    onClick={async () => {
+                      setTgBusy(true);
+                      onError(null);
+                      const res = await messengerSyncService.verifyTelegramPhoneCode(
+                        tgCfg.bridgeUrl,
+                        tgCfg.phoneNumber,
+                        tgCode,
+                        tgCodeHash,
+                        tgPhoneStep === '2fa' ? tg2fa : undefined,
+                        locale
+                      );
+                      setTgBusy(false);
+                      refreshMessengersState();
+                      if (res.status === 'awaiting_2fa') {
+                        setTgPhoneStep('2fa');
+                      } else if (res.status === 'connected') {
+                        setTgPhoneStep('idle');
+                        setTgCode('');
+                        setTg2fa('');
+                        onNotify(`${t('Telegram connected:', 'Telegram подключён:', 'Telegram підключено:')} ${res.accountLabel ?? ''}`);
+                      } else if (res.message) {
+                        onError(res.message);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                  >
+                    {tgBusy ? '…' : t('Confirm', 'Подтвердить', 'Підтвердити')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelConnecting('telegram')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-muted hover:text-ink"
+                  >
+                    {t('Back', 'Назад', 'Назад')}
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="relative">
-                <input
-                  type={showMsgSecrets.gmail ? 'text' : 'password'}
-                  value={msgSecrets.gmailOauthToken}
-                  onChange={(e) => {
-                    const next = messengerSyncService.updateSecrets({ gmailOauthToken: e.target.value });
-                    setMsgSecrets(next);
-                  }}
-                  placeholder="OAuth 2.0 Bearer access token…"
-                  className="w-full h-9 rounded-xl bg-inset border border-line pl-3 pr-9 text-xs text-ink outline-none focus:border-accent-ink/60 font-mono"
-                />
+              <div className="space-y-2.5">
+                <div className="inline-flex rounded-full bg-inset border border-line p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      messengerSyncService.updateChannelConfig('telegram', { authMethod: 'phone' });
+                      refreshMessengersState();
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors ${
+                      tgCfg.authMethod === 'phone' ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted'
+                    }`}
+                  >
+                    <Phone className="w-3 h-3" />
+                    {t('Phone', 'Телефон', 'Телефон')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      messengerSyncService.updateChannelConfig('telegram', { authMethod: 'qr' });
+                      refreshMessengersState();
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors ${
+                      tgCfg.authMethod === 'qr' ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted'
+                    }`}
+                  >
+                    <QrCode className="w-3 h-3" />
+                    {t('QR code', 'QR-код', 'QR-код')}
+                  </button>
+                </div>
+
+                {tgCfg.authMethod === 'phone' && (
+                  <input
+                    type="tel"
+                    value={tgCfg.phoneNumber}
+                    onChange={(e) => {
+                      messengerSyncService.updateChannelConfig('telegram', { phoneNumber: e.target.value });
+                      refreshMessengersState();
+                    }}
+                    placeholder="+380 67 000 00 00"
+                    className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                  />
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setShowMsgSecrets((s) => ({ ...s, gmail: !s.gmail }))}
-                  aria-label={t('Show token', 'Показать токен', 'Показати токен')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+                  onClick={() => setShowBridgeUrls((s) => ({ ...s, telegram: !s.telegram }))}
+                  className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
                 >
-                  {showMsgSecrets.gmail ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.telegram ? 'rotate-180' : ''}`} />
+                  {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
                 </button>
+                {showBridgeUrls.telegram && (
+                  <input
+                    type="url"
+                    value={tgCfg.bridgeUrl}
+                    onChange={(e) => {
+                      messengerSyncService.updateChannelConfig('telegram', { bridgeUrl: e.target.value });
+                      refreshMessengersState();
+                    }}
+                    placeholder="http://127.0.0.1:8081"
+                    className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                  />
+                )}
               </div>
             )}
 
-            {messengersState.channels.gmail.lastError && (
-              <p className="text-[11px] text-danger break-words">{messengersState.channels.gmail.lastError}</p>
-            )}
+            {tgCfg.lastError && <p className="text-[11px] text-danger break-words">{tgCfg.lastError}</p>}
           </div>
 
-          <div className="space-y-2 pt-1">
-            <div className="text-[10.5px] text-muted flex items-center justify-between">
-              <span>{t('Create an App Password in Google Account → Security.', 'Создайте пароль приложения в Google Аккаунт → Безопасность.', 'Створіть пароль додатка в Google Акаунт → Безпека.')}</span>
-              {messengersState.channels.gmail.lastSyncAt && (
-                <span className="tabular shrink-0 ml-2">
-                  {format(new Date(messengersState.channels.gmail.lastSyncAt), 'HH:mm')}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {tgCfg.authStatus === 'connected' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncingChannel !== null || messengersSyncing}
+                  onClick={() => void handleSyncSingle('telegram')}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingChannel === 'telegram' ? 'animate-spin' : ''}`} />
+                  {t('Sync now', 'Синхронизировать', 'Синхронізувати')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('telegram');
+                    onNotify(t('Test Telegram notice added.', 'Тестовое сообщение Telegram добавлено.', 'Тестове повідомлення Telegram додано.'));
+                  }}
+                  className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnect('telegram')}
+                  className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
+                >
+                  <Unplug className="w-3 h-3" />
+                  {t('Disconnect', 'Отключить', 'Відключити')}
+                </button>
+              </>
+            ) : tgCfg.authStatus !== 'connecting' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={tgBusy}
+                  onClick={async () => {
+                    onClearStatus();
+                    onError(null);
+                    if (tgCfg.authMethod === 'qr') {
+                      await handleStartQr('telegram');
+                    } else {
+                      setTgBusy(true);
+                      const res = await messengerSyncService.requestTelegramPhoneCode(
+                        tgCfg.bridgeUrl,
+                        tgCfg.phoneNumber,
+                        locale
+                      );
+                      setTgBusy(false);
+                      refreshMessengersState();
+                      if (res.ok && res.phoneCodeHash !== undefined) {
+                        setTgCodeHash(res.phoneCodeHash);
+                        setTgPhoneStep('code');
+                      } else if (res.error) {
+                        onError(res.error);
+                      }
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  {tgCfg.authMethod === 'qr' ? <QrCode className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
+                  {tgCfg.authMethod === 'qr'
+                    ? t('Show QR Code', 'Подключить по QR', 'Підключити за QR')
+                    : t('Send Code', 'Получить код', 'Отримати код')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('telegram');
+                    onNotify(t('Test Telegram notice added.', 'Тестовое сообщение Telegram добавлено.', 'Тестове повідомлення Telegram додано.'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </BentoCard>
+
+        {/* WHATSAPP — QR Device Linking */}
+        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#34D399]/15 text-[#34D399] shrink-0">
+                  <MessageCircle className="w-4 h-4" />
                 </span>
-              )}
+                <div className="min-w-0">
+                  <h2 className="text-sm font-medium text-ink">WhatsApp</h2>
+                  <p className="text-[11px] text-muted truncate">
+                    {waCfg.accountLabel || t('QR device linking (WAHA bridge)', 'Привязка устройства по QR (WAHA)', 'Прив’язка пристрою за QR (WAHA)')}
+                  </p>
+                </div>
+              </div>
+              <StatusPill status={waCfg.authStatus} t={t} />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={syncingChannel !== null || messengersSyncing}
-                onClick={() => void syncSingleChannel('gmail')}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
-              >
-                <RefreshCw className={`w-3 h-3 ${syncingChannel === 'gmail' ? 'animate-spin' : ''}`} />
-                {t('Test & Sync', 'Проверить и синхр.', 'Перевірити і синхр.')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  pushTestMessengerMessage('gmail');
-                  onNotify(t('Test Gmail notification added to Overview.', 'Тестовое письмо Gmail добавлено в «Обзор».', 'Тестовий лист Gmail додано в «Огляд».'));
-                }}
-                className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
-              >
-                {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  messengerSyncService.disconnectChannel('gmail');
-                  setMsgSecrets(messengerSyncService.getSecrets());
-                  refreshMessengersState();
-                }}
-                className="ml-auto h-8 px-2.5 rounded-xl text-xs text-muted hover:text-danger"
-              >
-                {t('Reset', 'Сбросить', 'Скинути')}
-              </button>
+
+            {waCfg.authStatus === 'connecting' ? (
+              <div className="bento-inner p-4 flex flex-col items-center text-center gap-2.5">
+                <QrCodeBox
+                  qrImageUrl={qrSessions.whatsapp?.qrImageUrl}
+                  qrText={qrSessions.whatsapp?.qrText}
+                  alt="WhatsApp QR"
+                />
+                <p className="text-[11px] text-muted">
+                  {t(
+                    'Open WhatsApp on your phone → Linked Devices → Link a Device.',
+                    'Откройте WhatsApp на телефоне → Связанные устройства → Привязка устройства.',
+                    'Відкрийте WhatsApp на телефоні → Пов’язані пристрої → Прив’язати пристрій.'
+                  )}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleStartQr('whatsapp')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-ink hover:border-accent-ink/50"
+                  >
+                    {t('Refresh QR', 'Обновить QR', 'Оновити QR')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelConnecting('whatsapp')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-muted hover:text-ink"
+                  >
+                    {t('Cancel', 'Отмена', 'Скасувати')}
+                  </button>
+                </div>
+              </div>
+            ) : waCfg.authStatus === 'connected' ? (
+              <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
+                  <span className="truncate font-medium text-ink">{waCfg.accountLabel || 'WhatsApp Web'}</span>
+                </div>
+                {waCfg.lastSyncAt && (
+                  <span className="text-[11px] text-muted tabular-nums shrink-0">
+                    {format(new Date(waCfg.lastSyncAt), 'HH:mm')}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-muted leading-relaxed">
+                  {t(
+                    'Link WhatsApp via QR code through your local WAHA / Baileys bridge daemon.',
+                    'Подключите WhatsApp по QR-коду через локальный мост WAHA / Baileys без копирования ключей.',
+                    'Підключіть WhatsApp за QR-кодом через локальний міст WAHA / Baileys.'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowBridgeUrls((s) => ({ ...s, whatsapp: !s.whatsapp }))}
+                  className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
+                >
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.whatsapp ? 'rotate-180' : ''}`} />
+                  {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
+                </button>
+                {showBridgeUrls.whatsapp && (
+                  <input
+                    type="url"
+                    value={waCfg.bridgeUrl}
+                    onChange={(e) => {
+                      messengerSyncService.updateChannelConfig('whatsapp', { bridgeUrl: e.target.value });
+                      refreshMessengersState();
+                    }}
+                    placeholder="http://127.0.0.1:3000"
+                    className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                  />
+                )}
+              </div>
+            )}
+
+            {waCfg.lastError && <p className="text-[11px] text-danger break-words">{waCfg.lastError}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {waCfg.authStatus === 'connected' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncingChannel !== null || messengersSyncing}
+                  onClick={() => void handleSyncSingle('whatsapp')}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingChannel === 'whatsapp' ? 'animate-spin' : ''}`} />
+                  {t('Sync now', 'Синхронизировать', 'Синхронізувати')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('whatsapp');
+                    onNotify(t('Test WhatsApp notice added.', 'Тестовое сообщение WhatsApp добавлено.', 'Тестове повідомлення WhatsApp додано.'));
+                  }}
+                  className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnect('whatsapp')}
+                  className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
+                >
+                  <Unplug className="w-3 h-3" />
+                  {t('Disconnect', 'Отключить', 'Відключити')}
+                </button>
+              </>
+            ) : waCfg.authStatus !== 'connecting' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStartQr('whatsapp')}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  {t('Link via QR Code', 'Подключить по QR', 'Підключити за QR')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('whatsapp');
+                    onNotify(t('Test WhatsApp notice added.', 'Тестовое сообщение WhatsApp добавлено.', 'Тестове повідомлення WhatsApp додано.'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </BentoCard>
+
+        {/* SIGNAL — QR Device Linking */}
+        <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center bg-[#6366F1]/15 text-[#6366F1] shrink-0">
+                  <Shield className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-medium text-ink">Signal</h2>
+                  <p className="text-[11px] text-muted truncate">
+                    {sigCfg.accountLabel || t('QR device linking (signal-cli bridge)', 'Привязка устройства по QR (signal-cli)', 'Прив’язка пристрою за QR (signal-cli)')}
+                  </p>
+                </div>
+              </div>
+              <StatusPill status={sigCfg.authStatus} t={t} />
             </div>
+
+            {sigCfg.authStatus === 'connecting' ? (
+              <div className="bento-inner p-4 flex flex-col items-center text-center gap-2.5">
+                <QrCodeBox
+                  qrImageUrl={qrSessions.signal?.qrImageUrl}
+                  qrText={qrSessions.signal?.qrText}
+                  alt="Signal QR"
+                />
+                <p className="text-[11px] text-muted">
+                  {t(
+                    'Open Signal → Settings → Linked Devices → Link New Device.',
+                    'Откройте Signal → Настройки → Привязанные устройства → Добавить устройство.',
+                    'Відкрийте Signal → Налаштування → Пов’язані пристрої → Додати пристрій.'
+                  )}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleStartQr('signal')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-ink hover:border-accent-ink/50"
+                  >
+                    {t('Refresh QR', 'Обновить QR', 'Оновити QR')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelConnecting('signal')}
+                    className="px-3 py-1.5 rounded-xl bg-card border border-line text-xs text-muted hover:text-ink"
+                  >
+                    {t('Cancel', 'Отмена', 'Скасувати')}
+                  </button>
+                </div>
+              </div>
+            ) : sigCfg.authStatus === 'connected' ? (
+              <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
+                  <span className="truncate font-medium text-ink">{sigCfg.accountLabel || sigCfg.phoneNumber}</span>
+                </div>
+                {sigCfg.lastSyncAt && (
+                  <span className="text-[11px] text-muted tabular-nums shrink-0">
+                    {format(new Date(sigCfg.lastSyncAt), 'HH:mm')}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-muted leading-relaxed">
+                  {t(
+                    'Link Signal as a secondary device by scanning a QR code from your local signal-cli REST daemon.',
+                    'Привяжите Signal как связанное устройство по QR-коду через локальный демон signal-cli REST API.',
+                    'Прив’яжіть Signal як пов’язаний пристрій за QR-кодом через локальний демон signal-cli REST API.'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowBridgeUrls((s) => ({ ...s, signal: !s.signal }))}
+                  className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
+                >
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.signal ? 'rotate-180' : ''}`} />
+                  {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
+                </button>
+                {showBridgeUrls.signal && (
+                  <input
+                    type="url"
+                    value={sigCfg.bridgeUrl}
+                    onChange={(e) => {
+                      messengerSyncService.updateChannelConfig('signal', { bridgeUrl: e.target.value });
+                      refreshMessengersState();
+                    }}
+                    placeholder="http://127.0.0.1:8080"
+                    className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
+                  />
+                )}
+              </div>
+            )}
+
+            {sigCfg.lastError && <p className="text-[11px] text-danger break-words">{sigCfg.lastError}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {sigCfg.authStatus === 'connected' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncingChannel !== null || messengersSyncing}
+                  onClick={() => void handleSyncSingle('signal')}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-accent/20 text-accent-ink border border-accent/60 text-xs font-medium hover:bg-accent/30"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingChannel === 'signal' ? 'animate-spin' : ''}`} />
+                  {t('Sync now', 'Синхронизировать', 'Синхронізувати')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('signal');
+                    onNotify(t('Test Signal notice added.', 'Тестовое сообщение Signal добавлено.', 'Тестове повідомлення Signal додано.'));
+                  }}
+                  className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnect('signal')}
+                  className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
+                >
+                  <Unplug className="w-3 h-3" />
+                  {t('Disconnect', 'Отключить', 'Відключити')}
+                </button>
+              </>
+            ) : sigCfg.authStatus !== 'connecting' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStartQr('signal')}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  {t('Link via QR Code', 'Подключить по QR', 'Підключити за QR')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushTestMessengerMessage('signal');
+                    onNotify(t('Test Signal notice added.', 'Тестовое сообщение Signal добавлено.', 'Тестове повідомлення Signal додано.'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
+                >
+                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                </button>
+              </>
+            ) : null}
           </div>
         </BentoCard>
       </div>

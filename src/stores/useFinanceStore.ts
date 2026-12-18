@@ -10,6 +10,8 @@ import {
 } from '../services/banking/PrivatBankSyncService';
 import { useUIStore } from './useUIStore';
 
+export type GlobalSyncStatus = 'idle' | 'syncing' | 'success' | 'error';
+
 export interface MonobankContextState {
   connected: boolean;
   clientName: string | null;
@@ -30,6 +32,18 @@ export interface PrivatBankContextState {
 }
 
 export interface FinanceStoreState {
+  bankSyncStatus: GlobalSyncStatus;
+  bankLastSyncAt: string | null;
+  bankSyncError: string | null;
+  setBankAutoSyncState: (
+    patch: Partial<{
+      bankSyncStatus: GlobalSyncStatus;
+      bankLastSyncAt: string | null;
+      bankSyncError: string | null;
+    }>
+  ) => void;
+  hydrateBankCooldowns: () => Promise<void>;
+
   monobank: MonobankContextState;
   refreshMonobankState: () => void;
   cancelMonobankSync: () => void;
@@ -91,6 +105,28 @@ function buildInitialPrivatbankState(): PrivatBankContextState {
 }
 
 export const useFinanceStore = create<FinanceStoreState>((set) => ({
+  bankSyncStatus: 'idle',
+  bankLastSyncAt:
+    monobankSyncService.getState().meta.lastSyncAt ??
+    privatBankSyncService.getState().meta.lastSyncAt ??
+    null,
+  bankSyncError: null,
+  setBankAutoSyncState: (patch) => set((prev) => ({ ...prev, ...patch })),
+  hydrateBankCooldowns: async () => {
+    const { lastSyncAt, cooldownUntil } = await monobankSyncService.hydrateCooldownFromDb();
+    const st = monobankSyncService.getState();
+    set((prev) => ({
+      bankLastSyncAt: lastSyncAt ?? prev.bankLastSyncAt,
+      monobank: {
+        ...prev.monobank,
+        connected: st.connected,
+        clientName: st.meta.clientName || null,
+        lastSyncAt: lastSyncAt ?? st.meta.lastSyncAt,
+        cooldownUntil,
+      },
+    }));
+  },
+
   monobank: buildInitialMonobankState(),
   privatbank: buildInitialPrivatbankState(),
 
@@ -118,6 +154,8 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
     monoAbortController = controller;
 
     set((prev) => ({
+      bankSyncStatus: 'syncing',
+      bankSyncError: null,
       monobank: {
         ...prev.monobank,
         syncing: true,
@@ -143,7 +181,10 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
         ? await monobankSyncService.syncAccount(accountId, runOptions)
         : await monobankSyncService.syncSelectedAccounts(runOptions);
       const st = monobankSyncService.getState();
-      set({
+      set((prev) => ({
+        bankSyncStatus: result.syncedAccounts > 0 ? 'success' : prev.privatbank.syncing ? 'syncing' : 'idle',
+        bankLastSyncAt: st.meta.lastSyncAt ?? prev.bankLastSyncAt,
+        bankSyncError: null,
         monobank: {
           connected: st.connected,
           clientName: st.meta.clientName || null,
@@ -153,7 +194,7 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
           lastResultMsg: result.message,
           progress: null,
         },
-      });
+      }));
       if (result.syncedAccounts > 0) {
         bumpRevision();
       }
@@ -162,6 +203,8 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
       const msg = err instanceof Error ? err.message : String(err);
       const st = monobankSyncService.getState();
       set({
+        bankSyncStatus: 'error',
+        bankSyncError: msg,
         monobank: {
           connected: st.connected,
           clientName: st.meta.clientName || null,
@@ -204,6 +247,8 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
     pbAbortController = controller;
 
     set((prev) => ({
+      bankSyncStatus: 'syncing',
+      bankSyncError: null,
       privatbank: {
         ...prev.privatbank,
         syncing: true,
@@ -229,7 +274,10 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
         ? await privatBankSyncService.syncAccount(iban, runOptions)
         : await privatBankSyncService.syncSelectedAccounts(runOptions);
       const st = privatBankSyncService.getState();
-      set({
+      set((prev) => ({
+        bankSyncStatus: result.syncedAccounts > 0 ? 'success' : prev.monobank.syncing ? 'syncing' : 'idle',
+        bankLastSyncAt: st.meta.lastSyncAt ?? prev.bankLastSyncAt,
+        bankSyncError: null,
         privatbank: {
           connected: st.connected,
           clientName: st.meta.clientName || null,
@@ -238,7 +286,7 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
           lastResultMsg: result.message,
           progress: null,
         },
-      });
+      }));
       if (result.syncedAccounts > 0) {
         bumpRevision();
       }
@@ -247,6 +295,8 @@ export const useFinanceStore = create<FinanceStoreState>((set) => ({
       const msg = err instanceof Error ? err.message : String(err);
       const st = privatBankSyncService.getState();
       set({
+        bankSyncStatus: 'error',
+        bankSyncError: msg,
         privatbank: {
           connected: st.connected,
           clientName: st.meta.clientName || null,

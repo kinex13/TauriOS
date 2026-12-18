@@ -7,6 +7,7 @@ export type { LiveSnapshot, TasksStoreState } from './useTasksStore';
 export { useFinanceStore } from './useFinanceStore';
 export type {
   FinanceStoreState,
+  GlobalSyncStatus,
   MonobankContextState,
   PrivatBankContextState,
 } from './useFinanceStore';

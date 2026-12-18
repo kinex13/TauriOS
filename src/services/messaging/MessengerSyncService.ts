@@ -1,10 +1,22 @@
-import { invoke } from '@tauri-apps/api/core';
 import { tr } from '../../app/i18n';
 import { Locale } from '../../app/navigation';
 import { isTauriRuntime } from '../../db/client';
+import {
+  ChannelAuthStatus,
+  gmailOAuthConnector,
+  LocalBridgeConnector,
+  QrLinkSession,
+  QrPollResult,
+  signalBridgeConnector,
+  telegramAuthConnector,
+  TelegramVerifyResult,
+  whatsappBridgeConnector,
+} from './BridgeConnector';
+import { SECRET_KEYS, secureSecretStore } from './SecureSecretStore';
 
 export type MessengerChannel = 'telegram' | 'whatsapp' | 'signal' | 'gmail';
 export type SyncIntervalMinutes = 0 | 1 | 5 | 15;
+export type { ChannelAuthStatus, QrLinkSession, QrPollResult, TelegramVerifyResult };
 
 export interface MessengerMessage {
   id: string;
@@ -16,38 +28,33 @@ export interface MessengerMessage {
   read: boolean;
 }
 
-export interface TelegramConfig {
+export interface ChannelConnectionConfig {
   enabled: boolean;
-  chatFilter: string;
-  botUsername: string | null;
-  lastUpdateId: number;
+  authStatus: ChannelAuthStatus;
+  accountLabel: string | null;
   lastSyncAt: string | null;
   lastError: string | null;
 }
 
-export interface WhatsAppConfig {
-  enabled: boolean;
-  endpointUrl: string;
-  authHeader: string;
-  instanceLabel: string;
-  lastSyncAt: string | null;
-  lastError: string | null;
-}
-
-export interface SignalConfig {
-  enabled: boolean;
+export interface TelegramConfig extends ChannelConnectionConfig {
+  authMethod: 'phone' | 'qr';
   bridgeUrl: string;
   phoneNumber: string;
-  lastSyncAt: string | null;
-  lastError: string | null;
+  chatFilter: string;
 }
 
-export interface GmailConfig {
-  enabled: boolean;
-  mode: 'app_password' | 'oauth';
+export interface WhatsAppConfig extends ChannelConnectionConfig {
+  bridgeUrl: string;
+}
+
+export interface SignalConfig extends ChannelConnectionConfig {
+  bridgeUrl: string;
+  phoneNumber: string;
+}
+
+export interface GmailConfig extends ChannelConnectionConfig {
+  oauthClientId: string;
   email: string;
-  lastSyncAt: string | null;
-  lastError: string | null;
 }
 
 export interface MessengerSyncState {
@@ -61,16 +68,8 @@ export interface MessengerSyncState {
   messages: MessengerMessage[];
 }
 
-export interface MessengerSecrets {
-  telegramBotToken: string;
-  whatsappApiToken: string;
-  signalApiToken: string;
-  gmailAppPassword: string;
-  gmailOauthToken: string;
-}
-
 const STATE_KEY = 'lifeos_messenger_state_v1';
-const SECRETS_KEY = 'lifeos_messenger_secrets_v1';
+const LEGACY_SECRETS_KEY = 'lifeos_messenger_secrets_v1';
 const MAX_MESSAGES = 50;
 
 function defaultState(): MessengerSyncState {
@@ -78,22 +77,27 @@ function defaultState(): MessengerSyncState {
     channels: {
       telegram: {
         enabled: false,
+        authStatus: 'disconnected',
+        accountLabel: null,
+        authMethod: 'phone',
+        bridgeUrl: 'http://127.0.0.1:8081',
+        phoneNumber: '',
         chatFilter: '',
-        botUsername: null,
-        lastUpdateId: 0,
         lastSyncAt: null,
         lastError: null,
       },
       whatsapp: {
         enabled: false,
-        endpointUrl: '',
-        authHeader: 'Authorization',
-        instanceLabel: '',
+        authStatus: 'disconnected',
+        accountLabel: null,
+        bridgeUrl: 'http://127.0.0.1:3000',
         lastSyncAt: null,
         lastError: null,
       },
       signal: {
         enabled: false,
+        authStatus: 'disconnected',
+        accountLabel: null,
         bridgeUrl: 'http://127.0.0.1:8080',
         phoneNumber: '',
         lastSyncAt: null,
@@ -101,7 +105,9 @@ function defaultState(): MessengerSyncState {
       },
       gmail: {
         enabled: false,
-        mode: 'app_password',
+        authStatus: 'disconnected',
+        accountLabel: null,
+        oauthClientId: '',
         email: '',
         lastSyncAt: null,
         lastError: null,
@@ -112,14 +118,11 @@ function defaultState(): MessengerSyncState {
   };
 }
 
-function defaultSecrets(): MessengerSecrets {
-  return {
-    telegramBotToken: '',
-    whatsappApiToken: '',
-    signalApiToken: '',
-    gmailAppPassword: '',
-    gmailOauthToken: '',
-  };
+function normalizeStatus(raw: unknown, enabled: boolean): ChannelAuthStatus {
+  if (raw === 'disconnected' || raw === 'connecting' || raw === 'connected' || raw === 'error') {
+    return raw === 'connecting' ? 'disconnected' : raw;
+  }
+  return enabled ? 'connected' : 'disconnected';
 }
 
 function readState(): MessengerSyncState {
@@ -127,18 +130,57 @@ function readState(): MessengerSyncState {
   try {
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<MessengerSyncState>;
-    const channels = parsed.channels;
+    const parsed = JSON.parse(raw) as Partial<MessengerSyncState> & {
+      channels?: {
+        telegram?: Partial<TelegramConfig> & { botUsername?: string | null };
+        whatsapp?: Partial<WhatsAppConfig> & { endpointUrl?: string; instanceLabel?: string };
+        signal?: Partial<SignalConfig>;
+        gmail?: Partial<GmailConfig>;
+      };
+    };
+    const ch = parsed.channels;
     const interval = parsed.pollIntervalMin;
     const pollIntervalMin: SyncIntervalMinutes =
       interval === 0 || interval === 1 || interval === 5 || interval === 15 ? interval : 5;
 
+    const tgRaw = ch?.telegram;
+    const waRaw = ch?.whatsapp;
+    const sigRaw = ch?.signal;
+    const gmRaw = ch?.gmail;
+
+    const tgEnabled = Boolean(tgRaw?.enabled);
+    const waEnabled = Boolean(waRaw?.enabled);
+    const sigEnabled = Boolean(sigRaw?.enabled);
+    const gmEnabled = Boolean(gmRaw?.enabled);
+
     return {
       channels: {
-        telegram: { ...base.channels.telegram, ...(channels?.telegram ?? {}) },
-        whatsapp: { ...base.channels.whatsapp, ...(channels?.whatsapp ?? {}) },
-        signal: { ...base.channels.signal, ...(channels?.signal ?? {}) },
-        gmail: { ...base.channels.gmail, ...(channels?.gmail ?? {}) },
+        telegram: {
+          ...base.channels.telegram,
+          ...(tgRaw ?? {}),
+          authMethod: tgRaw?.authMethod === 'qr' ? 'qr' : 'phone',
+          authStatus: normalizeStatus(tgRaw?.authStatus, tgEnabled),
+          accountLabel: tgRaw?.accountLabel ?? tgRaw?.botUsername ?? null,
+        },
+        whatsapp: {
+          ...base.channels.whatsapp,
+          ...(waRaw ?? {}),
+          bridgeUrl: waRaw?.bridgeUrl || waRaw?.endpointUrl || base.channels.whatsapp.bridgeUrl,
+          authStatus: normalizeStatus(waRaw?.authStatus, waEnabled),
+          accountLabel: waRaw?.accountLabel ?? waRaw?.instanceLabel ?? null,
+        },
+        signal: {
+          ...base.channels.signal,
+          ...(sigRaw ?? {}),
+          authStatus: normalizeStatus(sigRaw?.authStatus, sigEnabled),
+          accountLabel: sigRaw?.accountLabel ?? (sigRaw?.phoneNumber || null),
+        },
+        gmail: {
+          ...base.channels.gmail,
+          ...(gmRaw ?? {}),
+          authStatus: normalizeStatus(gmRaw?.authStatus, gmEnabled),
+          accountLabel: gmRaw?.accountLabel ?? (gmRaw?.email || null),
+        },
       },
       pollIntervalMin,
       messages: Array.isArray(parsed.messages)
@@ -167,26 +209,6 @@ function saveState(state: MessengerSyncState): void {
   }
 }
 
-function readSecrets(): MessengerSecrets {
-  const base = defaultSecrets();
-  try {
-    const raw = localStorage.getItem(SECRETS_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<MessengerSecrets>;
-    return { ...base, ...parsed };
-  } catch {
-    return base;
-  }
-}
-
-function saveSecrets(secrets: MessengerSecrets): void {
-  try {
-    localStorage.setItem(SECRETS_KEY, JSON.stringify(secrets));
-  } catch {
-    // ignore storage failures
-  }
-}
-
 function mergeMessages(existing: MessengerMessage[], incoming: MessengerMessage[]): {
   merged: MessengerMessage[];
   addedCount: number;
@@ -208,168 +230,53 @@ function mergeMessages(existing: MessengerMessage[], incoming: MessengerMessage[
   return { merged, addedCount };
 }
 
-function parseTelegramUpdates(rawUpdates: unknown[], chatFilter: string): {
-  messages: MessengerMessage[];
-  maxUpdateId: number;
-} {
-  const filter = chatFilter.trim();
-  const messages: MessengerMessage[] = [];
-  let maxUpdateId = 0;
-
-  for (const entry of rawUpdates) {
-    if (!entry || typeof entry !== 'object') continue;
-    const upd = entry as {
-      update_id?: number;
-      message?: Record<string, unknown>;
-      channel_post?: Record<string, unknown>;
-    };
-    if (typeof upd.update_id === 'number' && upd.update_id > maxUpdateId) {
-      maxUpdateId = upd.update_id;
-    }
-    const msg = (upd.message ?? upd.channel_post) as
-      | {
-          message_id?: number;
-          date?: number;
-          text?: string;
-          caption?: string;
-          chat?: { id?: number; title?: string; username?: string; first_name?: string };
-          from?: { first_name?: string; last_name?: string; username?: string };
-        }
-      | undefined;
-
-    if (!msg) continue;
-    const chatIdStr = msg.chat?.id !== undefined ? String(msg.chat.id) : '';
-    if (filter && chatIdStr !== filter && msg.chat?.username !== filter.replace(/^@/, '')) {
-      continue;
-    }
-    const text = (msg.text ?? msg.caption ?? '').trim();
-    if (!text) continue;
-
-    const fromName = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ').trim();
-    const sender =
-      fromName ||
-      (msg.from?.username ? `@${msg.from.username}` : '') ||
-      msg.chat?.title ||
-      msg.chat?.first_name ||
-      'Telegram';
-
-    const receivedAt =
-      typeof msg.date === 'number' ? new Date(msg.date * 1000).toISOString() : new Date().toISOString();
-
-    messages.push({
-      id: `tg:${chatIdStr}:${msg.message_id ?? upd.update_id ?? Date.now()}`,
-      channel: 'telegram',
-      sender,
-      text,
-      receivedAt,
-      read: false,
-    });
+function formatBridgeError(err: unknown, channel: MessengerChannel, bridgeUrl: string, locale: Locale): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err);
+  if (raw === 'BRIDGE_REQUIRES_TAURI') {
+    return tr(
+      locale,
+      'Authorization requires the Tauri Desktop app.',
+      'Авторизация работает в десктопном приложении Tauri.',
+      'Авторизація працює у десктопному додатку Tauri.'
+    );
   }
-
-  return { messages, maxUpdateId };
+  if (raw === 'BRIDGE_URL_MISSING') {
+    return tr(
+      locale,
+      'Specify local bridge URL.',
+      'Укажите URL локального моста.',
+      'Вкажіть URL локального мосту.'
+    );
+  }
+  if (raw.includes('Network error') || raw.includes('tcp connect error') || raw.includes('Connection refused')) {
+    const hint =
+      channel === 'whatsapp'
+        ? 'WAHA / WhatsApp bridge'
+        : channel === 'signal'
+        ? 'signal-cli-rest-api'
+        : 'Telegram bridge';
+    return tr(
+      locale,
+      `Local ${hint} is not responding at ${bridgeUrl}. Start the bridge daemon and try again.`,
+      `Локальный демон (${hint}) не отвечает по адресу ${bridgeUrl}. Запустите мост и повторите попытку.`,
+      `Локальний демон (${hint}) не відповідає за адресою ${bridgeUrl}. Запустіть міст і спробуйте знову.`
+    );
+  }
+  if (raw.includes('AUTH_ERROR')) {
+    return tr(
+      locale,
+      'Session expired or unauthorized. Reconnect the account.',
+      'Сессия истекла или отклонена. Подключите аккаунт заново.',
+      'Сесія завершилась або відхилена. Підключіть акаунт знову.'
+    );
+  }
+  return raw;
 }
 
-function parseGmailAtomXml(xmlStr: string): MessengerMessage[] {
-  if (typeof DOMParser === 'undefined') return [];
-  const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
-  const entries = Array.from(doc.getElementsByTagName('entry'));
-  const result: MessengerMessage[] = [];
-
-  for (const entry of entries.slice(0, 20)) {
-    const id = entry.getElementsByTagName('id')[0]?.textContent?.trim() || `gmail:${Math.random()}`;
-    const title = entry.getElementsByTagName('title')[0]?.textContent?.trim() || '(No subject)';
-    const summary = entry.getElementsByTagName('summary')[0]?.textContent?.trim() || '';
-    const authorName =
-      entry.getElementsByTagName('name')[0]?.textContent?.trim() ||
-      entry.getElementsByTagName('email')[0]?.textContent?.trim() ||
-      'Gmail';
-    const issued =
-      entry.getElementsByTagName('issued')[0]?.textContent?.trim() ||
-      entry.getElementsByTagName('modified')[0]?.textContent?.trim() ||
-      new Date().toISOString();
-
-    result.push({
-      id: `gmail:${id}`,
-      channel: 'gmail',
-      sender: authorName,
-      subject: title,
-      text: summary || title,
-      receivedAt: Number.isNaN(Date.parse(issued)) ? new Date().toISOString() : new Date(issued).toISOString(),
-      read: false,
-    });
-  }
-  return result;
-}
-
-function parseSignalEnvelopes(rawText: string): MessengerMessage[] {
-  const parsed = JSON.parse(rawText) as unknown;
-  if (!Array.isArray(parsed)) return [];
-  const items: MessengerMessage[] = [];
-
-  for (const row of parsed) {
-    if (!row || typeof row !== 'object') continue;
-    const obj = row as {
-      envelope?: {
-        source?: string;
-        sourceName?: string;
-        timestamp?: number;
-        dataMessage?: { message?: string; timestamp?: number };
-      };
-    };
-    const env = obj.envelope;
-    const text = env?.dataMessage?.message?.trim();
-    if (!env || !text) continue;
-    const ts = env.dataMessage?.timestamp ?? env.timestamp ?? Date.now();
-    const sender = env.sourceName?.trim() || env.source?.trim() || 'Signal';
-    items.push({
-      id: `signal:${env.source ?? 'src'}:${ts}`,
-      channel: 'signal',
-      sender,
-      text,
-      receivedAt: new Date(ts).toISOString(),
-      read: false,
-    });
-  }
-  return items;
-}
-
-function parseWhatsAppPayload(rawText: string): MessengerMessage[] {
-  const parsed = JSON.parse(rawText) as unknown;
-  const list = Array.isArray(parsed)
-    ? parsed
-    : parsed && typeof parsed === 'object'
-    ? ((parsed as { messages?: unknown[]; data?: unknown[]; results?: unknown[] }).messages ??
-        (parsed as { data?: unknown[] }).data ??
-        (parsed as { results?: unknown[] }).results ??
-        [])
-    : [];
-  if (!Array.isArray(list)) return [];
-
-  const items: MessengerMessage[] = [];
-  for (const row of list.slice(0, 25)) {
-    if (!row || typeof row !== 'object') continue;
-    const r = row as Record<string, unknown>;
-    const text = String(r.text ?? r.body ?? r.message ?? r.caption ?? '').trim();
-    if (!text) continue;
-    const sender = String(r.sender ?? r.senderName ?? r.fromName ?? r.from ?? 'WhatsApp').trim();
-    const idRaw = String(r.id ?? r.messageId ?? `${sender}:${text.slice(0, 24)}`);
-    const tsRaw = r.timestamp ?? r.receivedAt ?? r.date;
-    let receivedAt = new Date().toISOString();
-    if (typeof tsRaw === 'number') {
-      receivedAt = new Date(tsRaw > 1e12 ? tsRaw : tsRaw * 1000).toISOString();
-    } else if (typeof tsRaw === 'string' && !Number.isNaN(Date.parse(tsRaw))) {
-      receivedAt = new Date(tsRaw).toISOString();
-    }
-    items.push({
-      id: `wa:${idRaw}`,
-      channel: 'whatsapp',
-      sender,
-      text,
-      receivedAt,
-      read: false,
-    });
-  }
-  return items;
+function getBridgeConnector(channel: 'telegram' | 'whatsapp' | 'signal'): LocalBridgeConnector {
+  if (channel === 'whatsapp') return whatsappBridgeConnector;
+  if (channel === 'signal') return signalBridgeConnector;
+  return telegramAuthConnector;
 }
 
 class MessengerSyncService {
@@ -385,8 +292,32 @@ class MessengerSyncService {
     return readState();
   }
 
-  getSecrets(): MessengerSecrets {
-    return readSecrets();
+  /**
+   * One-time migration: moves any legacy plain-text tokens from localStorage
+   * into the Rust DPAPI vault, then deletes the legacy localStorage entry.
+   */
+  async migrateLegacySecrets(): Promise<void> {
+    try {
+      const raw = localStorage.getItem(LEGACY_SECRETS_KEY);
+      if (!raw) return;
+      const legacy = JSON.parse(raw) as Record<string, string | undefined>;
+      if (legacy.telegramBotToken?.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.telegramSession, legacy.telegramBotToken.trim());
+      }
+      if (legacy.whatsappApiToken?.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.whatsappSession, legacy.whatsappApiToken.trim());
+      }
+      if (legacy.signalApiToken?.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.signalSession, legacy.signalApiToken.trim());
+      }
+      localStorage.removeItem(LEGACY_SECRETS_KEY);
+    } catch {
+      try {
+        localStorage.removeItem(LEGACY_SECRETS_KEY);
+      } catch {
+        // ignore
+      }
+    }
   }
 
   updateChannelConfig<K extends MessengerChannel>(
@@ -402,12 +333,6 @@ class MessengerSyncService {
     return state;
   }
 
-  updateSecrets(patch: Partial<MessengerSecrets>): MessengerSecrets {
-    const next = { ...readSecrets(), ...patch };
-    saveSecrets(next);
-    return next;
-  }
-
   setPollInterval(minutes: SyncIntervalMinutes): MessengerSyncState {
     const state = readState();
     state.pollIntervalMin = minutes;
@@ -415,29 +340,261 @@ class MessengerSyncService {
     return state;
   }
 
-  disconnectChannel(channel: MessengerChannel): MessengerSyncState {
+  async hasGmailOAuthSecret(): Promise<boolean> {
+    const st = await secureSecretStore.status([SECRET_KEYS.gmailOauth]);
+    return Boolean(st[SECRET_KEYS.gmailOauth]);
+  }
+
+  async getGmailClientSecretExists(): Promise<boolean> {
+    const st = await secureSecretStore.status([SECRET_KEYS.gmailClientSecret]);
+    return Boolean(st[SECRET_KEYS.gmailClientSecret]);
+  }
+
+  async saveGmailOAuthAppConfig(clientId: string, clientSecret?: string): Promise<MessengerSyncState> {
+    const next = this.updateChannelConfig('gmail', { oauthClientId: clientId.trim() });
+    if (clientSecret !== undefined) {
+      if (clientSecret.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.gmailClientSecret, clientSecret.trim());
+      } else {
+        await secureSecretStore.delete(SECRET_KEYS.gmailClientSecret);
+      }
+    }
+    return next;
+  }
+
+  async startGmailOAuth(
+    clientId: string,
+    clientSecret: string | undefined,
+    locale: Locale = 'ru'
+  ): Promise<{ ok: boolean; email?: string; message: string }> {
+    const cleanId = clientId.trim();
+    if (!cleanId) {
+      const msg = tr(
+        locale,
+        'Enter your Google Desktop OAuth Client ID first.',
+        'Сначала укажите Google OAuth Client ID (Desktop app).',
+        'Спочатку вкажіть Google OAuth Client ID (Desktop app).'
+      );
+      this.updateChannelConfig('gmail', { authStatus: 'error', lastError: msg });
+      return { ok: false, message: msg };
+    }
+
+    await this.saveGmailOAuthAppConfig(cleanId, clientSecret);
+    this.updateChannelConfig('gmail', {
+      authStatus: 'connecting',
+      lastError: null,
+    });
+
+    try {
+      const storedSecret =
+        clientSecret?.trim() || (await secureSecretStore.get(SECRET_KEYS.gmailClientSecret)) || undefined;
+      const res = await gmailOAuthConnector.startOAuth(cleanId, storedSecret);
+      this.updateChannelConfig('gmail', {
+        enabled: true,
+        authStatus: 'connected',
+        email: res.email,
+        accountLabel: res.email,
+        lastError: null,
+      });
+      return {
+        ok: true,
+        email: res.email,
+        message: `${tr(locale, 'Gmail connected:', 'Gmail подключён:', 'Gmail підключено:')} ${res.email}`,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const cancelled = msg.toLowerCase().includes('cancelled');
+      this.updateChannelConfig('gmail', {
+        enabled: false,
+        authStatus: cancelled ? 'disconnected' : 'error',
+        lastError: cancelled ? null : msg,
+      });
+      return { ok: false, message: msg };
+    }
+  }
+
+  async cancelGmailOAuth(): Promise<MessengerSyncState> {
+    await gmailOAuthConnector.cancelOAuth();
+    return this.updateChannelConfig('gmail', {
+      authStatus: 'disconnected',
+      lastError: null,
+    });
+  }
+
+  async requestTelegramPhoneCode(
+    bridgeUrl: string,
+    phoneNumber: string,
+    locale: Locale = 'ru'
+  ): Promise<{ ok: boolean; phoneCodeHash?: string; error?: string }> {
+    const cleanPhone = phoneNumber.trim();
+    if (!cleanPhone) {
+      return {
+        ok: false,
+        error: tr(locale, 'Enter phone number.', 'Введите номер телефона.', 'Введіть номер телефону.'),
+      };
+    }
+    this.updateChannelConfig('telegram', {
+      bridgeUrl: bridgeUrl.trim(),
+      phoneNumber: cleanPhone,
+      authMethod: 'phone',
+      authStatus: 'connecting',
+      lastError: null,
+    });
+    try {
+      const res = await telegramAuthConnector.requestPhoneCode(bridgeUrl, cleanPhone);
+      return { ok: true, phoneCodeHash: res.phoneCodeHash };
+    } catch (err) {
+      const msg = formatBridgeError(err, 'telegram', bridgeUrl, locale);
+      this.updateChannelConfig('telegram', {
+        authStatus: 'error',
+        lastError: msg,
+      });
+      return { ok: false, error: msg };
+    }
+  }
+
+  async verifyTelegramPhoneCode(
+    bridgeUrl: string,
+    phoneNumber: string,
+    code: string,
+    phoneCodeHash: string,
+    password2fa: string | undefined,
+    locale: Locale = 'ru'
+  ): Promise<TelegramVerifyResult> {
+    try {
+      const res = await telegramAuthConnector.verifyPhoneCode(
+        bridgeUrl,
+        phoneNumber,
+        code,
+        phoneCodeHash,
+        password2fa
+      );
+      if (res.status === 'awaiting_2fa') {
+        return res;
+      }
+      if (res.status === 'connected') {
+        if (res.sessionToken) {
+          await secureSecretStore.set(SECRET_KEYS.telegramSession, res.sessionToken);
+        }
+        this.updateChannelConfig('telegram', {
+          enabled: true,
+          authStatus: 'connected',
+          accountLabel: res.accountLabel || phoneNumber.trim(),
+          lastError: null,
+        });
+      }
+      return res;
+    } catch (err) {
+      const msg = formatBridgeError(err, 'telegram', bridgeUrl, locale);
+      this.updateChannelConfig('telegram', {
+        authStatus: 'error',
+        lastError: msg,
+      });
+      return { status: 'error', message: msg };
+    }
+  }
+
+  async startQrLinking(
+    channel: 'telegram' | 'whatsapp' | 'signal',
+    bridgeUrl: string,
+    locale: Locale = 'ru'
+  ): Promise<{ ok: boolean; session?: QrLinkSession; error?: string }> {
+    const cleanUrl = bridgeUrl.trim();
+    this.updateChannelConfig(channel, {
+      bridgeUrl: cleanUrl,
+      ...(channel === 'telegram' ? { authMethod: 'qr' as const } : {}),
+      authStatus: 'connecting',
+      lastError: null,
+    });
+    try {
+      const connector = getBridgeConnector(channel);
+      const session = await connector.startQrLinking(cleanUrl);
+      return { ok: true, session };
+    } catch (err) {
+      const msg = formatBridgeError(err, channel, cleanUrl, locale);
+      this.updateChannelConfig(channel, {
+        authStatus: 'error',
+        lastError: msg,
+      });
+      return { ok: false, error: msg };
+    }
+  }
+
+  async pollQrLinking(
+    channel: 'telegram' | 'whatsapp' | 'signal',
+    bridgeUrl: string,
+    sessionId: string,
+    locale: Locale = 'ru'
+  ): Promise<QrPollResult> {
+    try {
+      const connector = getBridgeConnector(channel);
+      const res = await connector.pollLinkStatus(bridgeUrl, sessionId);
+      if (res.status === 'connected') {
+        const secretKey =
+          channel === 'telegram'
+            ? SECRET_KEYS.telegramSession
+            : channel === 'whatsapp'
+            ? SECRET_KEYS.whatsappSession
+            : SECRET_KEYS.signalSession;
+        if (res.sessionToken) {
+          await secureSecretStore.set(secretKey, res.sessionToken);
+        }
+        this.updateChannelConfig(channel, {
+          enabled: true,
+          authStatus: 'connected',
+          accountLabel: res.accountLabel || channel,
+          ...(channel === 'signal' && res.accountLabel ? { phoneNumber: res.accountLabel } : {}),
+          lastError: null,
+        });
+      } else if (res.status === 'expired' || res.status === 'error') {
+        this.updateChannelConfig(channel, {
+          authStatus: 'error',
+          lastError: res.message || tr(locale, 'QR session expired.', 'Срок действия QR истёк.', 'Термін дії QR минув.'),
+        });
+      }
+      return res;
+    } catch (err) {
+      const msg = formatBridgeError(err, channel, bridgeUrl, locale);
+      return { status: 'error', message: msg };
+    }
+  }
+
+  cancelConnecting(channel: MessengerChannel): MessengerSyncState {
+    if (channel === 'gmail') {
+      void gmailOAuthConnector.cancelOAuth();
+    }
+    return this.updateChannelConfig(channel, {
+      authStatus: 'disconnected',
+      lastError: null,
+    });
+  }
+
+  async disconnectChannel(channel: MessengerChannel): Promise<MessengerSyncState> {
     const state = readState();
-    const secrets = readSecrets();
+    const defaults = defaultState();
 
     if (channel === 'telegram') {
-      state.channels.telegram = {
-        ...defaultState().channels.telegram,
-      };
-      secrets.telegramBotToken = '';
+      await telegramAuthConnector.disconnect(state.channels.telegram.bridgeUrl);
+      await secureSecretStore.delete(SECRET_KEYS.telegramSession);
+      state.channels.telegram = { ...defaults.channels.telegram, bridgeUrl: state.channels.telegram.bridgeUrl };
     } else if (channel === 'whatsapp') {
-      state.channels.whatsapp = { ...defaultState().channels.whatsapp };
-      secrets.whatsappApiToken = '';
+      await whatsappBridgeConnector.disconnect(state.channels.whatsapp.bridgeUrl);
+      await secureSecretStore.delete(SECRET_KEYS.whatsappSession);
+      state.channels.whatsapp = { ...defaults.channels.whatsapp, bridgeUrl: state.channels.whatsapp.bridgeUrl };
     } else if (channel === 'signal') {
-      state.channels.signal = { ...defaultState().channels.signal };
-      secrets.signalApiToken = '';
+      await signalBridgeConnector.disconnect();
+      await secureSecretStore.delete(SECRET_KEYS.signalSession);
+      state.channels.signal = { ...defaults.channels.signal, bridgeUrl: state.channels.signal.bridgeUrl };
     } else {
-      state.channels.gmail = { ...defaultState().channels.gmail };
-      secrets.gmailAppPassword = '';
-      secrets.gmailOauthToken = '';
+      await gmailOAuthConnector.cancelOAuth();
+      await secureSecretStore.delete(SECRET_KEYS.gmailOauth);
+      state.channels.gmail = {
+        ...defaults.channels.gmail,
+        oauthClientId: state.channels.gmail.oauthClientId,
+      };
     }
 
     saveState(state);
-    saveSecrets(secrets);
     return state;
   }
 
@@ -556,7 +713,6 @@ class MessengerSyncService {
     locale: Locale = 'ru'
   ): Promise<{ ok: boolean; addedCount: number; message: string }> {
     const initialState = readState();
-    const secrets = readSecrets();
     const nowIso = new Date().toISOString();
 
     if (!isTauriRuntime()) {
@@ -572,112 +728,63 @@ class MessengerSyncService {
     }
 
     try {
-      if (channel === 'telegram') {
-        const token = secrets.telegramBotToken.trim();
-        if (!token) {
-          throw new Error(tr(locale, 'Enter Telegram Bot Token.', 'Введите Telegram Bot Token.', 'Введіть Telegram Bot Token.'));
-        }
-        const meRaw = await invoke<string>('telegram_api_get', {
-          token,
-          method: 'getMe',
-          query: '',
-        });
-        const meJson = JSON.parse(meRaw) as { ok?: boolean; result?: { username?: string } };
-        const offset =
-          initialState.channels.telegram.lastUpdateId > 0
-            ? initialState.channels.telegram.lastUpdateId + 1
-            : 0;
-        const query = offset > 0 ? `offset=${offset}&limit=25` : 'limit=25';
-        const updRaw = await invoke<string>('telegram_api_get', {
-          token,
-          method: 'getUpdates',
-          query,
-        });
-        const updJson = JSON.parse(updRaw) as { ok?: boolean; result?: unknown[] };
-
-        // Re-read fresh state after async HTTP to preserve concurrent read/dismiss actions
-        const state = readState();
-        if (meJson.result?.username) {
-          state.channels.telegram.botUsername = `@${meJson.result.username}`;
-        }
-        const parsed = parseTelegramUpdates(updJson.result ?? [], state.channels.telegram.chatFilter);
-        if (parsed.maxUpdateId > state.channels.telegram.lastUpdateId) {
-          state.channels.telegram.lastUpdateId = parsed.maxUpdateId;
-        }
-        const { merged, addedCount } = mergeMessages(state.messages, parsed.messages);
-        state.messages = merged;
-        state.channels.telegram.lastSyncAt = nowIso;
-        state.channels.telegram.lastError = null;
-        saveState(state);
-        return {
-          ok: true,
-          addedCount,
-          message: `Telegram (${state.channels.telegram.botUsername ?? 'Bot'}): +${addedCount}`,
-        };
-      }
-
       if (channel === 'gmail') {
-        const cfg = initialState.channels.gmail;
-        const raw = await invoke<string>('gmail_fetch_feed', {
-          email: cfg.mode === 'app_password' ? cfg.email : '',
-          appPassword: cfg.mode === 'app_password' ? secrets.gmailAppPassword : '',
-          bearerToken: cfg.mode === 'oauth' ? secrets.gmailOauthToken : '',
-        });
+        const hasOauth = await this.hasGmailOAuthSecret();
+        if (!hasOauth) {
+          throw new Error(
+            tr(
+              locale,
+              'Authorize Gmail via OAuth 2.0 first.',
+              'Сначала авторизуйте Gmail через OAuth 2.0.',
+              'Спочатку авторизуйте Gmail через OAuth 2.0.'
+            )
+          );
+        }
+        const rawMsgs = await gmailOAuthConnector.fetchMessages();
+        const incoming: MessengerMessage[] = rawMsgs.map((m) => ({
+          id: `gmail:${m.id}`,
+          channel: 'gmail',
+          sender: m.sender,
+          subject: m.subject,
+          text: m.text || m.subject,
+          receivedAt: m.receivedAt,
+          read: false,
+        }));
 
         const state = readState();
-        let incoming: MessengerMessage[] = [];
-        if (raw.trim().startsWith('<')) {
-          incoming = parseGmailAtomXml(raw);
-        } else {
-          const json = JSON.parse(raw) as { messages?: { id: string }[] };
-          const count = json.messages?.length ?? 0;
-          if (count > 0 && state.messages.every((m) => !m.id.startsWith(`gmail-oauth:`))) {
-            incoming = [
-              {
-                id: `gmail-oauth:${json.messages![0].id}`,
-                channel: 'gmail',
-                sender: cfg.email || 'Gmail API',
-                subject: tr(locale, `${count} inbox messages found`, `Во входящих найдено писем: ${count}`, `У вхідних знайдено листів: ${count}`),
-                text: tr(
-                  locale,
-                  'Gmail OAuth connected. Use App Password mode for full subject/snippet previews.',
-                  'Gmail OAuth подключён. Для полного превью писем используйте App Password.',
-                  'Gmail OAuth підключено. Для повного прев’ю листів використовуйте App Password.'
-                ),
-                receivedAt: nowIso,
-                read: false,
-              },
-            ];
-          }
-        }
-
         const { merged, addedCount } = mergeMessages(state.messages, incoming);
         state.messages = merged;
         state.channels.gmail.lastSyncAt = nowIso;
         state.channels.gmail.lastError = null;
+        state.channels.gmail.authStatus = 'connected';
         saveState(state);
         return { ok: true, addedCount, message: `Gmail: +${addedCount}` };
       }
 
+      if (channel === 'telegram') {
+        const cfg = initialState.channels.telegram;
+        if (cfg.authStatus !== 'connected') {
+          throw new Error(tr(locale, 'Connect Telegram first.', 'Сначала подключите Telegram.', 'Спочатку підключіть Telegram.'));
+        }
+        const raw = await telegramAuthConnector.fetchMessages(cfg.bridgeUrl);
+        const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'telegram', read: false }));
+        const state = readState();
+        const { merged, addedCount } = mergeMessages(state.messages, incoming);
+        state.messages = merged;
+        state.channels.telegram.lastSyncAt = nowIso;
+        state.channels.telegram.lastError = null;
+        saveState(state);
+        return { ok: true, addedCount, message: `Telegram: +${addedCount}` };
+      }
+
       if (channel === 'signal') {
         const cfg = initialState.channels.signal;
-        const baseUrl = cfg.bridgeUrl.trim().replace(/\/+$/, '');
-        if (!baseUrl) {
-          throw new Error(tr(locale, 'Enter Signal REST bridge URL.', 'Укажите URL Signal REST bridge.', 'Вкажіть URL Signal REST bridge.'));
+        if (cfg.authStatus !== 'connected') {
+          throw new Error(tr(locale, 'Link Signal device first.', 'Сначала привяжите Signal по QR-коду.', 'Спочатку прив’яжіть Signal за QR-кодом.'));
         }
-        const phone = cfg.phoneNumber.trim();
-        const url = phone
-          ? `${baseUrl}/v1/receive/${encodeURIComponent(phone)}`
-          : `${baseUrl}/v1/about`;
-
-        const raw = await invoke<string>('messenger_http_get', {
-          url,
-          authHeader: secrets.signalApiToken ? 'Authorization' : '',
-          authValue: secrets.signalApiToken ? `Bearer ${secrets.signalApiToken}` : '',
-        });
-
+        const raw = await signalBridgeConnector.fetchMessages(cfg.bridgeUrl, cfg.phoneNumber || cfg.accountLabel || '');
+        const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'signal', read: false }));
         const state = readState();
-        const incoming = phone ? parseSignalEnvelopes(raw) : [];
         const { merged, addedCount } = mergeMessages(state.messages, incoming);
         state.messages = merged;
         state.channels.signal.lastSyncAt = nowIso;
@@ -686,20 +793,14 @@ class MessengerSyncService {
         return { ok: true, addedCount, message: `Signal: +${addedCount}` };
       }
 
-      // WhatsApp Bridge / Cloud API
+      // WhatsApp
       const wa = initialState.channels.whatsapp;
-      const endpoint = wa.endpointUrl.trim();
-      if (!endpoint) {
-        throw new Error(tr(locale, 'Enter WhatsApp bridge or API URL.', 'Укажите URL WhatsApp bridge или API.', 'Вкажіть URL WhatsApp bridge або API.'));
+      if (wa.authStatus !== 'connected') {
+        throw new Error(tr(locale, 'Link WhatsApp device first.', 'Сначала привяжите WhatsApp по QR-коду.', 'Спочатку прив’яжіть WhatsApp за QR-кодом.'));
       }
-      const raw = await invoke<string>('messenger_http_get', {
-        url: endpoint,
-        authHeader: wa.authHeader.trim(),
-        authValue: secrets.whatsappApiToken.trim(),
-      });
-
+      const raw = await whatsappBridgeConnector.fetchMessages(wa.bridgeUrl);
+      const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'whatsapp', read: false }));
       const state = readState();
-      const incoming = parseWhatsAppPayload(raw);
       const { merged, addedCount } = mergeMessages(state.messages, incoming);
       state.messages = merged;
       state.channels.whatsapp.lastSyncAt = nowIso;
@@ -707,14 +808,14 @@ class MessengerSyncService {
       saveState(state);
       return { ok: true, addedCount, message: `WhatsApp: +${addedCount}` };
     } catch (cause) {
-      const errText =
-        cause instanceof Error
-          ? cause.message
-          : typeof cause === 'string'
-          ? cause
-          : 'Sync failed';
+      const bridgeUrl =
+        channel === 'gmail' ? '' : initialState.channels[channel].bridgeUrl;
+      const errText = formatBridgeError(cause, channel, bridgeUrl, locale);
       const state = readState();
       state.channels[channel].lastError = errText;
+      if (errText.includes('AUTH_ERROR') || errText.includes('Сессия истекла')) {
+        state.channels[channel].authStatus = 'error';
+      }
       saveState(state);
       return { ok: false, addedCount: 0, message: errText };
     }
@@ -730,8 +831,10 @@ class MessengerSyncService {
     this.batchSyncing = true;
     try {
       const state = readState();
-      const order: MessengerChannel[] = ['telegram', 'whatsapp', 'signal', 'gmail'];
-      const enabled = order.filter((ch) => state.channels[ch].enabled);
+      const order: MessengerChannel[] = ['gmail', 'telegram', 'whatsapp', 'signal'];
+      const enabled = order.filter(
+        (ch) => state.channels[ch].enabled && state.channels[ch].authStatus === 'connected'
+      );
       if (enabled.length === 0) {
         return { totalAdded: 0, results: [] };
       }

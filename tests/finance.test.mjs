@@ -21,6 +21,12 @@ function createFixture() {
     async select(query, values = []) { return sqlite.prepare(query).all(bindings(values)); },
     async execute(query, values = []) { return { rowsAffected: sqlite.prepare(query).run(bindings(values)).changes }; },
   };
+  const storage = new Map();
+  const localStorageMock = {
+    getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+    setItem(key, val) { storage.set(key, String(val)); },
+    removeItem(key) { storage.delete(key); },
+  };
   const modules = new Map();
   const load = (filename) => {
     if (modules.has(filename)) return modules.get(filename).exports;
@@ -30,7 +36,10 @@ function createFixture() {
       compilerOptions: { target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.CommonJS },
     });
     runInNewContext(outputText, {
-      module, exports: module.exports, window: { __TAURI_INTERNALS__: {} }, crypto: globalThis.crypto,
+      module, exports: module.exports,
+      window: { __TAURI_INTERNALS__: {}, setTimeout: globalThis.setTimeout },
+      localStorage: localStorageMock,
+      crypto: globalThis.crypto,
       require: (specifier) => {
         if (specifier === '@tauri-apps/plugin-sql') return { default: { async load() { return bridge; } } };
         if (specifier === '@tauri-apps/api/core') return { invoke: async () => { throw new Error('offline'); } };
@@ -43,10 +52,14 @@ function createFixture() {
   };
   return {
     sqlite,
+    localStorageMock,
     ...load(resolve(root, 'src/repositories/AccountRepository.ts')),
     ...load(resolve(root, 'src/repositories/TransactionRepository.ts')),
     ...load(resolve(root, 'src/repositories/CategoryRepository.ts')),
+    ...load(resolve(root, 'src/repositories/SettingsRepository.ts')),
     ...load(resolve(root, 'src/services/AnalyticsService.ts')),
+    ...load(resolve(root, 'src/services/banking/MonobankSyncService.ts')),
+    ...load(resolve(root, 'src/services/banking/CustomBanksService.ts')),
   };
 }
 
@@ -136,4 +149,29 @@ test('monthly totals include transactions beyond the old 5000-row cap', async (t
   const summary = await analyticsService.getMonthlySummary('2026-12');
   assert.equal(summary.totalExpense, 5001);
   assert.equal(summary.dailySeries[16].expense, 5001);
+});
+
+test('monobank enforces 60s cooldown from SQLite monobank_last_synced_at and PrivatBank is in templates', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { monobankSyncService, settingsRepository, BANK_QUICK_TEMPLATES } = fixture;
+
+  const pbTpl = BANK_QUICK_TEMPLATES.find((item) => item.id === 'privatbank');
+  assert.ok(pbTpl);
+  assert.equal(pbTpl.providerKind, 'privatbank');
+
+  // Empty localStorage, recent SQLite sync -> blocked for 60s
+  const recentIso = new Date(Date.now() - 15_000).toISOString();
+  await settingsRepository.set('monobank_last_synced_at', recentIso);
+  const blocked = await monobankSyncService.canSyncNow();
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.waitSec >= 40);
+
+  // Older than 61s in SQLite and cleared localStorage -> allowed
+  fixture.localStorageMock.removeItem('lifeos_monobank_meta');
+  const staleIso = new Date(Date.now() - 75_000).toISOString();
+  await settingsRepository.set('monobank_last_synced_at', staleIso);
+  const allowed = await monobankSyncService.canSyncNow();
+  assert.equal(allowed.allowed, true);
+  assert.equal(allowed.waitSec, 0);
 });

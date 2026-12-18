@@ -1,13 +1,14 @@
-import React, { memo, useCallback, useEffect, useState } from 'react';
-import { getDaysInMonth } from 'date-fns';
-import { Plus, RefreshCw, SlidersHorizontal, Wifi, X } from 'lucide-react';
-import { useIntegrations, usePreferences, useWorkspace } from '../../../app/LifeOSContext';
-import { getIntlLocale, tr } from '../../../app/i18n';
+import React, { memo, useCallback } from 'react';
+import { format, getDaysInMonth } from 'date-fns';
+import { LoaderCircle, Plus, SlidersHorizontal, Wifi } from 'lucide-react';
+import { tr } from '../../../app/i18n';
 import { ActionTile } from '../../../components/bento/ActionTile';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { currencyService, SUPPORTED_DISPLAY_CURRENCIES } from '../../../services/CurrencyService';
+import { useFinanceStore, useUIStore } from '../../../stores';
 import { MonthlySummary } from '../../../types/analytics';
 import { AccountWithBalance } from '../../../types/finance';
+import { getIntlLocale } from '../../../app/i18n';
 
 interface AccountsLimitsCardProps {
   accounts: AccountWithBalance[];
@@ -30,19 +31,18 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(({
   onOpenAddExpense,
   onOpenBudgetModal,
 }) => {
-  const { locale, displayCurrency, setDisplayCurrency } = usePreferences();
-  const {
-    monobank,
-    cancelMonobankSync,
-    triggerMonobankSync,
-    privatbank,
-    cancelPrivatBankSync,
-    triggerPrivatBankSync,
-  } = useIntegrations();
-  const { openBanksSettings } = useWorkspace();
+  const locale = useUIStore((s) => s.locale);
+  const displayCurrency = useUIStore((s) => s.displayCurrency);
+  const setDisplayCurrency = useUIStore((s) => s.setDisplayCurrency);
+  const openBanksSettings = useUIStore((s) => s.openBanksSettings);
 
-  const [bankNotice, setBankNotice] = useState<string | null>(null);
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const monobank = useFinanceStore((s) => s.monobank);
+  const cancelMonobankSync = useFinanceStore((s) => s.cancelMonobankSync);
+  const privatbank = useFinanceStore((s) => s.privatbank);
+  const cancelPrivatBankSync = useFinanceStore((s) => s.cancelPrivatBankSync);
+  const bankSyncStatus = useFinanceStore((s) => s.bankSyncStatus);
+  const bankLastSyncAt = useFinanceStore((s) => s.bankLastSyncAt);
+  const bankSyncError = useFinanceStore((s) => s.bankSyncError);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -50,38 +50,15 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(({
   );
   const intlLoc = getIntlLocale(locale);
 
-  const cooldownSec = Math.max(0, Math.ceil((monobank.cooldownUntil - nowTick) / 1000));
-
-  useEffect(() => {
-    if (!monobank.connected || monobank.cooldownUntil <= Date.now()) return;
-    setNowTick(Date.now());
-    const id = window.setInterval(() => {
-      const now = Date.now();
-      setNowTick(now);
-      if (now >= monobank.cooldownUntil) window.clearInterval(id);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [monobank.connected, monobank.cooldownUntil]);
-
-  const handleMonoSyncClick = async () => {
-    setBankNotice(null);
-    try {
-      const res = await triggerMonobankSync();
-      if (res) setBankNotice(res.message);
-    } catch (cause) {
-      setBankNotice(cause instanceof Error ? cause.message : 'Monobank sync error');
-    }
-  };
-
-  const handlePrivatSyncClick = async () => {
-    setBankNotice(null);
-    try {
-      const res = await triggerPrivatBankSync();
-      if (res) setBankNotice(res.message);
-    } catch (cause) {
-      setBankNotice(cause instanceof Error ? cause.message : 'PrivatBank sync error');
-    }
-  };
+  const anyBankConnected = monobank.connected || privatbank.connected;
+  const anyBankSyncing = monobank.syncing || privatbank.syncing;
+  const statusTooltip = anyBankSyncing
+    ? t('Background sync in progress…', 'Идёт фоновая синхронизация…', 'Триває фонова синхронізація…')
+    : bankSyncStatus === 'error' && bankSyncError
+    ? `${t('Sync note (click to open Settings):', 'Статус синхронизации:', 'Статус синхронізації:')} ${bankSyncError}`
+    : bankLastSyncAt
+    ? `${t('Auto-synced:', 'Автосинхронизация:', 'Автосинхронізація:')} ${format(new Date(bankLastSyncAt), 'dd.MM HH:mm')}`
+    : t('Auto-sync on startup enabled', 'Автосинхронизация при запуске включена', 'Автосинхронізація при запуску увімкнена');
 
   const effectiveMonthlyLimit = summary?.overallBudgetLimit ?? 0;
   const daysLeftInMonth = Math.max(0, getDaysInMonth(new Date()) - new Date().getDate());
@@ -98,33 +75,32 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(({
           {t('Connected Accounts & Limits', 'Счета и лимиты', 'Рахунки та ліміти')}
         </h2>
         <div className="flex items-center gap-1.5">
-          {monobank.connected && (
+          {anyBankConnected ? (
             <button
               type="button"
-              disabled={monobank.syncing || cooldownSec > 0}
-              onClick={() => void handleMonoSyncClick()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-accent/20 text-accent-ink border border-accent/60 text-[11px] font-medium hover:bg-accent/30 transition-colors"
+              onClick={openBanksSettings}
+              title={statusTooltip}
+              aria-label={statusTooltip}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-inset/80 border border-line text-[11px] text-muted hover:text-ink hover:border-accent-ink/40 transition-colors"
             >
-              <RefreshCw className={`w-3 h-3 ${monobank.syncing ? 'animate-spin' : ''}`} />
-              {monobank.syncing
-                ? t('Syncing…', 'Синхр…', 'Синхр…')
-                : cooldownSec > 0
-                ? `${cooldownSec}s`
-                : 'Mono'}
+              {anyBankSyncing ? (
+                <LoaderCircle className="w-3 h-3 text-accent-ink animate-spin" />
+              ) : (
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    bankSyncStatus === 'error' ? 'bg-warn' : 'bg-accent-ink'
+                  }`}
+                />
+              )}
+              <span>
+                {anyBankSyncing
+                  ? t('Updating…', 'Обновление…', 'Оновлення…')
+                  : bankSyncStatus === 'error'
+                  ? t('Offline', 'Офлайн', 'Офлайн')
+                  : t('Auto-sync', 'Авто', 'Авто')}
+              </span>
             </button>
-          )}
-          {privatbank.connected && (
-            <button
-              type="button"
-              disabled={privatbank.syncing}
-              onClick={() => void handlePrivatSyncClick()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-accent/20 text-accent-ink border border-accent/60 text-[11px] font-medium hover:bg-accent/30 transition-colors"
-            >
-              <RefreshCw className={`w-3 h-3 ${privatbank.syncing ? 'animate-spin' : ''}`} />
-              {privatbank.syncing ? t('Syncing…', 'Синхр…', 'Синхр…') : 'Privat'}
-            </button>
-          )}
-          {!monobank.connected && !privatbank.connected && (
+          ) : (
             <button
               type="button"
               onClick={openBanksSettings}
@@ -135,15 +111,6 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(({
           )}
         </div>
       </div>
-
-      {bankNotice && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-inset border border-line text-[11px] text-ink">
-          <span className="truncate">{bankNotice}</span>
-          <button type="button" onClick={() => setBankNotice(null)} className="shrink-0 text-muted hover:text-ink">
-            <X className="w-3 h-3" />
-          </button>
-        </div>
-      )}
 
       {monobank.progress && (
         <div className="rounded-xl bg-inset border border-accent/50 px-3 py-2.5 space-y-1.5 text-[11px]">

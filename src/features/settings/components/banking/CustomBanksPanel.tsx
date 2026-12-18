@@ -1,5 +1,5 @@
-import React, { memo, useCallback, useState } from 'react';
-import { Building2, Plus, Trash2 } from 'lucide-react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
+import { Building2, Landmark, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { tr } from '../../../../app/i18n';
 import { BentoCard } from '../../../../components/bento/BentoCard';
 import { SoftModal } from '../../../../components/ui/SoftModal';
@@ -12,7 +12,12 @@ import {
   CustomBankMode,
   customBanksService,
 } from '../../../../services/banking/CustomBanksService';
-import { useUIStore } from '../../../../stores';
+import { useFinanceStore, useUIStore } from '../../../../stores';
+import {
+  PrivatBankAccountsCard,
+  PrivatBankConnectionCard,
+  usePrivatBankSettingsController,
+} from './PrivatBankPanel';
 
 interface CustomBankRowProps {
   bank: CustomBankEntry;
@@ -92,6 +97,7 @@ interface CustomBanksCardProps {
   runAction: (action: () => Promise<void>) => Promise<void>;
   onNotify: (msg: string) => void;
   onError: (msg: string | null) => void;
+  onClearStatus?: () => void;
   onCustomBanksCountChange?: (count: number) => void;
 }
 
@@ -100,17 +106,30 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
   runAction,
   onNotify,
   onError,
+  onClearStatus,
   onCustomBanksCountChange,
 }) => {
   const locale = useUIStore((s) => s.locale);
   const bumpRevision = useUIStore((s) => s.bumpRevision);
+  const privatbank = useFinanceStore((s) => s.privatbank);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
   );
 
+  const pbCallbacks = useMemo(
+    () => ({
+      onNotify,
+      onError,
+      onClearStatus: onClearStatus ?? (() => {}),
+    }),
+    [onNotify, onError, onClearStatus]
+  );
+  const pbCtrl = usePrivatBankSettingsController(pbCallbacks);
+
   const [customBanks, setCustomBanks] = useState<CustomBankEntry[]>(() => customBanksService.list());
+  const [showPrivatBankModal, setShowPrivatBankModal] = useState(false);
   const [showAddBankModal, setShowAddBankModal] = useState(false);
   const [newBankName, setNewBankName] = useState('');
   const [newBankMode, setNewBankMode] = useState<CustomBankMode>('manual');
@@ -123,6 +142,10 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
   const [deleteBankTarget, setDeleteBankTarget] = useState<{ id: string; name: string } | null>(null);
 
   const openAddBankWithTemplate = useCallback((tpl?: BankQuickTemplate) => {
+    if (tpl?.providerKind === 'privatbank') {
+      setShowPrivatBankModal(true);
+      return;
+    }
     setNewBankName(tpl?.name ?? '');
     setNewBankMode(tpl?.mode ?? 'manual');
     setNewBankCurrency(tpl?.currency ?? 'UAH');
@@ -235,7 +258,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-ink">
             <Building2 className="w-4 h-4 text-info" />
-            <span>{t('Other Banks', 'Другие банки', 'Інші банки')}</span>
+            <span>{t('Connect Other Banks', 'Подключить другие банки', 'Підключити інші банки')}</span>
           </div>
           <button
             type="button"
@@ -253,21 +276,56 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
               key={tpl.id}
               type="button"
               onClick={() => openAddBankWithTemplate(tpl)}
-              className="px-2.5 py-1 rounded-full bg-inset border border-line text-[11px] text-muted hover:text-ink hover:border-accent-ink/50 transition-colors"
+              className={`px-2.5 py-1 rounded-full border text-[11px] transition-colors ${
+                tpl.providerKind === 'privatbank' && privatbank.connected
+                  ? 'bg-accent/15 border-accent/60 text-accent-ink font-medium'
+                  : 'bg-inset border-line text-muted hover:text-ink hover:border-accent-ink/50'
+              }`}
             >
-              + {tpl.name}
+              {tpl.providerKind === 'privatbank' && privatbank.connected ? '✓ ' : '+ '}
+              {tpl.name}
             </button>
           ))}
         </div>
 
+        {privatbank.connected && (
+          <div className="bento-inner px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Landmark className="w-4 h-4 text-accent-ink shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-medium text-ink truncate">PrivateBank Personal API</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent-ink text-[10px] font-medium">
+                    {t('Connected', 'Подключён', 'Підключено')}
+                  </span>
+                </div>
+                <div className="text-[10.5px] text-muted truncate">
+                  {pbCtrl.pbMeta.clientName || 'Privat24'} · {pbCtrl.pbMeta.accounts.length}{' '}
+                  {t('accounts', 'сч.', 'рах.')}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPrivatBankModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-card border border-line text-[11px] font-medium text-ink hover:border-accent-ink/50 shrink-0"
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              {t('Configure', 'Настроить', 'Налаштувати')}
+            </button>
+          </div>
+        )}
+
         {customBanks.length === 0 ? (
-          <p className="text-xs text-muted py-2">
-            {t(
-              'Add any external bank (REST API or CSV/XLSX wallet) to track alongside Monobank and PrivatBank.',
-              'Добавьте любой другой банк (через REST API или для выписок CSV/XLSX и ручного учёта).',
-              'Додайте будь-який інший банк (через REST API або для виписок CSV/XLSX і ручного обліку).'
-            )}
-          </p>
+          !privatbank.connected && (
+            <p className="text-xs text-muted py-2">
+              {t(
+                'Connect PrivatBank API or add any external bank (REST API or CSV/XLSX wallet) to track alongside Monobank.',
+                'Подключите PrivatBank API или добавьте любой другой банк (REST API или CSV/XLSX) к вашим счетам.',
+                'Підключіть PrivatBank API або додайте будь-який інший банк (REST API або CSV/XLSX) до ваших рахунків.'
+              )}
+            </p>
+          )
         ) : (
           <div className="divide-y divide-line">
             {customBanks.map((bank) => (
@@ -289,6 +347,19 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
           </div>
         )}
       </BentoCard>
+
+      {/* PrivatBank Personal API Modal */}
+      <SoftModal
+        open={showPrivatBankModal}
+        onClose={() => setShowPrivatBankModal(false)}
+        title="PrivateBank - Private personal API"
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-4">
+          <PrivatBankConnectionCard ctrl={pbCtrl} />
+          <PrivatBankAccountsCard ctrl={pbCtrl} />
+        </div>
+      </SoftModal>
 
       {/* Add Other Bank Modal */}
       <SoftModal

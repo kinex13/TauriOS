@@ -24,11 +24,13 @@ export interface BankQuickTemplate {
   name: string;
   currency: string;
   mode: CustomBankMode;
+  providerKind?: 'custom' | 'privatbank';
   apiUrl?: string;
   authHeader?: string;
 }
 
 export const BANK_QUICK_TEMPLATES: BankQuickTemplate[] = [
+  { id: 'privatbank', name: 'PrivatBank', currency: 'UAH', mode: 'rest_api', providerKind: 'privatbank' },
   { id: 'pumb', name: 'ПУМБ', currency: 'UAH', mode: 'manual' },
   { id: 'sense', name: 'Sense Bank', currency: 'UAH', mode: 'manual' },
   { id: 'raiffeisen', name: 'Raiffeisen Bank', currency: 'UAH', mode: 'manual' },

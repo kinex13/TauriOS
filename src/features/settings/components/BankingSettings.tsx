@@ -10,11 +10,6 @@ import {
   MonobankConnectionCard,
   useMonobankSettingsController,
 } from './banking/MonobankPanel';
-import {
-  PrivatBankAccountsCard,
-  PrivatBankConnectionCard,
-  usePrivatBankSettingsController,
-} from './banking/PrivatBankPanel';
 
 interface BankingSettingsProps {
   disabled: boolean;
@@ -40,26 +35,22 @@ export const BankingSettings: React.FC<BankingSettingsProps> = ({
   );
 
   const monoCtrl = useMonobankSettingsController(callbacks);
-  const pbCtrl = usePrivatBankSettingsController(callbacks);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      {/* LEFT COLUMN: API Connections & Other Banks */}
+      {/* LEFT COLUMN: Monobank API & Connect Other Banks (including PrivatBank) */}
       <div className="lg:col-span-5 flex flex-col gap-4">
         <WidgetErrorBoundary title="Monobank API">
           <MonobankConnectionCard ctrl={monoCtrl} />
         </WidgetErrorBoundary>
 
-        <WidgetErrorBoundary title="PrivatBank API">
-          <PrivatBankConnectionCard ctrl={pbCtrl} />
-        </WidgetErrorBoundary>
-
-        <WidgetErrorBoundary title={tr(locale, 'Other Banks', 'Другие банки', 'Інші банки')}>
+        <WidgetErrorBoundary title={tr(locale, 'Connect Other Banks', 'Подключить другие банки', 'Підключити інші банки')}>
           <CustomBanksCard
             disabled={disabled}
             runAction={runAction}
             onNotify={onNotify}
             onError={onError}
+            onClearStatus={onClearStatus}
             onCustomBanksCountChange={onCustomBanksCountChange}
           />
         </WidgetErrorBoundary>
@@ -85,14 +76,10 @@ export const BankingSettings: React.FC<BankingSettingsProps> = ({
         </BentoCard>
       </div>
 
-      {/* RIGHT COLUMN: Monobank Active Accounts + PrivatBank Active Accounts */}
+      {/* RIGHT COLUMN: Monobank Active Accounts */}
       <div className="lg:col-span-7 flex flex-col gap-4">
         <WidgetErrorBoundary title={tr(locale, 'Monobank Accounts', 'Счета Monobank', 'Рахунки Monobank')}>
           <MonobankAccountsCard ctrl={monoCtrl} />
-        </WidgetErrorBoundary>
-
-        <WidgetErrorBoundary title={tr(locale, 'PrivatBank Accounts', 'Счета PrivatBank', 'Рахунки PrivatBank')}>
-          <PrivatBankAccountsCard ctrl={pbCtrl} />
         </WidgetErrorBoundary>
       </div>
     </div>

@@ -1,8 +1,9 @@
 import { format } from 'date-fns';
-import { dbClient } from '../../db/client';
+import { dbClient, isTauriRuntime } from '../../db/client';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { ruleRepository } from '../../repositories/RuleRepository';
+import { settingsRepository } from '../../repositories/SettingsRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
 import { Category } from '../../types/finance';
 import { categorizationService } from '../CategorizationService';
@@ -11,6 +12,7 @@ import { monobankConnector } from './MonobankConnector';
 
 const TOKEN_KEY = 'lifeos_monobank_token';
 const META_KEY = 'lifeos_monobank_meta';
+const SQLITE_LAST_SYNC_KEY = 'monobank_last_synced_at';
 const COOLDOWN_MS = 61_000;
 const CHUNK_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -162,6 +164,57 @@ class MonobankSyncService {
     return this.isSyncing;
   }
 
+  async readSqliteLastSyncedAt(): Promise<string | null> {
+    if (!isTauriRuntime()) return null;
+    try {
+      const value = await settingsRepository.get(SQLITE_LAST_SYNC_KEY);
+      return value && !Number.isNaN(Date.parse(value)) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async writeSqliteLastSyncedAt(iso: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      await dbClient.withWriteLock(() => settingsRepository.set(SQLITE_LAST_SYNC_KEY, iso));
+    } catch {
+      // ignore sqlite write error
+    }
+  }
+
+  async hydrateCooldownFromDb(): Promise<{ lastSyncAt: string | null; cooldownUntil: number }> {
+    const meta = readMeta();
+    const dbIso = await this.readSqliteLastSyncedAt();
+    const metaTs = meta.lastSyncAt && !Number.isNaN(Date.parse(meta.lastSyncAt)) ? Date.parse(meta.lastSyncAt) : 0;
+    const dbTs = dbIso ? Date.parse(dbIso) : 0;
+    const bestLastSyncAt = dbTs > metaTs ? dbIso : meta.lastSyncAt;
+    const cooldownUntil = computePersistentCooldown(bestLastSyncAt, meta.cooldownUntil);
+
+    if (bestLastSyncAt !== meta.lastSyncAt || cooldownUntil !== meta.cooldownUntil) {
+      writeMeta({
+        ...meta,
+        lastSyncAt: bestLastSyncAt,
+        cooldownUntil,
+      });
+    }
+
+    return { lastSyncAt: bestLastSyncAt, cooldownUntil };
+  }
+
+  async canSyncNow(): Promise<{ allowed: boolean; waitSec: number; cooldownUntil: number }> {
+    const { cooldownUntil } = await this.hydrateCooldownFromDb();
+    const now = Date.now();
+    if (now < cooldownUntil) {
+      return {
+        allowed: false,
+        waitSec: Math.max(1, Math.ceil((cooldownUntil - now) / 1000)),
+        cooldownUntil,
+      };
+    }
+    return { allowed: true, waitSec: 0, cooldownUntil };
+  }
+
   getToken(): string {
     try {
       return localStorage.getItem(TOKEN_KEY) ?? '';
@@ -299,6 +352,7 @@ class MonobankSyncService {
   ): Promise<MonobankSyncResult> {
     const { days: daysOverride, signal, onProgress, onChunkSaved } = options;
     const token = this.getToken().trim();
+    await this.hydrateCooldownFromDb();
     let meta = readMeta();
 
     if (!token) {
@@ -333,8 +387,10 @@ class MonobankSyncService {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('RATE_LIMIT:429')) {
         if (meta.accounts.length === 0) {
+          const nowIso = new Date().toISOString();
           const cooldownUntil = Date.now() + COOLDOWN_MS;
-          writeMeta({ ...meta, cooldownUntil });
+          writeMeta({ ...meta, lastSyncAt: nowIso, cooldownUntil });
+          await this.writeSqliteLastSyncedAt(nowIso);
           return {
             syncedAccounts: 0,
             importedCount: 0,
@@ -512,6 +568,7 @@ class MonobankSyncService {
         syncedAccountSet.add(monoAcc.externalId);
         meta = { ...meta, lastSyncAt: syncedIso, cooldownUntil: chunkCooldownUntil };
         writeMeta(meta);
+        await this.writeSqliteLastSyncedAt(syncedIso);
         onChunkSaved?.();
 
         if (currentChunk < totalChunks) {
@@ -539,7 +596,11 @@ class MonobankSyncService {
 
     const cooldownUntil = Date.now() + COOLDOWN_MS;
     const latestMeta = readMeta();
+    const finalIso = latestMeta.lastSyncAt ?? new Date().toISOString();
     writeMeta({ ...latestMeta, cooldownUntil });
+    if (rateLimited || syncedAccountSet.size > 0) {
+      await this.writeSqliteLastSyncedAt(finalIso);
+    }
 
     const syncedAccounts = syncedAccountSet.size;
     let message: string;

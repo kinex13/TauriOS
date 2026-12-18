@@ -1,5 +1,8 @@
 mod notifications;
+mod oauth;
+mod secure_store;
 
+use base64::Engine;
 use std::path::Path;
 use std::sync::OnceLock;
 use tauri::{
@@ -365,26 +368,73 @@ async fn gmail_fetch_feed(
 
 #[tauri::command]
 async fn messenger_http_get(
+    app: AppHandle,
     url: String,
     auth_header: String,
     auth_value: String,
+    secret_key: Option<String>,
+) -> Result<String, String> {
+    messenger_http_request(
+        app,
+        url,
+        "GET".into(),
+        auth_header,
+        auth_value,
+        None,
+        secret_key,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn messenger_http_request(
+    app: AppHandle,
+    url: String,
+    method: String,
+    auth_header: String,
+    auth_value: String,
+    body: Option<String>,
+    secret_key: Option<String>,
 ) -> Result<String, String> {
     let trimmed = validate_messenger_url(&url)?;
+    let client = shared_http_client()?;
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
-
-    let mut req = client
-        .get(trimmed)
-        .header("Accept", "application/json")
-        .header("User-Agent", "Tauri-OS/0.1");
+    let upper = method.trim().to_ascii_uppercase();
+    let mut req = match upper.as_str() {
+        "GET" => client.get(trimmed),
+        "POST" => client.post(trimmed),
+        "DELETE" => client.delete(trimmed),
+        _ => return Err("Unsupported HTTP method".into()),
+    }
+    .header("Accept", "application/json")
+    .header("User-Agent", "Tauri-OS/0.3")
+    .timeout(std::time::Duration::from_secs(12));
 
     let hdr = auth_header.trim();
-    let val = auth_value.trim();
+    let mut val = auth_value.trim().to_string();
+    if val.is_empty() {
+        if let Some(ref sk) = secret_key {
+            if let Ok(dir) = secure_store::app_vault_dir(&app) {
+                if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
+                    val = if hdr.eq_ignore_ascii_case("Authorization")
+                        && !stored.contains(' ')
+                    {
+                        format!("Bearer {}", stored)
+                    } else {
+                        stored
+                    };
+                }
+            }
+        }
+    }
     if !hdr.is_empty() && !val.is_empty() {
         req = req.header(hdr, val);
+    }
+
+    if let Some(payload) = body {
+        req = req
+            .header("Content-Type", "application/json")
+            .body(payload);
     }
 
     let resp = req
@@ -393,16 +443,100 @@ async fn messenger_http_get(
         .map_err(|e| format!("Network error: {}", e))?;
 
     let status = resp.status();
-    let body = resp
+    let text = resp
         .text()
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
+    if let Some(err) = map_http_status_error(status.as_u16(), &text, false) {
         return Err(err);
     }
 
-    Ok(body)
+    Ok(text)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MessengerQrResponse {
+    kind: String,
+    payload: String,
+}
+
+#[tauri::command]
+async fn messenger_fetch_qr(
+    app: AppHandle,
+    url: String,
+    auth_header: String,
+    auth_value: String,
+    secret_key: Option<String>,
+) -> Result<MessengerQrResponse, String> {
+    let trimmed = validate_messenger_url(&url)?;
+    let client = shared_http_client()?;
+
+    let mut req = client
+        .get(trimmed)
+        .header("Accept", "image/png, image/svg+xml, application/json")
+        .header("User-Agent", "Tauri-OS/0.3")
+        .timeout(std::time::Duration::from_secs(12));
+
+    let hdr = auth_header.trim();
+    let mut val = auth_value.trim().to_string();
+    if val.is_empty() {
+        if let Some(ref sk) = secret_key {
+            if let Ok(dir) = secure_store::app_vault_dir(&app) {
+                if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
+                    val = if hdr.eq_ignore_ascii_case("Authorization")
+                        && !stored.contains(' ')
+                    {
+                        format!("Bearer {}", stored)
+                    } else {
+                        stored
+                    };
+                }
+            }
+        }
+    }
+    if !hdr.is_empty() && !val.is_empty() {
+        req = req.header(hdr, val);
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {}", e))?;
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Response read error: {}", e))?;
+
+    if !status.is_success() {
+        let body_str = String::from_utf8_lossy(&bytes);
+        if let Some(err) = map_http_status_error(status.as_u16(), &body_str, false) {
+            return Err(err);
+        }
+        return Err(format!("HTTP {}", status.as_u16()));
+    }
+
+    if content_type.starts_with("image/") {
+        let mime = content_type.split(';').next().unwrap_or("image/png").trim();
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(MessengerQrResponse {
+            kind: "image".into(),
+            payload: format!("data:{};base64,{}", mime, b64),
+        });
+    }
+
+    Ok(MessengerQrResponse {
+        kind: "json".into(),
+        payload: String::from_utf8_lossy(&bytes).to_string(),
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -427,7 +561,16 @@ pub fn run() {
             fetch_exchange_rates,
             telegram_api_get,
             gmail_fetch_feed,
-            messenger_http_get
+            messenger_http_get,
+            messenger_http_request,
+            messenger_fetch_qr,
+            secure_store::secret_set,
+            secure_store::secret_get,
+            secure_store::secret_delete,
+            secure_store::secrets_status,
+            oauth::gmail_oauth_start,
+            oauth::gmail_oauth_cancel,
+            oauth::gmail_oauth_sync
         ])
         .setup(|app| {
             // System tray setup so reminders continue firing in the background

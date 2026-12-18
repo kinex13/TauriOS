@@ -22,6 +22,7 @@ import {
 import { TransactionWithMeta } from '../types/finance';
 import { applyBackdropCssTokens, BackdropSettings } from './backdrop';
 import { HotkeyActionId, HotkeyConfig } from './hotkeys';
+import { useAutoSync } from './hooks/useAutoSync';
 import { Locale, NavSection } from './navigation';
 
 export type {
@@ -171,6 +172,8 @@ export const LifeOSProvider: React.FC<{
     if (!dataReady || !isTauriRuntime()) return;
     void useTasksStore.getState().refreshSnapshot();
   }, [dataReady, revision]);
+
+  useAutoSync(dataReady);
 
   useEffect(() => {
     if (!anyMessengerEnabled || pollIntervalMin <= 0 || !isTauriRuntime()) return;

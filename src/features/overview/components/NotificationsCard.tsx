@@ -1,10 +1,10 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { format, isToday } from 'date-fns';
 import {
+  LoaderCircle,
   Mail,
   MessageCircle,
   Plus,
-  RefreshCw,
   Send,
   Shield,
   SlidersHorizontal,
@@ -57,7 +57,6 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(({
   const locale = useUIStore((s) => s.locale);
   const messengersState = useUIStore((s) => s.messengersState);
   const messengersSyncing = useUIStore((s) => s.messengersSyncing);
-  const syncMessengers = useUIStore((s) => s.syncMessengers);
   const markMessageRead = useUIStore((s) => s.markMessageRead);
   const dismissMessage = useUIStore((s) => s.dismissMessage);
   const openSyncSettings = useUIStore((s) => s.openSyncSettings);
@@ -91,20 +90,22 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(({
                 {unreadMessagesCount}
               </span>
             )}
+            {messengersSyncing && (
+              <LoaderCircle
+                className="w-3.5 h-3.5 text-accent-ink animate-spin"
+                aria-label={t('Background sync…', 'Фоновая синхронизация…', 'Фонова синхронізація…')}
+              />
+            )}
           </span>
         }
         action={
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={messengersSyncing}
-              onClick={() => void syncMessengers()}
-              title={t('Sync messengers', 'Обновить сообщения', 'Оновити повідомлення')}
-              aria-label={t('Sync messengers', 'Обновить сообщения', 'Оновити повідомлення')}
-              className="w-8 h-8 rounded-full bento-inner flex items-center justify-center text-muted hover:text-ink transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${messengersSyncing ? 'animate-spin' : ''}`} />
-            </button>
+            {!messengersSyncing && enabledChannelsCount > 0 && (
+              <span
+                className="w-2 h-2 rounded-full bg-accent-ink"
+                title={t('Auto-sync active', 'Автосинхронизация активна', 'Автосинхронізація активна')}
+              />
+            )}
             <button
               type="button"
               onClick={openSyncSettings}
@@ -182,12 +183,11 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(({
           ) : (
             <button
               type="button"
-              disabled={messengersSyncing}
-              onClick={() => void syncMessengers()}
+              onClick={openSyncSettings}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-accent/60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${messengersSyncing ? 'animate-spin' : ''}`} />
-              {t('Check now', 'Проверить сейчас', 'Перевірити зараз')}
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {t('Sync settings', 'Настройки синхронизации', 'Налаштування синхронізації')}
             </button>
           )}
         </div>

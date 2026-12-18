@@ -377,6 +377,12 @@ export const MonobankConnectionCard: React.FC<{ ctrl: MonobankSharedController }
             </div>
           )}
 
+          {!monobank.syncing && monobank.lastResultMsg && (
+            <div className="rounded-xl bg-card/70 border border-line px-3 py-2 text-[11px] text-muted break-words">
+              {monobank.lastResultMsg}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
             <span>
               {ctrl.monoMeta.lastSyncAt
