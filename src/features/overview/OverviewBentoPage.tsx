@@ -1,97 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { format, isToday, subDays } from 'date-fns';
-import { AnimatePresence, motion } from 'framer-motion';
+import { format, subDays } from 'date-fns';
+import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
-  Bell,
-  Check,
   ChevronRight,
   FileText,
   ListChecks,
-  Mail,
-  MessageCircle,
   Plus,
-  RefreshCw,
-  Send,
-  Shield,
-  SlidersHorizontal,
   Wallet,
-  X,
 } from 'lucide-react';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
-import { useLifeOS } from '../../app/LifeOSContext';
-import { Locale } from '../../app/navigation';
+import { useIntegrations, usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { BentoCard, CardHeader } from '../../components/bento/BentoCard';
 import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
-import { SoftModal } from '../../components/ui/SoftModal';
-import { SoftSelect, SoftTimeSelect } from '../../components/ui/SoftSelect';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { noteRepository } from '../../repositories/NoteRepository';
 import { taskRepository } from '../../repositories/TaskRepository';
 import { analyticsService } from '../../services/AnalyticsService';
 import { currencyService } from '../../services/CurrencyService';
-import { MessengerChannel, MessengerMessage } from '../../services/messaging/MessengerSyncService';
+import { MessengerMessage } from '../../services/messaging/MessengerSyncService';
 import { MonthlySummary } from '../../types/analytics';
 import { AccountWithBalance } from '../../types/finance';
 import { NoteItem } from '../../types/notes';
 import { TaskPriority, TaskWithDetails } from '../../types/tasks';
-
-type Period = '7d' | '4w';
+import { NotificationsCard } from './components/NotificationsCard';
+import { Period, PeriodSelect, QuickAction, StatCard, UsageRow } from './components/OverviewPrimitives';
+import { TaskComposerDialog } from './components/TaskComposerDialog';
+import { TodayTasksCard } from './components/TodayTasksCard';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-const PeriodSelect: React.FC<{ value: Period; onChange: (p: Period) => void; locale: Locale }> = ({
-  value,
-  onChange,
-  locale,
-}) => (
-  <SoftSelect<Period>
-    variant="pill"
-    value={value}
-    onChange={onChange}
-    ariaLabel={tr(locale, 'Period', 'Период', 'Період')}
-    menuMinWidth={164}
-    options={[
-      { value: '7d', label: tr(locale, 'Last 7 Days', 'Последние 7 дней', 'Останні 7 днів') },
-      { value: '4w', label: tr(locale, 'Last 4 Weeks', 'Последние 4 недели', 'Останні 4 тижні') },
-    ]}
-  />
-);
-
-const StatCard: React.FC<{ title: string; value: string; caption: string; onClick?: () => void; delay?: number }> = ({
-  title,
-  value,
-  caption,
-  onClick,
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="w-full bento-card text-left p-5 md:p-6 flex flex-col min-h-[148px] transition-transform duration-150 hover:-translate-y-0.5"
-  >
-    <span className="text-[15px] text-muted">{title}</span>
-    <span className="mt-2 text-[30px] md:text-[34px] leading-none font-normal tabular truncate max-w-full">{value}</span>
-    <span className="mt-auto pt-4 text-[13px] text-muted">{caption}</span>
-  </button>
-);
-
 export const OverviewBentoPage: React.FC = () => {
-  const {
-    locale,
-    displayCurrency,
-    fxRates,
-    navigate,
-    revision,
-    bumpRevision,
-    setActiveNoteId,
-    openQuickExpense,
-    openSyncSettings,
-    messengersState,
-    messengersSyncing,
-    syncMessengers,
-    markMessageRead,
-    dismissMessage,
-  } = useLifeOS();
+  const { locale, displayCurrency, fxRates } = usePreferences();
+  const { markMessageRead } = useIntegrations();
+  const { navigate, revision, bumpRevision, setActiveNoteId, openQuickExpense } = useWorkspace();
+
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
@@ -109,7 +52,6 @@ export const OverviewBentoPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
-  const [msgFilter, setMsgFilter] = useState<'all' | MessengerChannel>('all');
   const loadVersion = useRef(0);
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
@@ -153,7 +95,9 @@ export const OverviewBentoPage: React.FC = () => {
 
   const counts = useMemo(() => {
     const c = { done: 0, in_progress: 0, deferred: 0, todo: 0 };
-    periodTasks.forEach((x) => { c[x.status] += 1; });
+    periodTasks.forEach((x) => {
+      c[x.status] += 1;
+    });
     return c;
   }, [periodTasks]);
   const totalPeriod = periodTasks.length;
@@ -310,88 +254,57 @@ export const OverviewBentoPage: React.FC = () => {
     { key: 'todo', label: t('To do', 'К выполнению', 'До виконання'), count: counts.todo, color: 'rgb(var(--faint))' },
   ];
 
-  const toggleTask = async (task: TaskWithDetails) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await taskRepository.updateStatus(task.id, task.status === 'done' ? 'todo' : 'done');
-      await loadAll();
-      bumpRevision();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not update the task.', 'Не удалось обновить задачу.', 'Не вдалося оновити завдання.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const createTask = async (title: string, priority: TaskPriority, time: string) => {
-    await taskRepository.create({ title, priority, scheduled_date: todayStr, scheduled_time: time || null });
-    await loadAll();
-    bumpRevision();
-  };
-
-  const createTaskFromMessage = async (msg: MessengerMessage) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const prefix = msg.subject ? `${msg.subject}: ` : '';
-      const rawTitle = `${msg.sender} — ${prefix}${msg.text}`.replace(/\s+/g, ' ').trim();
-      const title = rawTitle.length > 110 ? `${rawTitle.slice(0, 107)}…` : rawTitle;
-      await taskRepository.create({
-        title,
-        priority: 'medium',
-        scheduled_date: todayStr,
-        scheduled_time: null,
-      });
-      markMessageRead(msg.id);
-      await loadAll();
-      bumpRevision();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not create task.', 'Не удалось создать задачу.', 'Не вдалося створити завдання.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const enabledChannelsCount = Object.values(messengersState.channels).filter((c) => c.enabled).length;
-  const unreadMessagesCount = messengersState.messages.filter((m) => !m.read).length;
-  const visibleMessages = useMemo(
-    () =>
-      msgFilter === 'all'
-        ? messengersState.messages
-        : messengersState.messages.filter((m) => m.channel === msgFilter),
-    [messengersState.messages, msgFilter]
+  const toggleTask = useCallback(
+    async (task: TaskWithDetails) => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await taskRepository.updateStatus(task.id, task.status === 'done' ? 'todo' : 'done');
+        await loadAll();
+        bumpRevision();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('Could not update the task.', 'Не удалось обновить задачу.', 'Не вдалося оновити завдання.'));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, loadAll, bumpRevision, t]
   );
 
-  const channelMeta: Record<
-    MessengerChannel,
-    { label: string; color: string; bg: string; icon: React.ReactNode }
-  > = {
-    telegram: {
-      label: 'Telegram',
-      color: '#38BDF8',
-      bg: 'rgba(56, 189, 248, 0.14)',
-      icon: <Send className="w-3 h-3" />,
+  const createTask = useCallback(
+    async (title: string, priority: TaskPriority, time: string) => {
+      await taskRepository.create({ title, priority, scheduled_date: todayStr, scheduled_time: time || null });
+      await loadAll();
+      bumpRevision();
     },
-    whatsapp: {
-      label: 'WhatsApp',
-      color: '#34D399',
-      bg: 'rgba(52, 211, 153, 0.14)',
-      icon: <MessageCircle className="w-3 h-3" />,
+    [todayStr, loadAll, bumpRevision]
+  );
+
+  const createTaskFromMessage = useCallback(
+    async (msg: MessengerMessage) => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const prefix = msg.subject ? `${msg.subject}: ` : '';
+        const rawTitle = `${msg.sender} — ${prefix}${msg.text}`.replace(/\s+/g, ' ').trim();
+        const title = rawTitle.length > 110 ? `${rawTitle.slice(0, 107)}…` : rawTitle;
+        await taskRepository.create({
+          title,
+          priority: 'medium',
+          scheduled_date: todayStr,
+          scheduled_time: null,
+        });
+        markMessageRead(msg.id);
+        await loadAll();
+        bumpRevision();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('Could not create task.', 'Не удалось создать задачу.', 'Не вдалося створити завдання.'));
+      } finally {
+        setBusy(false);
+      }
     },
-    signal: {
-      label: 'Signal',
-      color: '#6366F1',
-      bg: 'rgba(99, 102, 241, 0.15)',
-      icon: <Shield className="w-3 h-3" />,
-    },
-    gmail: {
-      label: 'Gmail',
-      color: '#F87171',
-      bg: 'rgba(248, 113, 113, 0.14)',
-      icon: <Mail className="w-3 h-3" />,
-    },
-  };
+    [busy, todayStr, markMessageRead, loadAll, bumpRevision, t]
+  );
 
   if (error && !summary) {
     return (
@@ -427,7 +340,6 @@ export const OverviewBentoPage: React.FC = () => {
           value={pad2(counts.done)}
           caption={t('Successfully done', 'Успешно завершено', 'Успішно завершено')}
           onClick={() => navigate('tasks')}
-          delay={0.04}
         />
       </div>
       <div className="col-span-1 md:col-span-3 xl:col-span-3">
@@ -436,7 +348,6 @@ export const OverviewBentoPage: React.FC = () => {
           value={pad2(notes.length)}
           caption={t('In your notebooks', 'В ваших блокнотах', 'У ваших нотатниках')}
           onClick={() => navigate('notes')}
-          delay={0.08}
         />
       </div>
       <div className="col-span-1 md:col-span-3 xl:col-span-3">
@@ -445,7 +356,6 @@ export const OverviewBentoPage: React.FC = () => {
           value={fmtMoney(balance, 0)}
           caption={`${displayCurrency} · ${t(`${accounts.length} accounts`, `счетов: ${accounts.length}`, `рахунків: ${accounts.length}`)}`}
           onClick={() => navigate('banking')}
-          delay={0.12}
         />
       </div>
 
@@ -610,240 +520,19 @@ export const OverviewBentoPage: React.FC = () => {
       </BentoCard>
 
       {/* ── Today list (compact 4 cols) ── */}
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 flex flex-col gap-3">
-        <CardHeader
-          title={t("Today's Tasks", 'Задачи на сегодня', 'Завдання на сьогодні')}
-          action={
-            <button type="button" onClick={() => navigate('tasks')} className="soft-pill hover:text-ink">
-              {t('Board', 'Доска', 'Дошка')} <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          }
-        />
-        {todayTasks.length === 0 ? (
-          <button type="button" onClick={() => setComposerOpen(true)} className="bento-inner py-8 text-sm text-muted flex items-center justify-center gap-2 hover:text-ink">
-            <Plus className="w-4 h-4" /> {t('Nothing planned — add task', 'Пока пусто — добавить задачу', 'Поки порожньо — додати завдання')}
-          </button>
-        ) : (
-          <ul className="divide-y divide-line">
-            {todayTasks.slice(0, 5).map((task) => {
-              const done = task.status === 'done';
-              return (
-                <li key={task.id} className="bento-row -mx-2 px-2 py-2 flex items-center gap-2.5">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.85 }}
-                    onClick={() => void toggleTask(task)}
-                    disabled={busy}
-                    aria-label={
-                      done
-                        ? t('Mark as not done', 'Вернуть в работу', 'Повернути в роботу')
-                        : t('Mark as done', 'Отметить выполненной', 'Позначити виконаним')
-                    }
-                    className={`w-4.5 h-4.5 w-[18px] h-[18px] rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                      done ? 'bg-ink border-ink text-canvas' : 'border-line hover:border-accent-ink'
-                    }`}
-                  >
-                    {done && <Check className="w-3 h-3" strokeWidth={3} />}
-                  </motion.button>
-                  <span className={`flex-1 min-w-0 text-[13.5px] truncate ${done ? 'line-through text-muted' : ''}`}>{task.title}</span>
-                  {task.tags.slice(0, 1).map((tag) => (
-                    <span key={tag.id} className="hidden sm:inline text-[11px] text-muted shrink-0">#{tag.name.toLowerCase()}</span>
-                  ))}
-                  {task.reminders.length > 0 && <Bell className="w-3.5 h-3.5 text-faint shrink-0" />}
-                  {task.scheduled_time && <span className="text-[11.5px] text-muted tabular shrink-0">{task.scheduled_time}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </BentoCard>
+      <TodayTasksCard
+        todayTasks={todayTasks}
+        busy={busy}
+        onToggleTask={(task) => void toggleTask(task)}
+        onOpenBoard={() => navigate('tasks')}
+        onOpenComposer={() => setComposerOpen(true)}
+      />
 
       {/* ── Notifications (Messenger & Mail inbox) ── */}
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 flex flex-col gap-3">
-        <CardHeader
-          title={
-            <span className="inline-flex items-center gap-2">
-              <span>{t('Notifications', 'Уведомления', 'Сповіщення')}</span>
-              {unreadMessagesCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-accent/25 text-accent-ink text-[11px] font-medium tabular">
-                  {unreadMessagesCount}
-                </span>
-              )}
-            </span>
-          }
-          action={
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={messengersSyncing}
-                onClick={() => void syncMessengers()}
-                title={t('Sync messengers', 'Обновить сообщения', 'Оновити повідомлення')}
-                aria-label={t('Sync messengers', 'Обновить сообщения', 'Оновити повідомлення')}
-                className="w-8 h-8 rounded-full bento-inner flex items-center justify-center text-muted hover:text-ink transition-colors"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${messengersSyncing ? 'animate-spin' : ''}`} />
-              </button>
-              <button
-                type="button"
-                onClick={openSyncSettings}
-                title={t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
-                aria-label={t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
-                className="w-8 h-8 rounded-full bento-inner flex items-center justify-center text-muted hover:text-ink transition-colors"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          }
-        />
-
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
-          {(['all', 'telegram', 'whatsapp', 'signal', 'gmail'] as const).map((ch) => {
-            const active = msgFilter === ch;
-            const hasUnread =
-              ch === 'all'
-                ? unreadMessagesCount > 0
-                : messengersState.messages.some((m) => m.channel === ch && !m.read);
-            return (
-              <button
-                key={ch}
-                type="button"
-                onClick={() => setMsgFilter(ch)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-colors shrink-0 ${
-                  active
-                    ? 'bg-ink text-canvas border-ink font-medium'
-                    : 'bg-inset/70 border-line/70 text-muted hover:text-ink'
-                }`}
-              >
-                <span>{ch === 'all' ? t('All', 'Все', 'Всі') : channelMeta[ch].label}</span>
-                {hasUnread && (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full"
-                    style={{
-                      backgroundColor:
-                        ch === 'all'
-                          ? active
-                            ? 'rgb(var(--canvas))'
-                            : 'rgb(var(--accent-ink))'
-                          : channelMeta[ch].color,
-                    }}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {visibleMessages.length === 0 ? (
-          <div className="bento-inner p-4 flex-1 flex flex-col items-center justify-center text-center gap-2.5 min-h-[156px]">
-            <p className="text-xs text-muted max-w-[260px] leading-relaxed">
-              {enabledChannelsCount === 0
-                ? t(
-                    'Connect Telegram, WhatsApp, Signal or Gmail to receive incoming messages here.',
-                    'Подключите Telegram, WhatsApp, Signal или Gmail, чтобы видеть новые сообщения здесь.',
-                    'Підключіть Telegram, WhatsApp, Signal або Gmail, щоб бачити нові повідомлення тут.'
-                  )
-                : t(
-                    'No messages in this filter yet.',
-                    'Сообщений в этом фильтре пока нет.',
-                    'Повідомлень у цьому фільтрі ще немає.'
-                  )}
-            </p>
-            {enabledChannelsCount === 0 ? (
-              <button
-                type="button"
-                onClick={openSyncSettings}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ink text-canvas text-xs font-medium hover:opacity-90"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={messengersSyncing}
-                onClick={() => void syncMessengers()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-accent/60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${messengersSyncing ? 'animate-spin' : ''}`} />
-                {t('Check now', 'Проверить сейчас', 'Перевірити зараз')}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="divide-y divide-line max-h-[250px] overflow-y-auto pr-0.5 flex-1">
-            {visibleMessages.map((msg) => {
-              const meta = channelMeta[msg.channel];
-              const dt = new Date(msg.receivedAt);
-              const timeStr = Number.isNaN(dt.getTime())
-                ? ''
-                : isToday(dt)
-                ? format(dt, 'HH:mm')
-                : format(dt, 'dd MMM', { locale: dfLocale });
-              return (
-                <div
-                  key={msg.id}
-                  onClick={() => !msg.read && markMessageRead(msg.id)}
-                  className="group bento-row -mx-2 px-2 py-2.5 flex items-start gap-2.5 cursor-pointer"
-                >
-                  <span
-                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
-                    style={{ backgroundColor: meta.bg, color: meta.color }}
-                    title={meta.label}
-                  >
-                    {meta.icon}
-                  </span>
-
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
-                        {!msg.read && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-accent-ink shrink-0" />
-                        )}
-                        <span className={`truncate ${msg.read ? 'text-ink font-normal' : 'text-ink font-medium'}`}>
-                          {msg.sender}
-                        </span>
-                      </span>
-                      <span className="text-[10.5px] text-faint tabular shrink-0">{timeStr}</span>
-                    </div>
-                    {msg.subject && (
-                      <div className="text-[11.5px] font-medium text-ink truncate">{msg.subject}</div>
-                    )}
-                    <p className="text-[12px] text-muted line-clamp-2 leading-snug">{msg.text}</p>
-                  </div>
-
-                  <div className="flex flex-col gap-1 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void createTaskFromMessage(msg);
-                      }}
-                      title={t('Create task for today', 'Создать задачу на сегодня', 'Створити завдання на сьогодні')}
-                      aria-label={t('Create task for today', 'Создать задачу на сегодня', 'Створити завдання на сьогодні')}
-                      className="p-1 rounded-md text-muted hover:text-accent-ink hover:bg-inset"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        dismissMessage(msg.id);
-                      }}
-                      title={t('Dismiss notification', 'Скрыть уведомление', 'Приховати сповіщення')}
-                      aria-label={t('Dismiss notification', 'Скрыть уведомление', 'Приховати сповіщення')}
-                      className="p-1 rounded-md text-muted hover:text-danger hover:bg-inset"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </BentoCard>
+      <NotificationsCard
+        busy={busy}
+        onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)}
+      />
 
       {/* ── Recent notes (compact 4 cols on xl) ── */}
       <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 flex flex-col gap-3">
@@ -883,131 +572,5 @@ export const OverviewBentoPage: React.FC = () => {
 
       <TaskComposerDialog open={composerOpen} locale={locale} onClose={() => setComposerOpen(false)} onSave={createTask} />
     </div>
-  );
-};
-
-const QuickAction: React.FC<{ icon: React.ReactNode; title: string; hint: string; onClick: () => void }> = ({ icon, title, hint, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="bento-inner flex-1 min-h-[92px] flex flex-col items-center justify-center gap-1.5 px-3 py-4 text-center hover:bg-card transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.99]"
-  >
-    <span className="w-8 h-8 rounded-full border border-line bg-card flex items-center justify-center text-ink">{icon}</span>
-    <span className="text-[14px]">{title}</span>
-    <span className="text-[12px] text-muted">{hint}</span>
-  </button>
-);
-
-const UsageRow: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  pct: number;
-  danger?: boolean;
-  onClick: () => void;
-}> = ({ icon, label, value, pct, danger, onClick }) => (
-  <button type="button" onClick={onClick} className="bento-row -mx-2 px-2 py-1.5 text-left">
-    <div className="flex items-center gap-3">
-      <span className="w-10 h-10 rounded-full bento-inner flex items-center justify-center text-muted shrink-0">{icon}</span>
-      <div className="min-w-0">
-        <div className="text-[13px] text-muted">{label}</div>
-        <div className="text-[18px] tabular truncate">{value}</div>
-      </div>
-    </div>
-    <div className="mt-2.5 flex items-center gap-3">
-      <span className="flex-1 h-1.5 rounded-full bg-inset overflow-hidden">
-        <motion.span
-          className={`block h-full rounded-full ${danger ? 'bg-danger' : 'bg-accent'}`}
-          initial={{ width: 0 }}
-          animate={{ width: `${Math.min(100, pct)}%` }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        />
-      </span>
-      <span className={`text-[12px] tabular ${danger ? 'text-danger' : 'text-muted'}`}>{pct}%</span>
-    </div>
-  </button>
-);
-
-const TaskComposerDialog: React.FC<{
-  open: boolean;
-  locale: Locale;
-  onClose: () => void;
-  onSave: (title: string, priority: TaskPriority, time: string) => Promise<void>;
-}> = ({ open, locale, onClose, onSave }) => {
-  const [title, setTitle] = useState('');
-  const [priority, setPriority] = useState<TaskPriority>('medium');
-  const [time, setTime] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const t = (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    setErr(null);
-    try {
-      await onSave(title.trim(), priority, time);
-      setTitle('');
-      setTime('');
-      onClose();
-    } catch (cause) {
-      setErr(cause instanceof Error ? cause.message : t('Could not save the task.', 'Не удалось сохранить задачу.', 'Не вдалося зберегти завдання.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const priorities: { id: TaskPriority; label: string }[] = [
-    { id: 'low', label: t('Low', 'Низкий', 'Низький') },
-    { id: 'medium', label: t('Medium', 'Средний', 'Середній') },
-    { id: 'high', label: t('High', 'Высокий', 'Високий') },
-    { id: 'urgent', label: t('Urgent', 'Срочно', 'Терміново') },
-  ];
-
-  return (
-    <SoftModal open={open} onClose={onClose} title={t('Create New Task', 'Новая задача', 'Нове завдання')}>
-      <form onSubmit={submit} className="space-y-4">
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t('What needs to be done?', 'Что нужно сделать?', 'Що потрібно зробити?')}
-          className="w-full h-11 px-3.5 rounded-xl bento-inner bg-inset outline-none focus:border-accent-ink/60 text-sm"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          {priorities.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPriority(p.id)}
-              className={`px-3 py-1.5 rounded-lg text-[12.5px] border transition-colors ${
-                priority === p.id ? 'bg-ink text-canvas border-ink' : 'border-line text-muted hover:text-ink'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-          <SoftTimeSelect
-            variant="field"
-            fullWidth={false}
-            value={time}
-            onChange={(val) => setTime(val)}
-            ariaLabel={t('Time', 'Время', 'Час')}
-            emptyLabel={t('No time', 'Без времени', 'Без часу')}
-            className="ml-auto h-9 w-32"
-          />
-        </div>
-        {err && <p role="alert" className="text-[12.5px] text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="px-4 h-10 rounded-xl text-sm text-muted hover:text-ink">
-            {t('Cancel', 'Отмена', 'Скасувати')}
-          </button>
-          <button type="submit" disabled={!title.trim() || saving} className="px-5 h-10 rounded-xl bg-ink text-canvas text-sm hover:opacity-90">
-            {saving ? t('Saving…', 'Сохранение…', 'Збереження…') : t('Add task', 'Добавить', 'Додати')}
-          </button>
-        </div>
-      </form>
-    </SoftModal>
   );
 };

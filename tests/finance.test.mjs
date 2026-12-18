@@ -33,7 +33,8 @@ function createFixture() {
       module, exports: module.exports, window: { __TAURI_INTERNALS__: {} }, crypto: globalThis.crypto,
       require: (specifier) => {
         if (specifier === '@tauri-apps/plugin-sql') return { default: { async load() { return bridge; } } };
-        if (specifier === 'date-fns') return require(specifier);
+        if (specifier === '@tauri-apps/api/core') return { invoke: async () => { throw new Error('offline'); } };
+        if (specifier === 'date-fns' || specifier === 'date-fns/locale') return require(specifier);
         assert.ok(specifier.startsWith('.'), `Unexpected dependency: ${specifier}`);
         return load(resolve(dirname(filename), `${specifier}.ts`));
       },
@@ -54,7 +55,7 @@ const transaction = (account, overrides = {}) => ({
   occurred_at: '2026-12-17T12:00:00.000Z', ...overrides,
 });
 
-test('monthly reports keep currencies separate and apply UAH budgets only to UAH', async (t) => {
+test('monthly reports convert multi-currency transactions and category limits into target currency', async (t) => {
   const fixture = createFixture();
   t.after(() => fixture.sqlite.close());
   const { accountRepository, transactionRepository, categoryRepository, analyticsService } = fixture;
@@ -67,19 +68,21 @@ test('monthly reports keep currencies separate and apply UAH budgets only to UAH
   await transactionRepository.create(transaction(usd, { amount: 3000, type: 'income' }));
   await transactionRepository.create(transaction(uah, { amount: 40, occurred_at: '2026-11-17T12:00:00.000Z' }));
   await transactionRepository.create(transaction(usd, { amount: 300, occurred_at: '2026-11-17T12:00:00.000Z' }));
-  const local = await analyticsService.getMonthlySummary('2026-12');
+  const local = await analyticsService.getMonthlySummary('2026-12', 'UAH');
   assert.equal(local.currency, 'UAH');
-  assert.equal(local.totalExpense, 80);
-  assert.equal(local.totalIncome, 200);
-  assert.equal(local.expenseChangePercent, 100);
-  assert.equal(local.dailySeries[16].expense, 80);
-  assert.equal(local.budgetProgress[0].limitUsagePercent, 80);
+  assert.equal(local.totalExpense, 37430);
+  assert.equal(local.totalIncome, 124700);
+  assert.equal(local.expenseChangePercent, 199.7);
+  assert.equal(local.dailySeries[16].expense, 37430);
+  assert.equal(local.budgetProgress[0].monthlyLimit, 100);
+  assert.equal(local.budgetProgress[0].limitStatus, 'exceeded');
   const foreign = await analyticsService.getMonthlySummary('2026-12', 'USD');
-  assert.equal(foreign.totalExpense, 900);
-  assert.equal(foreign.totalIncome, 3000);
-  assert.equal(foreign.expenseChangePercent, 200);
-  assert.equal(foreign.byCategory[0].monthlyLimit, null);
-  assert.equal(foreign.budgetProgress.length, 0);
+  assert.equal(foreign.currency, 'USD');
+  assert.equal(foreign.totalExpense, 901.93);
+  assert.equal(foreign.totalIncome, 3004.82);
+  assert.equal(foreign.byCategory[0].monthlyLimit, 2.41);
+  assert.equal(foreign.budgetProgress.length, 1);
+  assert.equal(foreign.budgetProgress[0].limitStatus, 'exceeded');
 });
 
 test('valid transfers move balance once and never count as income or expense', async (t) => {

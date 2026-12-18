@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { tr } from '../../app/i18n';
-import { useLifeOS } from '../../app/LifeOSContext';
+import { usePreferences } from '../../app/LifeOSContext';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import {
@@ -28,7 +28,7 @@ export const StatementImportModal: React.FC<Props> = ({
   onClose,
   onImported,
 }) => {
-  const { locale } = useLifeOS();
+  const { locale } = usePreferences();
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]

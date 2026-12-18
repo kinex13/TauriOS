@@ -207,10 +207,11 @@
 :root[data-backdrop="rich"] .bento-card,
 :root[data-backdrop="rich"] .bento-card-emerald {
   background: rgb(var(--card) / var(--card-alpha, 0.56));
-  backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  backdrop-filter: blur(var(--card-blur, 10px)) saturate(120%);
+  -webkit-backdrop-filter: blur(var(--card-blur, 10px)) saturate(120%);
   border-color: rgb(var(--ink) / 0.11);
   box-shadow: 0 10px 30px -16px rgb(0 0 0 / 0.36), inset 0 1px 0 0 rgb(255 255 255 / var(--card-sheen, 0.06));
+  contain: style;
 }
 
 :root[data-backdrop="rich"] .bento-card:hover,
@@ -225,7 +226,7 @@
 
 :root[data-backdrop="rich"] .glass-bar {
   background: rgb(var(--card) / var(--rail-alpha, 0.52));
-  backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--card-blur, 18px)) saturate(135%);
+  backdrop-filter: blur(var(--rail-blur, 16px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--rail-blur, 16px)) saturate(135%);
   border-color: rgb(var(--ink) / 0.11);
 }

@@ -12,7 +12,13 @@ import { seedService } from '../services/SeedService';
 import { matchesCombo } from './hotkeys';
 import { loadStoredLocale, tr } from './i18n';
 import { Layout } from './Layout';
-import { LifeOSProvider, ThemeMode, useLifeOS } from './LifeOSContext';
+import {
+  LifeOSProvider,
+  ThemeMode,
+  useIntegrations,
+  usePreferences,
+  useWorkspace,
+} from './LifeOSContext';
 import { NavSection } from './navigation';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 
@@ -41,17 +47,9 @@ type DocWithViewTransition = Document & {
 };
 
 const GlobalHotkeyListener: React.FC = () => {
-  const {
-    hotkeys,
-    isRecordingHotkey,
-    navigate,
-    toggleTheme,
-    openQuickExpense,
-    monobank,
-    privatbank,
-    triggerMonobankSync,
-    triggerPrivatBankSync,
-  } = useLifeOS();
+  const { hotkeys, isRecordingHotkey, toggleTheme } = usePreferences();
+  const { navigate, openQuickExpense } = useWorkspace();
+  const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } = useIntegrations();
 
   useEffect(() => {
     if (!hotkeys.enabled || isRecordingHotkey) return;

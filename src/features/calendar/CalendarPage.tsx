@@ -25,7 +25,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { getDateFnsLocale, tr } from '../../app/i18n';
-import { useLifeOS } from '../../app/LifeOSContext';
+import { usePreferences } from '../../app/LifeOSContext';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import { taskRepository } from '../../repositories/TaskRepository';
@@ -40,7 +40,7 @@ import {
 type CalendarView = 'month' | 'week' | 'year';
 
 export const CalendarPage: React.FC = () => {
-  const { locale } = useLifeOS();
+  const { locale } = usePreferences();
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]

@@ -1,9 +1,9 @@
 import React from 'react';
-import { useLifeOS } from '../../app/LifeOSContext';
+import { usePreferences } from '../../app/LifeOSContext';
 import { BACKDROP_PRESETS } from '../../app/backdrop';
 
 export const WorkspaceBackdrop: React.FC = () => {
-  const { backdrop, theme } = useLifeOS();
+  const { backdrop, theme } = usePreferences();
 
   if (backdrop.preset === 'solid') {
     return null;

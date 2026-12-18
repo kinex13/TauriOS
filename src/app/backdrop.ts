@@ -21,9 +21,9 @@ export const GLASS_PRESETS: Record<
   GlassLevel,
   { cardTransparency: number; railTransparency: number; cardBlur: number }
 > = {
-  airy: { cardTransparency: 66, railTransparency: 68, cardBlur: 20 },
-  frosted: { cardTransparency: 44, railTransparency: 48, cardBlur: 18 },
-  solid: { cardTransparency: 14, railTransparency: 16, cardBlur: 10 },
+  airy: { cardTransparency: 66, railTransparency: 68, cardBlur: 12 },
+  frosted: { cardTransparency: 44, railTransparency: 48, cardBlur: 10 },
+  solid: { cardTransparency: 14, railTransparency: 16, cardBlur: 8 },
 };
 
 export const DEFAULT_BACKDROP: BackdropSettings = {
@@ -34,7 +34,7 @@ export const DEFAULT_BACKDROP: BackdropSettings = {
   scrim: 32,
   cardTransparency: 44,
   railTransparency: 48,
-  cardBlur: 18,
+  cardBlur: 10,
   autoHideRail: true,
 };
 
@@ -232,7 +232,9 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   root.style.setProperty('--card-alpha', cardAlpha.toFixed(2));
   root.style.setProperty('--inset-alpha', insetAlpha.toFixed(2));
   root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
-  root.style.setProperty('--card-blur', `${clamp(settings.cardBlur, 0, 28)}px`);
+  const clampedBlur = clamp(settings.cardBlur, 0, 24);
+  root.style.setProperty('--rail-blur', `${clampedBlur}px`);
+  root.style.setProperty('--card-blur', `${Math.min(12, clampedBlur)}px`);
 }
 
 export async function compressImageToDataUrl(file: File): Promise<string> {

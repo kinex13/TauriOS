@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 
 interface BentoCardProps {
   children: React.ReactNode;
@@ -8,7 +8,7 @@ interface BentoCardProps {
   hoverLift?: boolean;
 }
 
-export const BentoCard: React.FC<BentoCardProps> = ({
+export const BentoCard: React.FC<BentoCardProps> = memo(({
   children,
   accent = 'default',
   className = '',
@@ -21,10 +21,11 @@ export const BentoCard: React.FC<BentoCardProps> = ({
   >
     {children}
   </section>
-);
+));
+BentoCard.displayName = 'BentoCard';
 
 /** Card heading row: title on the left, optional control (period pill, link) on the right. */
-export const CardHeader: React.FC<{ title: React.ReactNode; action?: React.ReactNode; className?: string }> = ({
+export const CardHeader: React.FC<{ title: React.ReactNode; action?: React.ReactNode; className?: string }> = memo(({
   title,
   action,
   className = '',
@@ -33,4 +34,5 @@ export const CardHeader: React.FC<{ title: React.ReactNode; action?: React.React
     <h2 className="text-[17px] font-normal text-ink">{title}</h2>
     {action}
   </div>
-);
+));
+CardHeader.displayName = 'CardHeader';

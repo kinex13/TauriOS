@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, LoaderCircle, SlidersHorizontal, X } from 'lucide-react';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
-import { useLifeOS } from '../../app/LifeOSContext';
+import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import { categoryRepository } from '../../repositories/CategoryRepository';
@@ -27,7 +27,8 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { locale, displayCurrency, bumpRevision } = useLifeOS();
+  const { locale, displayCurrency } = usePreferences();
+  const { bumpRevision } = useWorkspace();
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),

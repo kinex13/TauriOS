@@ -1,5 +1,6 @@
 mod notifications;
 
+use std::path::Path;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -8,6 +9,111 @@ use tauri::{
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 const DB_NAME: &str = "sqlite:life_organizer.db";
+
+pub fn validate_monobank_path(path: &str) -> Result<String, String> {
+    if !(path.starts_with("/personal/client-info") || path.starts_with("/personal/statement/")) {
+        return Err("Invalid Monobank API path".into());
+    }
+    Ok(format!("https://api.monobank.ua{}", path))
+}
+
+pub fn validate_privatbank_path(path: &str) -> Result<String, String> {
+    if !(path.starts_with("/api/statements/balance")
+        || path.starts_with("/api/statements/transactions"))
+    {
+        return Err("Invalid PrivatBank API path".into());
+    }
+    Ok(format!("https://acp.privatbank.ua{}", path))
+}
+
+pub fn validate_custom_bank_url(url: &str) -> Result<&str, String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("Only https:// endpoints are supported".into());
+    }
+    Ok(trimmed)
+}
+
+pub fn validate_messenger_url(url: &str) -> Result<&str, String> {
+    let trimmed = url.trim();
+    let allowed = trimmed.starts_with("https://")
+        || trimmed.starts_with("http://127.0.0.1")
+        || trimmed.starts_with("http://localhost");
+    if !allowed {
+        return Err(
+            "Only https:// or local http://localhost / http://127.0.0.1 URLs are allowed".into(),
+        );
+    }
+    Ok(trimmed)
+}
+
+pub fn validate_telegram_request(token: &str, method: &str, query: &str) -> Result<String, String> {
+    if method != "getMe" && method != "getUpdates" {
+        return Err("Unsupported Telegram Bot API method".into());
+    }
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return Err("AUTH_ERROR:401".into());
+    }
+    let q = query.trim();
+    if q.is_empty() {
+        Ok(format!("https://api.telegram.org/bot{}/{}", trimmed, method))
+    } else {
+        Ok(format!(
+            "https://api.telegram.org/bot{}/{}?{}",
+            trimmed, method, q
+        ))
+    }
+}
+
+pub fn map_http_status_error(
+    status_code: u16,
+    body: &str,
+    not_found_is_auth: bool,
+) -> Option<String> {
+    if status_code == 429 {
+        return Some("RATE_LIMIT:429".into());
+    }
+    if status_code == 401 || status_code == 403 || (not_found_is_auth && status_code == 404) {
+        let code = if status_code == 403 { 403 } else { 401 };
+        return Some(format!("AUTH_ERROR:{}", code));
+    }
+    if !(200..300).contains(&status_code) {
+        return Some(format!("HTTP {}: {}", status_code, body));
+    }
+    None
+}
+
+pub fn backup_file_to(db_file: &Path, destination: &Path) -> Result<String, String> {
+    if !db_file.exists() {
+        return Err("Файл базы данных еще не создан".into());
+    }
+    std::fs::copy(db_file, destination).map_err(|e| format!("Ошибка копирования БД: {}", e))?;
+    Ok(destination.to_string_lossy().to_string())
+}
+
+pub fn migrations_list() -> Vec<Migration> {
+    vec![
+        Migration {
+            version: 1,
+            description: "create_initial_schema",
+            sql: include_str!("../../src/db/migrations/001_initial_schema.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "create_notes_and_links",
+            sql: include_str!("../../src/db/migrations/002_notes_and_links.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 3,
+            description: "add_rule_is_active",
+            sql: include_str!("../../src/db/migrations/003_rules_is_active.sql"),
+            kind: MigrationKind::Up,
+        },
+    ]
+}
 
 #[tauri::command]
 fn get_db_path(app: AppHandle) -> Result<String, String> {
@@ -20,24 +126,17 @@ fn get_db_path(app: AppHandle) -> Result<String, String> {
 fn backup_database(app: AppHandle, destination: String) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let db_file = dir.join("life_organizer.db");
-    if !db_file.exists() {
-        return Err("Файл базы данных еще не создан".into());
-    }
-    std::fs::copy(&db_file, &destination).map_err(|e| format!("Ошибка копирования БД: {}", e))?;
-    Ok(destination)
+    backup_file_to(&db_file, Path::new(&destination))
 }
 
 #[tauri::command]
 async fn monobank_get(path: String, token: String) -> Result<String, String> {
-    if !(path.starts_with("/personal/client-info") || path.starts_with("/personal/statement/")) {
-        return Err("Invalid Monobank API path".into());
-    }
+    let url = validate_monobank_path(&path)?;
     let trimmed = token.trim();
     if trimmed.is_empty() {
         return Err("AUTH_ERROR:401".into());
     }
 
-    let url = format!("https://api.monobank.ua{}", path);
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
         .build()
@@ -57,14 +156,8 @@ async fn monobank_get(path: String, token: String) -> Result<String, String> {
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if status.as_u16() == 429 {
-        return Err("RATE_LIMIT:429".into());
-    }
-    if status.as_u16() == 401 || status.as_u16() == 403 {
-        return Err("AUTH_ERROR:403".into());
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), body));
+    if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
+        return Err(err);
     }
 
     Ok(body)
@@ -72,17 +165,12 @@ async fn monobank_get(path: String, token: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn privatbank_get(path: String, token: String) -> Result<String, String> {
-    if !(path.starts_with("/api/statements/balance")
-        || path.starts_with("/api/statements/transactions"))
-    {
-        return Err("Invalid PrivatBank API path".into());
-    }
+    let url = validate_privatbank_path(&path)?;
     let trimmed = token.trim();
     if trimmed.is_empty() {
         return Err("AUTH_ERROR:401".into());
     }
 
-    let url = format!("https://acp.privatbank.ua{}", path);
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(25))
         .build()
@@ -104,14 +192,8 @@ async fn privatbank_get(path: String, token: String) -> Result<String, String> {
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if status.as_u16() == 429 {
-        return Err("RATE_LIMIT:429".into());
-    }
-    if status.as_u16() == 401 || status.as_u16() == 403 {
-        return Err("AUTH_ERROR:403".into());
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), body));
+    if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
+        return Err(err);
     }
 
     Ok(body)
@@ -123,10 +205,7 @@ async fn custom_bank_ping(
     header_name: String,
     token: String,
 ) -> Result<String, String> {
-    let trimmed_url = url.trim();
-    if !trimmed_url.starts_with("https://") {
-        return Err("Only https:// endpoints are supported".into());
-    }
+    let trimmed_url = validate_custom_bank_url(&url)?;
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
@@ -197,20 +276,7 @@ async fn fetch_exchange_rates() -> Result<String, String> {
 
 #[tauri::command]
 async fn telegram_api_get(token: String, method: String, query: String) -> Result<String, String> {
-    if method != "getMe" && method != "getUpdates" {
-        return Err("Unsupported Telegram Bot API method".into());
-    }
-    let trimmed = token.trim();
-    if trimmed.is_empty() {
-        return Err("AUTH_ERROR:401".into());
-    }
-
-    let q = query.trim();
-    let url = if q.is_empty() {
-        format!("https://api.telegram.org/bot{}/{}", trimmed, method)
-    } else {
-        format!("https://api.telegram.org/bot{}/{}?{}", trimmed, method, q)
-    };
+    let url = validate_telegram_request(&token, &method, &query)?;
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
@@ -230,11 +296,8 @@ async fn telegram_api_get(token: String, method: String, query: String) -> Resul
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if status.as_u16() == 401 || status.as_u16() == 403 || status.as_u16() == 404 {
-        return Err("AUTH_ERROR:401".into());
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), body));
+    if let Some(err) = map_http_status_error(status.as_u16(), &body, true) {
+        return Err(err);
     }
 
     Ok(body)
@@ -281,11 +344,8 @@ async fn gmail_fetch_feed(
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if status.as_u16() == 401 || status.as_u16() == 403 {
-        return Err("AUTH_ERROR:401".into());
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), body));
+    if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
+        return Err(err);
     }
 
     Ok(body)
@@ -297,13 +357,7 @@ async fn messenger_http_get(
     auth_header: String,
     auth_value: String,
 ) -> Result<String, String> {
-    let trimmed = url.trim();
-    let allowed = trimmed.starts_with("https://")
-        || trimmed.starts_with("http://127.0.0.1")
-        || trimmed.starts_with("http://localhost");
-    if !allowed {
-        return Err("Only https:// or local http://localhost / http://127.0.0.1 URLs are allowed".into());
-    }
+    let trimmed = validate_messenger_url(&url)?;
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
@@ -332,11 +386,8 @@ async fn messenger_http_get(
         .await
         .map_err(|e| format!("Response read error: {}", e))?;
 
-    if status.as_u16() == 401 || status.as_u16() == 403 {
-        return Err("AUTH_ERROR:401".into());
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), body));
+    if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
+        return Err(err);
     }
 
     Ok(body)
@@ -344,26 +395,7 @@ async fn messenger_http_get(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let migrations = vec![
-        Migration {
-            version: 1,
-            description: "create_initial_schema",
-            sql: include_str!("../../src/db/migrations/001_initial_schema.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 2,
-            description: "create_notes_and_links",
-            sql: include_str!("../../src/db/migrations/002_notes_and_links.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 3,
-            description: "add_rule_is_active",
-            sql: include_str!("../../src/db/migrations/003_rules_is_active.sql"),
-            kind: MigrationKind::Up,
-        },
-    ];
+    let migrations = migrations_list();
 
     tauri::Builder::default()
         .plugin(
@@ -443,4 +475,152 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monobank_path_whitelist_allows_valid_and_rejects_ssrf() {
+        assert_eq!(
+            validate_monobank_path("/personal/client-info").unwrap(),
+            "https://api.monobank.ua/personal/client-info"
+        );
+        assert_eq!(
+            validate_monobank_path("/personal/statement/0/1700000000/1700086400").unwrap(),
+            "https://api.monobank.ua/personal/statement/0/1700000000/1700086400"
+        );
+        assert!(validate_monobank_path("/admin/users").is_err());
+        assert!(validate_monobank_path("https://evil.example/personal/client-info").is_err());
+    }
+
+    #[test]
+    fn privatbank_path_whitelist_allows_valid_and_rejects_other_paths() {
+        assert_eq!(
+            validate_privatbank_path("/api/statements/balance").unwrap(),
+            "https://acp.privatbank.ua/api/statements/balance"
+        );
+        assert_eq!(
+            validate_privatbank_path("/api/statements/transactions?acc=UA123&startDate=01-01-2026")
+                .unwrap(),
+            "https://acp.privatbank.ua/api/statements/transactions?acc=UA123&startDate=01-01-2026"
+        );
+        assert!(validate_privatbank_path("/api/statements/other").is_err());
+        assert!(validate_privatbank_path("//evil.example").is_err());
+    }
+
+    #[test]
+    fn custom_bank_and_messenger_urls_validate_schemes() {
+        assert_eq!(
+            validate_custom_bank_url("  https://api.bank.example/v1  ").unwrap(),
+            "https://api.bank.example/v1"
+        );
+        assert!(validate_custom_bank_url("http://api.bank.example/v1").is_err());
+        assert!(validate_custom_bank_url("file:///etc/passwd").is_err());
+
+        assert_eq!(
+            validate_messenger_url("https://waha.example/api/messages").unwrap(),
+            "https://waha.example/api/messages"
+        );
+        assert_eq!(
+            validate_messenger_url("http://localhost:8080/v1/receive/+380").unwrap(),
+            "http://localhost:8080/v1/receive/+380"
+        );
+        assert_eq!(
+            validate_messenger_url("http://127.0.0.1:3000/api/messages").unwrap(),
+            "http://127.0.0.1:3000/api/messages"
+        );
+        assert!(validate_messenger_url("http://remote-insecure.example/api").is_err());
+        assert!(validate_messenger_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn telegram_request_validation_enforces_methods_and_tokens() {
+        assert_eq!(
+            validate_telegram_request(" 123:ABC ", "getMe", "").unwrap(),
+            "https://api.telegram.org/bot123:ABC/getMe"
+        );
+        assert_eq!(
+            validate_telegram_request("123:ABC", "getUpdates", "limit=20&offset=5").unwrap(),
+            "https://api.telegram.org/bot123:ABC/getUpdates?limit=20&offset=5"
+        );
+        assert_eq!(
+            validate_telegram_request("   ", "getMe", "").unwrap_err(),
+            "AUTH_ERROR:401"
+        );
+        assert!(validate_telegram_request("123:ABC", "sendMessage", "").is_err());
+    }
+
+    #[test]
+    fn http_status_error_mapping_handles_rate_limit_auth_and_success() {
+        assert_eq!(map_http_status_error(200, "ok", false), None);
+        assert_eq!(map_http_status_error(204, "", true), None);
+        assert_eq!(
+            map_http_status_error(429, "slow down", false).as_deref(),
+            Some("RATE_LIMIT:429")
+        );
+        assert_eq!(
+            map_http_status_error(401, "unauth", false).as_deref(),
+            Some("AUTH_ERROR:401")
+        );
+        assert_eq!(
+            map_http_status_error(403, "forbidden", false).as_deref(),
+            Some("AUTH_ERROR:403")
+        );
+        assert_eq!(
+            map_http_status_error(404, "not found", true).as_deref(),
+            Some("AUTH_ERROR:401")
+        );
+        assert_eq!(
+            map_http_status_error(404, "missing", false).as_deref(),
+            Some("HTTP 404: missing")
+        );
+        assert_eq!(
+            map_http_status_error(502, "bad gateway", false).as_deref(),
+            Some("HTTP 502: bad gateway")
+        );
+    }
+
+    #[test]
+    fn backup_file_to_validates_missing_source_and_copies_bytes() {
+        let dir = std::env::temp_dir().join(format!(
+            "tauri_os_backup_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let missing = dir.join("missing.db");
+        let dest = dir.join("copy.db");
+        assert!(backup_file_to(&missing, &dest).is_err());
+
+        let src = dir.join("life_organizer.db");
+        let payload = b"SQLite format 3\0test-payload";
+        std::fs::write(&src, payload).unwrap();
+
+        let out = backup_file_to(&src, &dest).unwrap();
+        assert_eq!(out, dest.to_string_lossy());
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrations_are_ordered_and_preserve_local_first_sync_columns() {
+        let list = migrations_list();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list.iter().map(|m| m.version).collect::<Vec<_>>(), vec![1, 2, 3]);
+        for m in &list {
+            assert!(!m.sql.trim().is_empty());
+        }
+        let initial_sql = list[0].sql;
+        for required_col in ["created_at", "updated_at", "deleted_at", "sync_status"] {
+            assert!(
+                initial_sql.contains(required_col),
+                "001_initial_schema.sql missing sync column: {}",
+                required_col
+            );
+        }
+    }
 }

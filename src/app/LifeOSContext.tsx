@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { format } from 'date-fns';
 import { isTauriRuntime } from '../db/client';
 import { noteRepository } from '../repositories/NoteRepository';
@@ -36,7 +44,7 @@ import {
 import { loadStoredLocale, tr } from './i18n';
 import { Locale, NavSection } from './navigation';
 
-interface LiveSnapshot {
+export interface LiveSnapshot {
   todayTasksTotal: number;
   todayTasksDone: number;
   upcomingRemindersCount: number;
@@ -72,9 +80,7 @@ export type PendingIntent =
 
 const DISPLAY_CURRENCY_KEY = 'lifeos_display_currency';
 
-interface LifeOSContextValue {
-  section: NavSection;
-  navigate: (section: NavSection) => void;
+export interface PreferencesContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   userName: string;
@@ -97,10 +103,16 @@ interface LifeOSContextValue {
   resetHotkeys: () => void;
   isRecordingHotkey: boolean;
   setIsRecordingHotkey: (recording: boolean) => void;
+}
+
+export interface IntegrationsContextValue {
   monobank: MonobankContextState;
   refreshMonobankState: () => void;
   cancelMonobankSync: () => void;
-  triggerMonobankSync: (accountId?: string, daysOverride?: SyncDaysOption) => Promise<{
+  triggerMonobankSync: (
+    accountId?: string,
+    daysOverride?: SyncDaysOption
+  ) => Promise<{
     syncedAccounts: number;
     importedCount: number;
     skippedDuplicates: number;
@@ -111,13 +123,32 @@ interface LifeOSContextValue {
   privatbank: PrivatBankContextState;
   refreshPrivatBankState: () => void;
   cancelPrivatBankSync: () => void;
-  triggerPrivatBankSync: (iban?: string, daysOverride?: SyncDaysOption) => Promise<{
+  triggerPrivatBankSync: (
+    iban?: string,
+    daysOverride?: SyncDaysOption
+  ) => Promise<{
     syncedAccounts: number;
     importedCount: number;
     skippedDuplicates: number;
     cancelled: boolean;
     message: string;
   } | null>;
+  messengersState: MessengerSyncState;
+  messengersSyncing: boolean;
+  refreshMessengersState: () => void;
+  syncMessengers: (
+    channel?: MessengerChannel
+  ) => Promise<{ ok: boolean; addedCount: number; message: string }>;
+  markMessageRead: (id: string) => void;
+  markAllMessagesRead: () => void;
+  dismissMessage: (id: string) => void;
+  clearMessengerMessages: () => void;
+  pushTestMessengerMessage: (channel: MessengerChannel) => void;
+}
+
+export interface WorkspaceContextValue {
+  section: NavSection;
+  navigate: (section: NavSection) => void;
   revision: number;
   bumpRevision: () => void;
   snapshot: LiveSnapshot;
@@ -129,19 +160,16 @@ interface LifeOSContextValue {
   openMonobankSettings: () => void;
   openBanksSettings: () => void;
   openSyncSettings: () => void;
-  messengersState: MessengerSyncState;
-  messengersSyncing: boolean;
-  refreshMessengersState: () => void;
-  syncMessengers: (channel?: MessengerChannel) => Promise<{ ok: boolean; addedCount: number; message: string }>;
-  markMessageRead: (id: string) => void;
-  markAllMessagesRead: () => void;
-  dismissMessage: (id: string) => void;
-  clearMessengerMessages: () => void;
-  pushTestMessengerMessage: (channel: MessengerChannel) => void;
   openOrCreateTransactionNote: (tx: TransactionWithMeta) => Promise<void>;
 }
 
-const LifeOSContext = createContext<LifeOSContextValue | null>(null);
+export type LifeOSContextValue = PreferencesContextValue &
+  IntegrationsContextValue &
+  WorkspaceContextValue;
+
+const PreferencesContext = createContext<PreferencesContextValue | null>(null);
+const IntegrationsContext = createContext<IntegrationsContextValue | null>(null);
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export const LifeOSProvider: React.FC<{
   section: NavSection;
@@ -152,7 +180,16 @@ export const LifeOSProvider: React.FC<{
   onToggleTheme: () => void;
   dataReady: boolean;
   children: React.ReactNode;
-}> = ({ section, onNavigate, theme, themeMode, onChangeThemeMode, onToggleTheme, dataReady, children }) => {
+}> = ({
+  section,
+  onNavigate,
+  theme,
+  themeMode,
+  onChangeThemeMode,
+  onToggleTheme,
+  dataReady,
+  children,
+}) => {
   const [locale, setLocaleState] = useState<Locale>(() => loadStoredLocale());
   const [userName, setUserNameState] = useState<string>(() => {
     try {
@@ -178,6 +215,8 @@ export const LifeOSProvider: React.FC<{
   const [backdrop, setBackdropState] = useState<BackdropSettings>(() => loadBackdropSettings());
   const syncAbortRef = useRef<AbortController | null>(null);
   const pbAbortRef = useRef<AbortController | null>(null);
+  const monobankSyncingRef = useRef(false);
+  const privatbankSyncingRef = useRef(false);
 
   const [monobankState, setMonobankState] = useState<MonobankContextState>(() => {
     const st = monobankSyncService.getState();
@@ -429,7 +468,8 @@ export const LifeOSProvider: React.FC<{
 
   const triggerMonobankSync = useCallback(
     async (accountId?: string, daysOverride?: SyncDaysOption) => {
-      if (monobankState.syncing) return null;
+      if (monobankSyncingRef.current) return null;
+      monobankSyncingRef.current = true;
       const controller = new AbortController();
       syncAbortRef.current = controller;
       setMonobankState((prev) => ({ ...prev, syncing: true, lastResultMsg: null, progress: null }));
@@ -475,12 +515,13 @@ export const LifeOSProvider: React.FC<{
         });
         throw err;
       } finally {
+        monobankSyncingRef.current = false;
         if (syncAbortRef.current === controller) {
           syncAbortRef.current = null;
         }
       }
     },
-    [monobankState.syncing, bumpRevision]
+    [bumpRevision]
   );
 
   const refreshPrivatBankState = useCallback(() => {
@@ -499,7 +540,8 @@ export const LifeOSProvider: React.FC<{
 
   const triggerPrivatBankSync = useCallback(
     async (iban?: string, daysOverride?: SyncDaysOption) => {
-      if (privatbankState.syncing) return null;
+      if (privatbankSyncingRef.current) return null;
+      privatbankSyncingRef.current = true;
       const controller = new AbortController();
       pbAbortRef.current = controller;
       setPrivatbankState((prev) => ({ ...prev, syncing: true, lastResultMsg: null, progress: null }));
@@ -543,12 +585,13 @@ export const LifeOSProvider: React.FC<{
         });
         throw err;
       } finally {
+        privatbankSyncingRef.current = false;
         if (pbAbortRef.current === controller) {
           pbAbortRef.current = null;
         }
       }
     },
-    [privatbankState.syncing, bumpRevision]
+    [bumpRevision]
   );
 
   useEffect(() => {
@@ -614,71 +657,169 @@ export const LifeOSProvider: React.FC<{
     [bumpRevision, locale, onNavigate]
   );
 
+  const preferencesValue = useMemo<PreferencesContextValue>(
+    () => ({
+      locale,
+      setLocale,
+      userName,
+      setUserName,
+      theme,
+      themeMode,
+      setThemeMode: onChangeThemeMode,
+      toggleTheme: onToggleTheme,
+      backdrop,
+      setBackdrop,
+      updateBackdrop,
+      displayCurrency,
+      setDisplayCurrency,
+      fxRates,
+      fxLoading,
+      refreshFxRates,
+      hotkeys,
+      setHotkeysEnabled,
+      updateHotkey,
+      resetHotkeys,
+      isRecordingHotkey,
+      setIsRecordingHotkey,
+    }),
+    [
+      locale,
+      setLocale,
+      userName,
+      setUserName,
+      theme,
+      themeMode,
+      onChangeThemeMode,
+      onToggleTheme,
+      backdrop,
+      setBackdrop,
+      updateBackdrop,
+      displayCurrency,
+      setDisplayCurrency,
+      fxRates,
+      fxLoading,
+      refreshFxRates,
+      hotkeys,
+      setHotkeysEnabled,
+      updateHotkey,
+      resetHotkeys,
+      isRecordingHotkey,
+    ]
+  );
+
+  const integrationsValue = useMemo<IntegrationsContextValue>(
+    () => ({
+      monobank: monobankState,
+      refreshMonobankState,
+      cancelMonobankSync,
+      triggerMonobankSync,
+      privatbank: privatbankState,
+      refreshPrivatBankState,
+      cancelPrivatBankSync,
+      triggerPrivatBankSync,
+      messengersState,
+      messengersSyncing,
+      refreshMessengersState,
+      syncMessengers,
+      markMessageRead,
+      markAllMessagesRead,
+      dismissMessage,
+      clearMessengerMessages,
+      pushTestMessengerMessage,
+    }),
+    [
+      monobankState,
+      refreshMonobankState,
+      cancelMonobankSync,
+      triggerMonobankSync,
+      privatbankState,
+      refreshPrivatBankState,
+      cancelPrivatBankSync,
+      triggerPrivatBankSync,
+      messengersState,
+      messengersSyncing,
+      refreshMessengersState,
+      syncMessengers,
+      markMessageRead,
+      markAllMessagesRead,
+      dismissMessage,
+      clearMessengerMessages,
+      pushTestMessengerMessage,
+    ]
+  );
+
+  const workspaceValue = useMemo<WorkspaceContextValue>(
+    () => ({
+      section,
+      navigate: onNavigate,
+      revision,
+      bumpRevision,
+      snapshot,
+      activeNoteId,
+      setActiveNoteId,
+      pendingIntent,
+      consumeIntent,
+      openQuickExpense,
+      openMonobankSettings: openBanksSettings,
+      openBanksSettings,
+      openSyncSettings,
+      openOrCreateTransactionNote,
+    }),
+    [
+      section,
+      onNavigate,
+      revision,
+      bumpRevision,
+      snapshot,
+      activeNoteId,
+      pendingIntent,
+      consumeIntent,
+      openQuickExpense,
+      openBanksSettings,
+      openSyncSettings,
+      openOrCreateTransactionNote,
+    ]
+  );
+
   return (
-    <LifeOSContext.Provider
-      value={{
-        section,
-        navigate: onNavigate,
-        locale,
-        setLocale,
-        userName,
-        setUserName,
-        theme,
-        themeMode,
-        setThemeMode: onChangeThemeMode,
-        toggleTheme: onToggleTheme,
-        backdrop,
-        setBackdrop,
-        updateBackdrop,
-        displayCurrency,
-        setDisplayCurrency,
-        fxRates,
-        fxLoading,
-        refreshFxRates,
-        hotkeys,
-        setHotkeysEnabled,
-        updateHotkey,
-        resetHotkeys,
-        isRecordingHotkey,
-        setIsRecordingHotkey,
-        monobank: monobankState,
-        refreshMonobankState,
-        cancelMonobankSync,
-        triggerMonobankSync,
-        privatbank: privatbankState,
-        refreshPrivatBankState,
-        cancelPrivatBankSync,
-        triggerPrivatBankSync,
-        revision,
-        bumpRevision,
-        snapshot,
-        activeNoteId,
-        setActiveNoteId,
-        pendingIntent,
-        consumeIntent,
-        openQuickExpense,
-        openMonobankSettings: openBanksSettings,
-        openBanksSettings,
-        openSyncSettings,
-        messengersState,
-        messengersSyncing,
-        refreshMessengersState,
-        syncMessengers,
-        markMessageRead,
-        markAllMessagesRead,
-        dismissMessage,
-        clearMessengerMessages,
-        pushTestMessengerMessage,
-        openOrCreateTransactionNote,
-      }}
-    >
-      {children}
-    </LifeOSContext.Provider>
+    <PreferencesContext.Provider value={preferencesValue}>
+      <IntegrationsContext.Provider value={integrationsValue}>
+        <WorkspaceContext.Provider value={workspaceValue}>
+          {children}
+        </WorkspaceContext.Provider>
+      </IntegrationsContext.Provider>
+    </PreferencesContext.Provider>
   );
 };
 
-export function useLifeOS(): LifeOSContextValue {
-  const ctx = useContext(LifeOSContext);
-  if (!ctx) throw new Error('useLifeOS must be used within LifeOSProvider');
+export function usePreferences(): PreferencesContextValue {
+  const ctx = useContext(PreferencesContext);
+  if (!ctx) throw new Error('usePreferences must be used within LifeOSProvider');
   return ctx;
+}
+
+export function useIntegrations(): IntegrationsContextValue {
+  const ctx = useContext(IntegrationsContext);
+  if (!ctx) throw new Error('useIntegrations must be used within LifeOSProvider');
+  return ctx;
+}
+
+export function useWorkspace(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error('useWorkspace must be used within LifeOSProvider');
+  return ctx;
+}
+
+export function useLifeOS(): LifeOSContextValue {
+  const prefs = usePreferences();
+  const integrations = useIntegrations();
+  const workspace = useWorkspace();
+  return useMemo(
+    () => ({
+      ...prefs,
+      ...integrations,
+      ...workspace,
+    }),
+    [prefs, integrations, workspace]
+  );
 }

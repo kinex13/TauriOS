@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -36,16 +36,19 @@ interface TooltipAnchor {
   flipBelow: boolean;
 }
 
-export const HatchedBarChart: React.FC<HatchedBarChartProps> = ({
+const DEFAULT_TICKS = [0, 25, 50, 75, 100];
+const BAR_EASE = [0.16, 1, 0.3, 1] as const;
+
+export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(({
   items,
-  ticks = [0, 25, 50, 75, 100],
+  ticks = DEFAULT_TICKS,
   height = 168,
   showValues = false,
 }) => {
   const [hover, setHover] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<TooltipAnchor | null>(null);
   const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const bars = items.slice(0, 12);
+  const bars = useMemo(() => items.slice(0, 12), [items]);
 
   const measureAnchor = useCallback(
     (idx: number, cap: number) => {
@@ -80,11 +83,17 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = ({
   }, [hover, clearHover]);
 
   const activeItem = hover !== null ? bars[hover] : undefined;
-  const clampedX =
-    anchor && typeof window !== 'undefined'
-      ? Math.max(108, Math.min(window.innerWidth - 108, anchor.x))
-      : anchor?.x ?? 0;
-  const arrowOffset = anchor ? Math.max(-64, Math.min(64, anchor.x - clampedX)) : 0;
+  const { clampedX, arrowOffset } = useMemo(() => {
+    if (!anchor) return { clampedX: 0, arrowOffset: 0 };
+    const cx =
+      typeof window !== 'undefined'
+        ? Math.max(108, Math.min(window.innerWidth - 108, anchor.x))
+        : anchor.x;
+    return {
+      clampedX: cx,
+      arrowOffset: Math.max(-64, Math.min(64, anchor.x - cx)),
+    };
+  }, [anchor]);
 
   return (
     <div className="flex gap-3 select-none" style={{ height: height + 26 }}>
@@ -129,14 +138,14 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = ({
                 <motion.div
                   initial={{ height: 0 }}
                   animate={{ height: `${cap}%` }}
-                  transition={{ duration: 0.38, delay: idx * 0.025, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.38, delay: idx * 0.025, ease: BAR_EASE }}
                   className="absolute bottom-0 inset-x-0 rounded-[10px] bento-hatch"
                 />
                 {/* Filled value */}
                 <motion.div
                   initial={{ height: 0 }}
                   animate={{ height: `${pct}%` }}
-                  transition={{ duration: 0.42, delay: idx * 0.025 + 0.03, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.42, delay: idx * 0.025 + 0.03, ease: BAR_EASE }}
                   className={`relative rounded-[10px] transition-colors ${
                     active || item.highlight ? 'bg-accent' : 'bg-accent/80'
                   } flex items-start justify-center`}
@@ -169,7 +178,7 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = ({
                 initial={{ opacity: 0, y: anchor.flipBelow ? -4 : 4, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: anchor.flipBelow ? -4 : 4, scale: 0.96 }}
-                transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.14, ease: BAR_EASE }}
                 className="pointer-events-none fixed z-[90] whitespace-nowrap rounded-xl px-3 py-2 text-[11.5px] bg-card/95 backdrop-blur-md border border-line text-ink shadow-pop"
                 style={{
                   left: clampedX,
@@ -223,4 +232,5 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = ({
         )}
     </div>
   );
-};
+});
+HatchedBarChart.displayName = 'HatchedBarChart';

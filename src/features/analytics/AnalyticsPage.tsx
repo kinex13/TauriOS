@@ -23,7 +23,7 @@ import {
   YAxis,
 } from 'recharts';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
-import { useLifeOS } from '../../app/LifeOSContext';
+import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { BentoCard } from '../../components/bento/BentoCard';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import { MonthlyBudgetModal } from '../finance/MonthlyBudgetModal';
@@ -34,13 +34,13 @@ import { MonthlySummary } from '../../types/analytics';
 export const AnalyticsPage: React.FC = () => {
   const {
     locale,
-    revision,
     displayCurrency,
     setDisplayCurrency,
     fxRates,
     fxLoading,
     refreshFxRates,
-  } = useLifeOS();
+  } = usePreferences();
+  const { revision } = useWorkspace();
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
