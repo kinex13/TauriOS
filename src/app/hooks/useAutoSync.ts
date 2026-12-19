@@ -29,9 +29,12 @@ async function runStartupSync(): Promise<void> {
     const currentMessengers = useUIStore.getState().messengersState;
     const monoConnected = currentFinance.monobank.connected;
     const pbConnected = currentFinance.privatbank.connected;
-    const anyMessengerConnected = Object.values(currentMessengers.channels).some(
-      (ch) => ch.enabled && ('authStatus' in ch ? ch.authStatus === 'connected' : true)
-    );
+    const messengerAutoSyncEnabled = currentMessengers.pollIntervalMin !== 0;
+    const anyMessengerConnected =
+      messengerAutoSyncEnabled &&
+      Object.values(currentMessengers.channels).some(
+        (ch) => ch.enabled && ('authStatus' in ch ? ch.authStatus === 'connected' : true)
+      );
 
     if (!monoConnected && !pbConnected && !anyMessengerConnected) {
       uiStore.setGlobalSyncState({

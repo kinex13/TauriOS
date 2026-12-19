@@ -248,15 +248,21 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="w-36">
+          <div className="min-w-[13.5rem]">
             <SoftSelect<string>
               ariaLabel={t('Auto-sync interval', 'Интервал автосинхронизации', 'Інтервал автосинхронізації')}
               value={String(messengersState.pollIntervalMin)}
               onChange={(val) => {
-                messengerSyncService.setPollInterval(Number(val) as SyncIntervalMinutes);
+                const next: SyncIntervalMinutes =
+                  val === 'startup' ? 'startup' : (Number(val) as SyncIntervalMinutes);
+                messengerSyncService.setPollInterval(next);
                 refreshMessengersState();
               }}
               options={[
+                {
+                  value: 'startup',
+                  label: t('On startup (optimal)', 'При запуске (оптимально)', 'При запуску (оптимально)'),
+                },
                 { value: '0', label: t('Auto: Off', 'Авто: Выкл', 'Авто: Вимк') },
                 { value: '1', label: t('Every 1 min', 'Каждую 1 мин', 'Щохвилини') },
                 { value: '5', label: t('Every 5 min', 'Каждые 5 мин', 'Кожні 5 хв') },

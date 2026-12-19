@@ -176,7 +176,14 @@ export const LifeOSProvider: React.FC<{
   useAutoSync(dataReady);
 
   useEffect(() => {
-    if (!anyMessengerEnabled || pollIntervalMin <= 0 || !isTauriRuntime()) return;
+    if (
+      !anyMessengerEnabled ||
+      typeof pollIntervalMin !== 'number' ||
+      pollIntervalMin <= 0 ||
+      !isTauriRuntime()
+    ) {
+      return;
+    }
     const ms = pollIntervalMin * 60 * 1000;
     const timer = window.setInterval(() => {
       void useUIStore.getState().syncMessengers();

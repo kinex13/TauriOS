@@ -15,7 +15,7 @@ import {
 import { SECRET_KEYS, secureSecretStore } from './SecureSecretStore';
 
 export type MessengerChannel = 'telegram' | 'whatsapp' | 'signal' | 'gmail';
-export type SyncIntervalMinutes = 0 | 1 | 5 | 15;
+export type SyncIntervalMinutes = 'startup' | 0 | 1 | 5 | 15;
 export type { ChannelAuthStatus, QrLinkSession, QrPollResult, TelegramVerifyResult };
 
 export interface MessengerMessage {
@@ -113,7 +113,7 @@ function defaultState(): MessengerSyncState {
         lastError: null,
       },
     },
-    pollIntervalMin: 5,
+    pollIntervalMin: 'startup',
     messages: [],
   };
 }
@@ -141,7 +141,9 @@ function readState(): MessengerSyncState {
     const ch = parsed.channels;
     const interval = parsed.pollIntervalMin;
     const pollIntervalMin: SyncIntervalMinutes =
-      interval === 0 || interval === 1 || interval === 5 || interval === 15 ? interval : 5;
+      interval === 'startup' || interval === 0 || interval === 1 || interval === 5 || interval === 15
+        ? interval
+        : 'startup';
 
     const tgRaw = ch?.telegram;
     const waRaw = ch?.whatsapp;
