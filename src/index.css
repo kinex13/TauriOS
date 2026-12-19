@@ -122,6 +122,20 @@
 .workspace-scroll { scrollbar-gutter: stable; }
 .tabular { font-variant-numeric: tabular-nums; }
 
+/*
+ * Height contract for working screens: on wide viewports a page fills the visible workspace and its
+ * cards scroll internally (flex-1 min-h-0 overflow-y-auto). Below 1280px pages grow naturally.
+ */
+:root { --page-h: calc(100dvh - 9.5rem); }
+@media (min-width: 1280px) {
+  .page-fill { height: var(--page-h); min-height: 640px; grid-template-rows: minmax(0, 1fr); }
+}
+/* Soft fade at the bottom edge of internally scrolling lists (pair with pb-5 on the list). */
+.scroll-fade-y {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
+
 /* Old screens used these sizes heavily; Urbanist runs small, so nudge them up a touch. */
 .lifeos-shell main .text-\[10px\] { font-size: 11px; }
 .lifeos-shell main .text-\[10\.5px\] { font-size: 11.5px; }
@@ -139,7 +153,6 @@
   .app-rail .rail-logo, .app-rail .rail-spacer, .app-rail .rail-label { display: none; }
   .app-rail nav, .app-rail .rail-bottom { flex-direction: row; gap: 4px; padding-top: 0; border-top-width: 0; }
   .workspace-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom)); scrollbar-gutter: auto; }
-  .window-controls { display: none; }
   .lifeos-shell main :is(input, textarea, select) { font-size: 16px; min-width: 0; }
 }
 

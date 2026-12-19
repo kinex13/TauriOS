@@ -1,7 +1,7 @@
 import React, { memo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, ChevronRight, Plus } from 'lucide-react';
-import { useUIStore } from '../../../stores';
+import { useTasksStore, useUIStore } from '../../../stores';
 import { tr } from '../../../app/i18n';
 import { BentoCard, CardHeader } from '../../../components/bento/BentoCard';
 import { TaskWithDetails } from '../../../types/tasks';
@@ -22,6 +22,7 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(({
   onOpenComposer,
 }) => {
   const locale = useUIStore((s) => s.locale);
+  const navigate = useUIStore((s) => s.navigate);
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
@@ -68,9 +69,17 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(({
                 >
                   {done && <Check className="w-3 h-3" strokeWidth={3} />}
                 </motion.button>
-                <span className={`flex-1 min-w-0 text-[13.5px] truncate ${done ? 'line-through text-muted' : ''}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    useTasksStore.getState().setTargetTaskDate(task.scheduled_date);
+                    useTasksStore.getState().setTargetTaskId(task.id);
+                    navigate('tasks');
+                  }}
+                  className={`flex-1 min-w-0 text-left text-[13.5px] truncate hover:underline ${done ? 'line-through text-muted' : ''}`}
+                >
                   {task.title}
-                </span>
+                </button>
                 {task.tags.slice(0, 1).map((tag) => (
                   <span key={tag.id} className="hidden sm:inline text-[11px] text-muted shrink-0">
                     #{tag.name.toLowerCase()}

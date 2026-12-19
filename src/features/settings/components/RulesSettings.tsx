@@ -5,6 +5,8 @@ import { BentoCard } from '../../../components/bento/BentoCard';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { ruleRepository } from '../../../repositories/RuleRepository';
+import { transactionRepository } from '../../../repositories/TransactionRepository';
+import { categorizationService } from '../../../services/CategorizationService';
 import { useUIStore } from '../../../stores';
 import { CategorizationRule, Category, RuleMatchType } from '../../../types/finance';
 
@@ -44,6 +46,11 @@ const RuleRow: React.FC<RuleRowProps> = memo(({
     >
       <div className="flex items-center gap-2 min-w-0">
         <span className="font-mono text-ink truncate">&ldquo;{rule.keyword}&rdquo;</span>
+        {rule.match_type !== 'contains' && (
+          <span className="px-1.5 py-0.5 rounded bg-inset border border-line/70 text-[10px] text-muted shrink-0">
+            {rule.match_type}
+          </span>
+        )}
         <span className="text-faint shrink-0">→</span>
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
           <span
@@ -129,7 +136,9 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
   const deferredRuleSearch = useDeferredValue(ruleSearch);
   const [ruleSort, setRuleSort] = useState<RuleSortBy>('keyword');
   const [ruleKeyword, setRuleKeyword] = useState('');
+  const [ruleMatchType, setRuleMatchType] = useState<RuleMatchType>('contains');
   const [ruleCategoryId, setRuleCategoryId] = useState(() => categories[0]?.id ?? '');
+  const [applyingRules, setApplyingRules] = useState(false);
 
   const [editRule, setEditRule] = useState<CategorizationRule | null>(null);
   const [editRuleKeyword, setEditRuleKeyword] = useState('');
@@ -177,11 +186,52 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
           t('Choose an existing category.', 'Выберите существующую категорию.', 'Оберіть наявну категорію.')
         );
       }
-      await ruleRepository.create({ keyword: ruleKeyword.trim(), category_id: ruleCategoryId });
+      await ruleRepository.create({
+        keyword: ruleKeyword.trim(),
+        match_type: ruleMatchType,
+        category_id: ruleCategoryId,
+      });
       setRuleKeyword('');
+      setRuleMatchType('contains');
       bumpRevision();
       onNotify(t('Rule added.', 'Правило добавлено.', 'Правило додано.'));
     });
+  };
+
+  const handleApplyRulesToUncategorized = async () => {
+    if (applyingRules) return;
+    setApplyingRules(true);
+    try {
+      await runAction(async () => {
+        const activeRules = await ruleRepository.findAllOrdered();
+        const uncat = await transactionRepository.findFiltered({
+          uncategorized: true,
+          limit: 5000,
+        });
+        const grouped = new Map<string, string[]>();
+        for (const tx of uncat) {
+          if (tx.type === 'transfer') continue;
+          const catId = categorizationService.matchCategory(tx.description ?? '', activeRules);
+          if (!catId) continue;
+          const list = grouped.get(catId) ?? [];
+          list.push(tx.id);
+          grouped.set(catId, list);
+        }
+        let applied = 0;
+        for (const [catId, ids] of grouped.entries()) {
+          await transactionRepository.bulkSetCategory(ids, catId, 'rule');
+          applied += ids.length;
+        }
+        if (applied > 0) bumpRevision();
+        onNotify(
+          applied > 0
+            ? `${t('Categorized transactions:', 'Присвоена категория операциям:', 'Присвоєно категорію операціям:')} ${applied}`
+            : t('No matching uncategorized transactions found.', 'Подходящих операций без категории не найдено.', 'Відповідних операцій без категорії не знайдено.')
+        );
+      });
+    } finally {
+      setApplyingRules(false);
+    }
   };
 
   const openEditRule = useCallback((rule: CategorizationRule) => {
@@ -260,9 +310,20 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
             <Sparkles className="w-4 h-4 text-warn" />
             <h2>{t('Auto-Categorization Rules', 'Правила автокатегоризации', 'Правила автокатегоризації')}</h2>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-inset border border-line text-[11px] text-muted tabular-nums">
-            {rules.length}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={disabled || applyingRules || rules.length === 0}
+              onClick={() => void handleApplyRulesToUncategorized()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-accent/15 border border-accent/50 text-[10.5px] font-medium text-accent-ink hover:bg-accent/25 disabled:opacity-50"
+            >
+              <Sparkles className="w-3 h-3" />
+              {applyingRules ? '…' : t('Apply to uncategorized', 'Применить к без категории', 'Застосувати до без категорії')}
+            </button>
+            <span className="px-2 py-0.5 rounded-full bg-inset border border-line text-[11px] text-muted tabular-nums">
+              {rules.length}
+            </span>
+          </div>
         </div>
 
         <form onSubmit={(e) => void handleAddRule(e)} className="space-y-2">
@@ -280,7 +341,20 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
               onChange={(e) => setRuleKeyword(e.target.value)}
               className="w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
             />
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
+            <div className="grid grid-cols-[120px_minmax(0,1fr)_auto] gap-2 items-center">
+              <SoftSelect<RuleMatchType>
+                ariaLabel={t('Match type', 'Тип совпадения', 'Тип збігу')}
+                value={ruleMatchType}
+                onChange={setRuleMatchType}
+                disabled={disabled}
+                fullWidth
+                menuMinWidth={130}
+                options={[
+                  { value: 'contains', label: t('Contains', 'Содержит', 'Містить') },
+                  { value: 'starts_with', label: t('Starts with', 'Начинается с', 'Починається з') },
+                  { value: 'exact', label: t('Exact', 'Точно', 'Точно') },
+                ]}
+              />
               <SoftSelect
                 ariaLabel={t('Category for rule', 'Категория для правила', 'Категорія для правила')}
                 value={ruleCategoryId}

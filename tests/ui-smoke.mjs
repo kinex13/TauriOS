@@ -10,7 +10,7 @@ const { chromium } = process.env.PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href)
   : await import('playwright');
 const database = new DatabaseSync(':memory:');
-for (const migration of ['001_initial_schema.sql', '002_notes_and_links.sql']) {
+for (const migration of ['001_initial_schema.sql', '002_notes_and_links.sql', '003_rules_is_active.sql', '004_transaction_details.sql']) {
   database.exec(readFileSync(new URL(`../src/db/migrations/${migration}`, import.meta.url), 'utf8'));
 }
 const output = resolve('artifacts/ui-check');
@@ -23,6 +23,10 @@ page.on('pageerror', (error) => failures.push(error.message));
 await page.exposeFunction('__testInvoke', (command, args = {}) => {
   if (command === 'plugin:sql|load') return args.db;
   if (command === 'get_db_path') return 'Isolated UI test database';
+  if (command === 'secret_get') return null;
+  if (command === 'secret_set' || command === 'secret_delete') return true;
+  if (command === 'secrets_status') return {};
+  if (command === 'fetch_exchange_rates') return { base: 'UAH', rates: { UAH: 1, USD: 41.5, EUR: 45.0 }, updatedAt: new Date().toISOString() };
   if (command.startsWith('plugin:window|')) return;
   if (command === 'plugin:sql|select' || command === 'plugin:sql|execute') {
     const values = Object.fromEntries((args.values ?? []).map((value, i) => [`$${i + 1}`, value]));

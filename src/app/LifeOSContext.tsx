@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useShallow } from 'zustand/react/shallow';
-import { isTauriRuntime } from '../db/client';
+import { dbClient, isTauriRuntime } from '../db/client';
+import { settingsRepository } from '../repositories/SettingsRepository';
 import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
 import { SyncDaysOption } from '../services/banking/MonobankSyncService';
 import {
@@ -172,6 +173,14 @@ export const LifeOSProvider: React.FC<{
     if (!dataReady || !isTauriRuntime()) return;
     void useTasksStore.getState().refreshSnapshot();
   }, [dataReady, revision]);
+
+  useEffect(() => {
+    if (!dataReady || !isTauriRuntime()) return;
+    const currentLocale = useUIStore.getState().locale;
+    void dbClient
+      .withWriteLock(() => settingsRepository.set('app_locale', currentLocale))
+      .catch(() => {});
+  }, [dataReady]);
 
   useAutoSync(dataReady);
 

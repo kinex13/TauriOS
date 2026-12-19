@@ -68,13 +68,27 @@ export const StatementImportModal: React.FC<Props> = ({
     if (!raw || !accountId || !mapping.dateColumn || !mapping.amountColumn) return;
     let cancelled = false;
     void (async () => {
-      const rows = await statementImportService.buildPreview(raw, mapping, accountId);
-      if (!cancelled) setPreview(rows);
+      try {
+        const rows = await statementImportService.buildPreview(raw, mapping, accountId);
+        if (!cancelled) {
+          setPreview(rows);
+          setErrorMsg(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPreview([]);
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : t('Could not build preview.', 'Не удалось построить предпросмотр.', 'Не вдалося побудувати попередній перегляд.')
+          );
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [raw, mapping, accountId]);
+  }, [raw, mapping, accountId, t]);
 
   const handleCommit = async () => {
     if (!raw || !accountId) return;

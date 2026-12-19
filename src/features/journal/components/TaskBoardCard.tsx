@@ -36,6 +36,7 @@ interface TaskBoardCardProps {
   onChangeQuickTime: (v: string) => void;
   onQuickAdd: (e: React.FormEvent) => void;
   onToggleDone: (task: TaskWithDetails) => void;
+  onSelectTask: (task: TaskWithDetails) => void;
   onDelete: (id: string) => void;
   onRollover: () => void;
 }
@@ -67,6 +68,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
   onChangeQuickTime,
   onQuickAdd,
   onToggleDone,
+  onSelectTask,
   onDelete,
   onRollover,
 }) => {
@@ -91,7 +93,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
   };
 
   return (
-    <BentoCard className="lg:col-span-4 p-4 flex flex-col gap-3.5">
+    <BentoCard className="lg:col-span-4 p-4 flex flex-col gap-3.5 min-h-0">
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-line/70">
         <span className="text-sm font-medium text-ink">
           {t('Task Board & Backlog', 'Список задач', 'Список завдань')}
@@ -200,7 +202,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
       </div>
 
       {/* Task List */}
-      <div className="divide-y divide-line flex-1 max-h-[400px] overflow-y-auto pr-0.5">
+      <div className="divide-y divide-line flex-1 min-h-0 max-h-[60vh] xl:max-h-none overflow-y-auto pr-0.5 pb-5 scroll-fade-y">
         {loading && tasks.length === 0 ? (
           <p role="status" className="py-10 text-center text-xs text-muted">
             {t('Loading tasks…', 'Загрузка задач…', 'Завантаження завдань…')}
@@ -235,7 +237,11 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
                     {isDone && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                   </motion.button>
 
-                  <div className="min-w-0 space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectTask(task)}
+                    className="flex-1 min-w-0 text-left space-y-1.5"
+                  >
                     <div className={`text-[13px] font-medium leading-snug ${isDone ? 'line-through text-muted' : 'text-ink'}`}>
                       {task.title}
                     </div>
@@ -243,6 +249,11 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
                       <span className={`px-2 py-0.5 rounded-md border font-medium ${priorityBadge(task.priority)}`}>
                         {priorityLabel(task.priority)}
                       </span>
+                      {task.status === 'in_progress' && (
+                        <span className="px-2 py-0.5 rounded-md bg-info/10 text-info border border-info/40 font-medium">
+                          {t('In Progress', 'В процессе', 'В процесі')}
+                        </span>
+                      )}
                       {isDone && (
                         <span className="px-2 py-0.5 rounded-md bg-accent/20 text-accent-ink border border-accent/60 font-medium">
                           {t('Completed', 'Выполнено', 'Виконано')}
@@ -260,7 +271,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
                         </span>
                       ))}
                     </div>
-                  </div>
+                  </button>
                 </div>
 
                 <button
@@ -281,6 +292,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(({
       {/* Bottom Quick Add Task Bar */}
       <form
         onSubmit={onQuickAdd}
+        autoComplete="off"
         className={`bento-inner search-shell p-3 space-y-2.5 border-dashed transition-colors ${
           quickFlash ? 'border-accent-ink bg-card' : 'border-line'
         }`}

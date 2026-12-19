@@ -181,6 +181,23 @@ export class SeedService {
       }
     }
 
+    // 4. Deduplicate seeded starter notes with identical title + notebook
+    const notes = await dbClient.select<{ id: string; title: string; notebook: string; content: string }>(
+      `SELECT id, title, notebook, content FROM notes WHERE deleted_at IS NULL AND linked_transaction_id IS NULL ORDER BY created_at ASC`
+    );
+    const seenNotes = new Set<string>();
+    for (const n of notes) {
+      const key = `${n.notebook.trim().toLowerCase()}::${n.title.trim().toLowerCase()}::${n.content.trim().slice(0, 80)}`;
+      if (seenNotes.has(key)) {
+        await dbClient.execute(
+          `UPDATE notes SET deleted_at = $1, updated_at = $1, sync_status = 'pending' WHERE id = $2`,
+          [now, n.id]
+        );
+      } else {
+        seenNotes.add(key);
+      }
+    }
+
     await settingsRepository.set('dedup_seed_v1', 'true');
   }
 }

@@ -3,6 +3,7 @@ import { usePreferences } from '../../../app/LifeOSContext';
 import { getIntlLocale, tr } from '../../../app/i18n';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
+import { currencyService } from '../../../services/CurrencyService';
 import { AccountType, AccountWithBalance, Category, TransactionType } from '../../../types/finance';
 
 interface QuickTransactionModalProps {
@@ -57,6 +58,14 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
   );
 
   const activeAccCurrency = activeAccount?.currency ?? 'UAH';
+  const targetAccount = transferTargets.find((a) => a.id === txToAccountId) ?? null;
+  const isCrossCurrencyTransfer =
+    txType === 'transfer' && !!targetAccount && targetAccount.currency !== activeAccCurrency;
+  const parsedAmount = Number(txAmount);
+  const convertedPreview =
+    isCrossCurrencyTransfer && Number.isFinite(parsedAmount) && parsedAmount > 0 && targetAccount
+      ? currencyService.convert(parsedAmount, activeAccCurrency, targetAccount.currency)
+      : null;
 
   const txTypeLabel = (type: TransactionType) => {
     if (type === 'expense') return t('Expense', 'Расход', 'Витрата');
@@ -92,10 +101,19 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
         {txType === 'transfer' && transferTargets.length === 0 && (
           <p className="text-xs text-warn">
             {t(
-              `Create another ${activeAccCurrency} account to transfer funds.`,
-              `Создайте ещё один счёт в ${activeAccCurrency} для перевода.`,
-              `Створіть ще один рахунок у ${activeAccCurrency} для переказу.`
+              'Create another account to transfer funds.',
+              'Создайте ещё один счёт для перевода.',
+              'Створіть ще один рахунок для переказу.'
             )}
+          </p>
+        )}
+        {isCrossCurrencyTransfer && targetAccount && convertedPreview !== null && (
+          <p className="text-xs text-info bg-info/10 border border-info/30 rounded-xl px-3 py-2 tabular-nums">
+            {t('Cross-currency transfer:', 'Конвертация при переводе:', 'Конвертація при переказі:')}{' '}
+            {parsedAmount.toFixed(2)} {activeAccCurrency} →{' '}
+            <strong>
+              {convertedPreview.toFixed(2)} {targetAccount.currency}
+            </strong>
           </p>
         )}
 
@@ -178,6 +196,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
 interface NewAccountModalProps {
   open: boolean;
   onClose: () => void;
+  editing?: boolean;
   accName: string;
   onChangeAccName: (v: string) => void;
   accType: AccountType;
@@ -194,6 +213,7 @@ interface NewAccountModalProps {
 export const NewAccountModal: React.FC<NewAccountModalProps> = ({
   open,
   onClose,
+  editing = false,
   accName,
   onChangeAccName,
   accType,
@@ -216,7 +236,11 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
     <SoftModal
       open={open}
       onClose={onClose}
-      title={t('New Account / Wallet', 'Новый счёт / кошелёк', 'Новий рахунок / гаманець')}
+      title={
+        editing
+          ? t('Edit Account', 'Редактировать счёт', 'Редагувати рахунок')
+          : t('New Account / Wallet', 'Новый счёт / кошелёк', 'Новий рахунок / гаманець')
+      }
       maxWidthClass="max-w-sm"
     >
       <form onSubmit={onSubmit} className="space-y-4">

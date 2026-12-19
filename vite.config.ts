@@ -6,6 +6,17 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-charts': ['recharts'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-xlsx': ['xlsx'],
+        },
+      },
+    },
+  },
   server: {
     port: 1420,
     strictPort: true,

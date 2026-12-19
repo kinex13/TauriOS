@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { getDateFnsLocale, tr } from '../../app/i18n';
@@ -8,14 +8,23 @@ import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedB
 import { SoftModal } from '../../components/ui/SoftModal';
 import { tagRepository, taskRepository } from '../../repositories/TaskRepository';
 import { taskService } from '../../services/TaskService';
+import { useTasksStore } from '../../stores';
 import { Tag, TaskPriority, TaskWithDetails } from '../../types/tasks';
 import { CalendarPage } from '../calendar/CalendarPage';
 import { ScheduleSidebarCard, TaskFilterPill, TaskPeriodTab } from './components/ScheduleSidebarCard';
 import { TaskBoardCard } from './components/TaskBoardCard';
 
+const TaskDetailsSheet = lazy(() =>
+  import('./components/TaskDetailsSheet').then((m) => ({ default: m.TaskDetailsSheet }))
+);
+
 export const TasksBentoPage: React.FC = () => {
   const { locale } = usePreferences();
   const { bumpRevision, revision } = useWorkspace();
+  const targetTaskDate = useTasksStore((s) => s.targetTaskDate);
+  const setTargetTaskDate = useTasksStore((s) => s.setTargetTaskDate);
+  const targetTaskId = useTasksStore((s) => s.targetTaskId);
+  const setTargetTaskId = useTasksStore((s) => s.setTargetTaskId);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -35,9 +44,11 @@ export const TasksBentoPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [quickFlash, setQuickFlash] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deletedUndo, setDeletedUndo] = useState<{ id: string; title: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const actionRef = useRef(false);
   const loadVersion = useRef(0);
@@ -86,6 +97,32 @@ export const TasksBentoPage: React.FC = () => {
       loadVersion.current += 1;
     };
   }, [loadData, revision]);
+
+  useEffect(() => {
+    if (!targetTaskDate) return;
+    setSelectedDate(targetTaskDate);
+    setFilter('all');
+    setSelectedTagFilter('');
+    setTargetTaskDate(null);
+  }, [targetTaskDate, setTargetTaskDate]);
+
+  useEffect(() => {
+    if (!targetTaskId) return;
+    setEditingTaskId(targetTaskId);
+    setTargetTaskId(null);
+  }, [targetTaskId, setTargetTaskId]);
+
+  useEffect(() => {
+    const onOpenCalendar = () => setShowCalendarModal(true);
+    window.addEventListener('tauri-os:open-calendar', onOpenCalendar);
+    return () => window.removeEventListener('tauri-os:open-calendar', onOpenCalendar);
+  }, []);
+
+  useEffect(() => {
+    if (!deletedUndo) return;
+    const timer = window.setTimeout(() => setDeletedUndo(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [deletedUndo]);
 
   const focusQuickAdd = useCallback(() => {
     const input = document.getElementById('quick-add-task-input');
@@ -144,10 +181,23 @@ export const TasksBentoPage: React.FC = () => {
 
   const handleDelete = useCallback(
     (id: string) => {
-      void runMutation(id, () => taskRepository.softDelete(id));
+      const target = tasks.find((tk) => tk.id === id);
+      void runMutation(id, async () => {
+        await taskRepository.softDelete(id);
+        setDeletedUndo({ id, title: target?.title ?? '' });
+      });
     },
-    [runMutation]
+    [runMutation, tasks]
   );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedUndo) return;
+    const { id } = deletedUndo;
+    setDeletedUndo(null);
+    void runMutation(id, async () => {
+      await taskRepository.restore(id);
+    });
+  }, [deletedUndo, runMutation]);
 
   const handleRollover = useCallback(() => {
     void runMutation('rollover', async () => {
@@ -257,7 +307,25 @@ export const TasksBentoPage: React.FC = () => {
           </button>
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch">
+      {deletedUndo && (
+        <div
+          role="status"
+          className="rounded-xl bg-card border border-accent/60 px-3.5 py-2 text-xs text-ink flex items-center justify-between gap-3"
+        >
+          <span className="truncate">
+            {t('Task deleted', 'Задача удалена', 'Завдання видалено')}
+            {deletedUndo.title ? `: «${deletedUndo.title}»` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="font-semibold text-accent-ink hover:underline shrink-0"
+          >
+            {t('Undo', 'Отменить', 'Скасувати')}
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
         <ScheduleSidebarCard
           focusTask={focusTask}
           upcomingTask={upcomingTask}
@@ -303,13 +371,14 @@ export const TasksBentoPage: React.FC = () => {
           onChangeQuickTime={setQuickTime}
           onQuickAdd={handleQuickAdd}
           onToggleDone={handleToggleDone}
+          onSelectTask={(tk) => setEditingTaskId(tk.id)}
           onDelete={handleDelete}
           onRollover={handleRollover}
         />
 
         {/* RIGHT COLUMN */}
-        <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4">
-          <BentoCard className="p-4 space-y-4">
+        <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4 min-h-0">
+          <BentoCard className="p-4 space-y-4 shrink-0">
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="text-sm font-medium text-ink">{t('Task Productivity', 'Продуктивность', 'Продуктивність')}</h3>
@@ -325,7 +394,7 @@ export const TasksBentoPage: React.FC = () => {
             <HatchedBarChart items={hatchedBars} />
           </BentoCard>
 
-          <BentoCard className="p-4 flex-1 flex flex-col justify-between space-y-3">
+          <BentoCard className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col justify-between space-y-3">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium text-ink">{t('Projects Overview', 'Проекты и теги', 'Проєкти та теги')}</h3>
@@ -392,6 +461,18 @@ export const TasksBentoPage: React.FC = () => {
       >
         <CalendarPage />
       </SoftModal>
+
+      <Suspense fallback={null}>
+        <TaskDetailsSheet
+          task={tasks.find((tk) => tk.id === editingTaskId) ?? null}
+          allTags={tags}
+          open={editingTaskId !== null}
+          onClose={() => setEditingTaskId(null)}
+          onSaved={() => void loadData()}
+          onTagsChanged={setTags}
+          onDelete={(tk) => handleDelete(tk.id)}
+        />
+      </Suspense>
     </div>
   );
 };

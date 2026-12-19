@@ -8,6 +8,7 @@ import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { categoryRepository } from '../../../repositories/CategoryRepository';
 import { ruleRepository } from '../../../repositories/RuleRepository';
 import { MonthlyBudgetSource } from '../../../services/BudgetService';
+import { currencyService } from '../../../services/CurrencyService';
 import { Category, CategoryType } from '../../../types/finance';
 
 interface CategoriesSettingsProps {
@@ -76,12 +77,16 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
       if (!catName.trim()) {
         throw new Error(t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.'));
       }
-      const limit = catType === 'expense' && catLimit.trim() ? Number(catLimit) : null;
-      if (limit !== null && (!Number.isFinite(limit) || limit < 0)) {
+      const rawLimit = catType === 'expense' && catLimit.trim() ? Number(catLimit) : null;
+      if (rawLimit !== null && (!Number.isFinite(rawLimit) || rawLimit < 0)) {
         throw new Error(
           t('The limit must be a number of zero or more.', 'Лимит должен быть числом от нуля.', 'Ліміт має бути числом від нуля.')
         );
       }
+      const limit =
+        rawLimit === null
+          ? null
+          : Math.round(currencyService.convert(rawLimit, displayCurrency, 'UAH') * 100) / 100;
       await categoryRepository.create({
         name: catName.trim(),
         type: catType,
@@ -100,7 +105,11 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
     setEditCatName(cat.name);
     setEditCatType(cat.type);
     setEditCatColor(cat.color);
-    setEditCatLimit(cat.monthly_limit !== null ? String(cat.monthly_limit) : '');
+    setEditCatLimit(
+      cat.monthly_limit !== null
+        ? String(Math.round(currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency) * 100) / 100)
+        : ''
+    );
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
@@ -110,12 +119,16 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
       if (!editCatName.trim()) {
         throw new Error(t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.'));
       }
-      const limit = editCatType === 'expense' && editCatLimit.trim() ? Number(editCatLimit) : null;
-      if (limit !== null && (!Number.isFinite(limit) || limit < 0)) {
+      const rawLimit = editCatType === 'expense' && editCatLimit.trim() ? Number(editCatLimit) : null;
+      if (rawLimit !== null && (!Number.isFinite(rawLimit) || rawLimit < 0)) {
         throw new Error(
           t('The limit must be a number of zero or more.', 'Лимит должен быть числом от нуля.', 'Ліміт має бути числом від нуля.')
         );
       }
+      const limit =
+        rawLimit === null
+          ? null
+          : Math.round(currencyService.convert(rawLimit, displayCurrency, 'UAH') * 100) / 100;
       await categoryRepository.update(editCat.id, {
         name: editCatName.trim(),
         type: editCatType,
@@ -234,8 +247,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
-                  aria-label={t('Limit, UAH', 'Лимит, UAH', 'Ліміт, UAH')}
-                  placeholder={t('Monthly limit, UAH', 'Лимит в мес., UAH', 'Ліміт на міс., UAH')}
+                  aria-label={`${t('Limit', 'Лимит', 'Ліміт')}, ${displayCurrency}`}
+                  placeholder={`${t('Monthly limit', 'Лимит в мес.', 'Ліміт на міс.')}, ${displayCurrency}`}
                   value={catLimit}
                   onChange={(e) => setCatLimit(e.target.value)}
                   className="min-w-0 w-full h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
@@ -308,8 +321,9 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     {cat.monthly_limit !== null && (
                       <span className="tabular-nums text-[11px] text-muted">
-                        {spent.toLocaleString(intlLoc, { maximumFractionDigits: 0 })} /{' '}
-                        {cat.monthly_limit.toLocaleString(intlLoc)} UAH
+                        {Math.round(currencyService.convert(spent, 'UAH', displayCurrency)).toLocaleString(intlLoc)} /{' '}
+                        {Math.round(currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency)).toLocaleString(intlLoc)}{' '}
+                        {displayCurrency}
                       </span>
                     )}
                     <button
@@ -395,7 +409,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder={t('Limit, UAH', 'Лимит, UAH', 'Ліміт, UAH')}
+                placeholder={`${t('Limit', 'Лимит', 'Ліміт')}, ${displayCurrency}`}
                 value={editCatLimit}
                 onChange={(e) => setEditCatLimit(e.target.value)}
                 className="h-10 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"

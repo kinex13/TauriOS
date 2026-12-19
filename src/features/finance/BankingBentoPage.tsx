@@ -5,9 +5,9 @@ import { getIntlLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
 import { BentoCard } from '../../components/bento/BentoCard';
-import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
 import { TrendAreaChart } from '../../components/bento/TrendAreaChart';
 import { SoftModal } from '../../components/ui/SoftModal';
+import { dbClient } from '../../db/client';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
@@ -18,6 +18,7 @@ import {
 } from '../../services/AnalyticsService';
 import { categorizationService } from '../../services/CategorizationService';
 import { currencyService } from '../../services/CurrencyService';
+import { useUIStore } from '../../stores';
 import { MonthlySummary } from '../../types/analytics';
 import {
   AccountType,
@@ -27,6 +28,7 @@ import {
   TransactionWithMeta,
 } from '../../types/finance';
 import { AccountsLimitsCard } from './components/AccountsLimitsCard';
+import { CategoryBreakdownCard } from './components/CategoryBreakdownCard';
 import {
   DeleteAccountModal,
   NewAccountModal,
@@ -39,9 +41,66 @@ import { MonthlyBudgetModal } from './MonthlyBudgetModal';
 const StatementImportModal = lazy(() =>
   import('./StatementImportModal').then((m) => ({ default: m.StatementImportModal }))
 );
+const TransactionDetailsSheet = lazy(() =>
+  import('./components/TransactionDetailsSheet').then((m) => ({ default: m.TransactionDetailsSheet }))
+);
+
+function localizeFinanceError(
+  message: string,
+  t: (en: string, ruText: string, ukText: string) => string
+): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('greater than zero')) {
+    return t(
+      'Transaction amount must be greater than zero.',
+      'Сумма операции должна быть больше нуля.',
+      'Сума операції має бути більшою за нуль.'
+    );
+  }
+  if (lower.includes('active destination account')) {
+    return t(
+      'Choose an active destination account.',
+      'Выберите активный счёт получателя.',
+      'Оберіть активний рахунок отримувача.'
+    );
+  }
+  if (lower.includes('active account')) {
+    return t(
+      'Choose an active account.',
+      'Выберите активный счёт.',
+      'Оберіть активний рахунок.'
+    );
+  }
+  if (lower.includes('currency must match')) {
+    return t(
+      'Transaction currency must match the account currency.',
+      'Валюта операции должна совпадать с валютой счёта.',
+      'Валюта операції має збігатися з валютою рахунку.'
+    );
+  }
+  if (lower.includes('different destination account')) {
+    return t(
+      'Choose a different destination account for the transfer.',
+      'Выберите другой счёт получателя для перевода.',
+      'Оберіть інший рахунок отримувача для переказу.'
+    );
+  }
+  if (lower.includes('different currencies')) {
+    return t(
+      'Transfers between different currencies are not supported yet.',
+      'Переводы между разными валютами пока не поддерживаются.',
+      'Перекази між різними валютами поки не підтримуються.'
+    );
+  }
+  return message;
+}
 
 export const BankingBentoPage: React.FC = () => {
   const { locale, displayCurrency, fxRates } = usePreferences();
+  const bankingSearchPreset = useUIStore((s) => s.bankingSearchPreset);
+  const setBankingSearchPreset = useUIStore((s) => s.setBankingSearchPreset);
+  const targetTransactionId = useUIStore((s) => s.targetTransactionId);
+  const setTargetTransactionId = useUIStore((s) => s.setTargetTransactionId);
   const {
     bumpRevision,
     revision,
@@ -64,6 +123,13 @@ export const BankingBentoPage: React.FC = () => {
   const [trend, setTrend] = useState<SpendingTrendResult | null>(null);
   const [range, setRange] = useState<SpendingTrendRange>('month');
   const [txTypeFilter, setTxTypeFilter] = useState<'all' | TransactionType>('all');
+  const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [uncategorizedCount, setUncategorizedCount] = useState(0);
+  const [pageLimit, setPageLimit] = useState(60);
+  const [hasMore, setHasMore] = useState(false);
+  const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
+  const [undoBanner, setUndoBanner] = useState<{ label: string; restore: () => Promise<void> } | null>(null);
   const [search, setSearch] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
@@ -83,8 +149,9 @@ export const BankingBentoPage: React.FC = () => {
   const [txToAccountId, setTxToAccountId] = useState('');
   const [txDate, setTxDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
-  // New Account modal
+  // New / Edit Account modal
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [accName, setAccName] = useState('');
   const [accType, setAccType] = useState<AccountType>('card');
   const [accCurrency, setAccCurrency] = useState('UAH');
@@ -101,34 +168,71 @@ export const BankingBentoPage: React.FC = () => {
     const version = ++loadVersion.current;
     setError(null);
     try {
-      const [accs, cats, txs, monthly, trendData] = await Promise.all([
+      const [accs, cats, txsRaw, uncatCount, monthly, trendData] = await Promise.all([
         accountRepository.findAllWithBalances(),
         categoryRepository.findAllActive('name ASC'),
-        transactionRepository.findFiltered({ search: search || undefined, limit: 60 }),
+        transactionRepository.findFiltered({
+          search: search || undefined,
+          type: txTypeFilter === 'all' ? undefined : txTypeFilter,
+          categoryId: !uncategorizedOnly && selectedCategoryId ? selectedCategoryId : undefined,
+          uncategorized: uncategorizedOnly || undefined,
+          limit: pageLimit + 1,
+        }),
+        transactionRepository.countUncategorized(),
         analyticsService.getMonthlySummary(currentMonth, displayCurrency, locale),
         analyticsService.getSpendingTrend(range, displayCurrency, locale),
       ]);
       if (version !== loadVersion.current) return;
+      const more = txsRaw.length > pageLimit;
+      setHasMore(more);
+      setTransactions(more ? txsRaw.slice(0, pageLimit) : txsRaw);
+      setUncategorizedCount(uncatCount);
       setAccounts(accs);
       setAccountsLoaded(true);
       setCategories(cats);
-      setTransactions(txs);
       setSummary(monthly);
       setTrend(trendData);
     } catch (cause) {
       if (version === loadVersion.current) {
         setError(
           cause instanceof Error
-            ? cause.message
+            ? localizeFinanceError(cause.message, t)
             : t('Could not load banking data.', 'Не удалось загрузить финансовые данные.', 'Не вдалося завантажити фінансові дані.')
         );
       }
     }
-  }, [currentMonth, search, displayCurrency, range, locale, t]);
+  }, [currentMonth, search, txTypeFilter, uncategorizedOnly, selectedCategoryId, pageLimit, displayCurrency, range, locale, t]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll, revision, fxRates]);
+
+  // Reset pagination when any filter changes
+  useEffect(() => {
+    setPageLimit(60);
+  }, [search, txTypeFilter, uncategorizedOnly, selectedCategoryId]);
+
+  useEffect(() => {
+    if (!undoBanner) return;
+    const timer = window.setTimeout(() => setUndoBanner(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [undoBanner]);
+
+  useEffect(() => {
+    if (bankingSearchPreset === null) return;
+    setSearch(bankingSearchPreset);
+    setShowSearch(true);
+    setTxTypeFilter('all');
+    setUncategorizedOnly(false);
+    setSelectedCategoryId(null);
+    setBankingSearchPreset(null);
+  }, [bankingSearchPreset, setBankingSearchPreset]);
+
+  useEffect(() => {
+    if (!targetTransactionId) return;
+    setSelectedTxId(targetTransactionId);
+    setTargetTransactionId(null);
+  }, [targetTransactionId, setTargetTransactionId]);
 
   const handleConfirmDeleteAccount = async () => {
     if (!deleteAccountTarget || deletingAccount) return;
@@ -153,9 +257,7 @@ export const BankingBentoPage: React.FC = () => {
 
   const activeAccount = accounts[activeAccountIdx % Math.max(1, accounts.length)] ?? null;
   const activeAccCurrency = activeAccount?.currency ?? 'UAH';
-  const transferTargets = accounts.filter(
-    (a) => a.id !== activeAccount?.id && a.currency === activeAccCurrency
-  );
+  const transferTargets = accounts.filter((a) => a.id !== activeAccount?.id);
 
   const convertedTotalBalance = useMemo(
     () =>
@@ -192,17 +294,6 @@ export const BankingBentoPage: React.FC = () => {
   const overLimitCount =
     summary?.budgetProgress.filter((b) => b.limitStatus === 'exceeded').length ?? 0;
 
-  const hatchedCategories: HatchedBarItem[] = useMemo(() => {
-    const items = summary?.byCategory ?? [];
-    const top7 = items.slice(0, 7);
-    const maxAmt = Math.max(...top7.map((c) => c.amount), 1);
-    return top7.map((c) => ({
-      label: c.categoryName.slice(0, 8),
-      percent: c.percentage,
-      highlight: c.amount === maxAmt,
-      tooltip: `${c.categoryName}: ${c.amount.toFixed(2)} ${summary?.currency} · ${c.percentage}%`,
-    }));
-  }, [summary]);
 
   const handleAddTx = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,29 +313,70 @@ export const BankingBentoPage: React.FC = () => {
     if (txType === 'transfer' && !transferTargets.some((a) => a.id === txToAccountId)) {
       setFormError(
         t(
-          'Choose a different destination account in the same currency.',
-          'Выберите другой счёт в той же валюте.',
-          'Оберіть інший рахунок у тій же валюті.'
+          'Choose a different destination account.',
+          'Выберите другой счёт назначения.',
+          'Оберіть інший рахунок призначення.'
         )
       );
       return;
     }
     setSaving(true);
     try {
-      await transactionRepository.create({
-        account_id: activeAccount.id,
-        to_account_id: txType === 'transfer' ? txToAccountId : null,
-        category_id: txType === 'transfer' ? null : txCategoryId || null,
-        type: txType,
-        amount: num,
-        currency: activeAccount.currency,
-        occurred_at: new Date(`${txDate}T12:00:00.000Z`).toISOString(),
-        description:
-          txDesc.trim() ||
-          (txType === 'transfer'
-            ? t('Account transfer', 'Перевод между счетами', 'Переказ між рахунками')
-            : t('Manual entry', 'Ручная операция', 'Ручна операція')),
-      });
+      const [yy, mm, dd] = txDate.split('-').map(Number);
+      const now = new Date();
+      const occurredLocal = new Date(
+        yy,
+        (mm || 1) - 1,
+        dd || 1,
+        now.getHours(),
+        now.getMinutes(),
+        now.getSeconds()
+      );
+      const occurredIso = Number.isNaN(occurredLocal.getTime())
+        ? now.toISOString()
+        : occurredLocal.toISOString();
+
+      const destAccount = txType === 'transfer' ? transferTargets.find((a) => a.id === txToAccountId) : null;
+      const baseDesc =
+        txDesc.trim() ||
+        (txType === 'transfer'
+          ? t('Account transfer', 'Перевод между счетами', 'Переказ між рахунками')
+          : t('Manual entry', 'Ручная операция', 'Ручна операція'));
+
+      if (txType === 'transfer' && destAccount && destAccount.currency !== activeAccount.currency) {
+        const converted = Math.round(currencyService.convert(num, activeAccount.currency, destAccount.currency) * 100) / 100;
+        await dbClient.withWriteLock(async () => {
+          await transactionRepository.create({
+            account_id: activeAccount.id,
+            category_id: null,
+            type: 'expense',
+            amount: num,
+            currency: activeAccount.currency,
+            occurred_at: occurredIso,
+            description: `${baseDesc} → ${destAccount.name} (${converted.toFixed(2)} ${destAccount.currency})`,
+          });
+          await transactionRepository.create({
+            account_id: destAccount.id,
+            category_id: null,
+            type: 'income',
+            amount: converted,
+            currency: destAccount.currency,
+            occurred_at: occurredIso,
+            description: `${baseDesc} ← ${activeAccount.name} (${num.toFixed(2)} ${activeAccount.currency})`,
+          });
+        });
+      } else {
+        await transactionRepository.create({
+          account_id: activeAccount.id,
+          to_account_id: txType === 'transfer' ? txToAccountId : null,
+          category_id: txType === 'transfer' ? null : txCategoryId || null,
+          type: txType,
+          amount: num,
+          currency: activeAccount.currency,
+          occurred_at: occurredIso,
+          description: baseDesc,
+        });
+      }
       setTxAmount('');
       setTxDesc('');
       setShowTxModal(false);
@@ -253,7 +385,7 @@ export const BankingBentoPage: React.FC = () => {
     } catch (cause) {
       setFormError(
         cause instanceof Error
-          ? cause.message
+          ? localizeFinanceError(cause.message, t)
           : t('Could not save the transaction.', 'Не удалось сохранить операцию.', 'Не вдалося зберегти операцію.')
       );
     } finally {
@@ -271,14 +403,24 @@ export const BankingBentoPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      await accountRepository.create({
-        name: accName.trim(),
-        type: accType,
-        currency: accCurrency,
-        initial_balance: Number(accInitial),
-      });
+      if (editingAccountId) {
+        await accountRepository.update(editingAccountId, {
+          name: accName.trim(),
+          type: accType,
+          currency: accCurrency,
+          initial_balance: Number(accInitial),
+        });
+      } else {
+        await accountRepository.create({
+          name: accName.trim(),
+          type: accType,
+          currency: accCurrency,
+          initial_balance: Number(accInitial),
+        });
+      }
       setAccName('');
       setAccInitial('0');
+      setEditingAccountId(null);
       setShowAccountModal(false);
       await loadAll();
       bumpRevision();
@@ -319,23 +461,91 @@ export const BankingBentoPage: React.FC = () => {
   );
 
   const handleDeleteTx = useCallback(
-    (txId: string) => {
+    (tx: TransactionWithMeta) => {
       void (async () => {
         try {
-          await transactionRepository.softDelete(txId);
+          await transactionRepository.softDelete(tx.id);
+          if (selectedTxId === tx.id) setSelectedTxId(null);
+          const label = tx.description || tx.category_name || `${tx.amount} ${tx.currency}`;
+          setUndoBanner({
+            label: `${t('Transaction deleted', 'Операция удалена', 'Операцію видалено')}: «${label}»`,
+            restore: async () => {
+              await transactionRepository.restore(tx.id);
+            },
+          });
           await loadAll();
           bumpRevision();
         } catch (cause) {
           setError(
             cause instanceof Error
-              ? cause.message
+              ? localizeFinanceError(cause.message, t)
               : t('Could not delete transaction.', 'Не удалось удалить операцию.', 'Не вдалося видалити операцію.')
           );
         }
       })();
     },
-    [loadAll, bumpRevision, t]
+    [selectedTxId, loadAll, bumpRevision, t]
   );
+
+  const handleRunUndo = useCallback(() => {
+    if (!undoBanner) return;
+    const action = undoBanner;
+    setUndoBanner(null);
+    void (async () => {
+      try {
+        await action.restore();
+        await loadAll();
+        bumpRevision();
+      } catch (cause) {
+        setError(cause instanceof Error ? localizeFinanceError(cause.message, t) : String(cause));
+      }
+    })();
+  }, [undoBanner, loadAll, bumpRevision, t]);
+
+  const handleSelectTx = useCallback((tx: TransactionWithMeta) => {
+    setSelectedTxId(tx.id);
+  }, []);
+
+  const handleToggleUncategorized = useCallback(() => {
+    setSelectedCategoryId(null);
+    setUncategorizedOnly((v) => !v);
+  }, []);
+
+  const handleSelectCategoryFromBreakdown = useCallback((catId: string | null) => {
+    if (catId === null) {
+      setSelectedCategoryId(null);
+      setUncategorizedOnly((v) => !v);
+    } else {
+      setUncategorizedOnly(false);
+      setSelectedCategoryId((prev) => (prev === catId ? null : catId));
+    }
+  }, []);
+
+  const handleTxSaved = useCallback(
+    async (undo?: { label: string; restore: () => Promise<void> }) => {
+      if (undo) setUndoBanner(undo);
+      await loadAll();
+      bumpRevision();
+    },
+    [loadAll, bumpRevision]
+  );
+
+  const handleCategoryCreated = useCallback((cat: Category) => {
+    setCategories((prev) =>
+      [...prev, cat].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  }, []);
+
+  const selectedCategoryObj = useMemo(
+    () => (selectedCategoryId ? categories.find((c) => c.id === selectedCategoryId) ?? null : null),
+    [categories, selectedCategoryId]
+  );
+
+  const selectedIdx = useMemo(
+    () => (selectedTxId ? filteredTransactions.findIndex((x) => x.id === selectedTxId) : -1),
+    [filteredTransactions, selectedTxId]
+  );
+  const selectedTx = selectedIdx >= 0 ? filteredTransactions[selectedIdx] : null;
 
   const handleRequestDeleteAccount = useCallback((acc: AccountWithBalance) => {
     void accountRepository
@@ -374,11 +584,26 @@ export const BankingBentoPage: React.FC = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch">
-      {error && <p role="alert" className="md:col-span-2 lg:col-span-12 text-sm text-danger">{error}</p>}
-
+    <>
+      {error && <p role="alert" className="text-sm text-danger mb-3">{error}</p>}
+      {undoBanner && (
+        <div
+          role="status"
+          className="mb-3 rounded-xl bg-card border border-accent/60 px-3.5 py-2 text-xs text-ink flex items-center justify-between gap-3"
+        >
+          <span className="truncate">{undoBanner.label}</span>
+          <button
+            type="button"
+            onClick={handleRunUndo}
+            className="font-semibold text-accent-ink hover:underline shrink-0"
+          >
+            {t('Undo', 'Отменить', 'Скасувати')}
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
       {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
-      <div className="lg:col-span-4 flex flex-col gap-4">
+      <div className="lg:col-span-4 flex flex-col gap-4 min-h-0">
         <WidgetErrorBoundary>
           <AccountsLimitsCard
             accounts={accounts}
@@ -393,7 +618,7 @@ export const BankingBentoPage: React.FC = () => {
         </WidgetErrorBoundary>
 
         {/* Spending vs Budget Trend */}
-        <BentoCard className="p-4 flex-1 space-y-3.5">
+        <BentoCard className="p-4 flex-1 min-h-0 space-y-3.5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium text-ink">
               {t(`Spending · ${displayCurrency}`, `Расходы · ${displayCurrency}`, `Витрати · ${displayCurrency}`)}{' '}
@@ -483,79 +708,60 @@ export const BankingBentoPage: React.FC = () => {
         </BentoCard>
       </div>
 
-      {/* CENTER COLUMN: Live Transactions & Notes */}
+      {/* CENTER COLUMN: Live Transactions */}
       <WidgetErrorBoundary className="lg:col-span-4">
         <TransactionsFeedCard
           transactions={filteredTransactions}
           txTypeFilter={txTypeFilter}
           onChangeTypeFilter={setTxTypeFilter}
+          uncategorizedOnly={uncategorizedOnly}
+          onToggleUncategorized={handleToggleUncategorized}
+          uncategorizedCount={uncategorizedCount}
+          selectedCategory={selectedCategoryObj}
+          onClearCategoryFilter={() => setSelectedCategoryId(null)}
           showSearch={showSearch}
           search={search}
           onChangeSearch={setSearch}
-          onOpenNote={handleOpenNote}
+          selectedTxId={selectedTxId}
+          onSelectTx={handleSelectTx}
           onDeleteTx={handleDeleteTx}
+          hasMore={hasMore}
+          onLoadMore={() => setPageLimit((p) => p + 60)}
         />
       </WidgetErrorBoundary>
 
       {/* RIGHT COLUMN: Category Spending Breakdown + Accounts Overview */}
-      <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4">
-        <BentoCard className="p-5 space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-sm font-medium text-ink">
-                {t('Category Spending Breakdown', 'Расходы по категориям', 'Витрати за категоріями')}
-              </h3>
-              <div className="text-3xl font-semibold text-ink tracking-tight tabular-nums mt-1">
-                {budgetUsedPct === null ? '—' : `${budgetUsedPct}%`}
-              </div>
-            </div>
-            <div className="flex flex-col items-end gap-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-inset border border-line text-muted">
-                {t('Monthly', 'Месяц', 'Місяць')} · {displayCurrency}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowBudgetModal(true)}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
-                  budgetStatus === 'exceeded'
-                    ? 'bg-danger/10 text-danger border-danger/40 hover:bg-danger/15'
-                    : budgetStatus === 'warning'
-                    ? 'bg-warn/15 text-warn border-warn/40 hover:bg-warn/20'
-                    : 'bg-accent/20 text-accent-ink border-accent/60 hover:bg-accent/30'
-                }`}
-              >
-                {budgetUsedPct === null
-                  ? t('Set budget', 'Задать лимит', 'Задати ліміт')
-                  : budgetUsedPct >= 100
-                  ? t('Over budget', 'Превышен', 'Перевищено')
-                  : budgetUsedPct >= 80
-                  ? t('Near limit', 'Почти лимит', 'Майже ліміт')
-                  : t('On track', 'В норме', 'У нормі')}
-              </button>
-            </div>
-          </div>
-
-          <div className="text-[11px] text-muted">
-            {budgetUsedPct === null
-              ? t('Category shares of monthly spending', 'Доли категорий за месяц', 'Частки категорій за місяць')
-              : t('Budget used · bars show category share', 'Использование бюджета по категориям', 'Використання бюджету за категоріями')}
-          </div>
-          {hatchedCategories.length > 0 ? (
-            <WidgetErrorBoundary>
-              <HatchedBarChart items={hatchedCategories} />
-            </WidgetErrorBoundary>
-          ) : (
-            <div className="h-[148px] flex items-center justify-center text-xs text-muted">
-              {t('No expenses this month', 'Нет расходов в этом месяце', 'Немає витрат цього місяця')}
-            </div>
-          )}
-        </BentoCard>
+      <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4 min-h-0">
+        <CategoryBreakdownCard
+          summary={summary}
+          budgetUsedPct={budgetUsedPct}
+          budgetStatus={budgetStatus}
+          onOpenBudget={() => setShowBudgetModal(true)}
+          onSelectCategory={handleSelectCategoryFromBreakdown}
+        />
 
         <WalletsListCard
           accounts={accounts}
           activeAccountId={activeAccount?.id ?? null}
           onSelectAccount={setActiveAccountIdx}
-          onOpenNewAccount={handleOpenNewAccount}
+          onOpenNewAccount={() => {
+            setEditingAccountId(null);
+            setAccName('');
+            setAccType('card');
+            setAccCurrency('UAH');
+            setAccInitial('0');
+            setFormError(null);
+            setShowAccountModal(true);
+          }}
+          onEditAccount={(acc) => {
+            setEditingAccountId(acc.id);
+            setAccName(acc.name);
+            setAccType(acc.type);
+            setAccCurrency(acc.currency);
+            setAccInitial(String(acc.initial_balance));
+            setFormError(null);
+            setShowAccountModal(true);
+          }}
           onRequestDeleteAccount={handleRequestDeleteAccount}
         />
       </div>
@@ -614,7 +820,11 @@ export const BankingBentoPage: React.FC = () => {
 
       <NewAccountModal
         open={showAccountModal}
-        onClose={() => setShowAccountModal(false)}
+        editing={editingAccountId !== null}
+        onClose={() => {
+          setShowAccountModal(false);
+          setEditingAccountId(null);
+        }}
         accName={accName}
         onChangeAccName={setAccName}
         accType={accType}
@@ -641,6 +851,31 @@ export const BankingBentoPage: React.FC = () => {
         onClose={() => setDeleteAccountTarget(null)}
         onConfirm={() => void handleConfirmDeleteAccount()}
       />
+
+      {selectedTx && (
+        <Suspense fallback={null}>
+          <TransactionDetailsSheet
+            tx={selectedTx}
+            categories={categories}
+            canPrev={selectedIdx > 0}
+            canNext={selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1}
+            onPrev={() => {
+              if (selectedIdx > 0) setSelectedTxId(filteredTransactions[selectedIdx - 1].id);
+            }}
+            onNext={() => {
+              if (selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1) {
+                setSelectedTxId(filteredTransactions[selectedIdx + 1].id);
+              }
+            }}
+            onClose={() => setSelectedTxId(null)}
+            onSaved={handleTxSaved}
+            onDelete={handleDeleteTx}
+            onOpenInNotes={handleOpenNote}
+            onCategoryCreated={handleCategoryCreated}
+          />
+        </Suspense>
+      )}
     </div>
+    </>
   );
 };

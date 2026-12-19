@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { Eye, EyeOff, KeyRound, Landmark, RefreshCw, Unplug } from 'lucide-react';
 import { getIntlLocale, tr } from '../../../../app/i18n';
 import { BentoCard } from '../../../../components/bento/BentoCard';
+import { SoftModal } from '../../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../../components/ui/SoftSelect';
 import { ExternalBankAccount } from '../../../../services/banking/BankConnector';
 import { SyncDaysOption } from '../../../../services/banking/MonobankSyncService';
@@ -111,6 +112,7 @@ export function usePrivatBankSettingsController(callbacks: {
       callbacks.onError(null);
       try {
         const nextMeta = await privatBankSyncService.saveTokenAndConnect(pbTokenInput, pbIbanInput);
+        setPbTokenInput('');
         setPbMeta(nextMeta);
         refreshPrivatBankState();
         callbacks.onNotify(
@@ -198,6 +200,7 @@ export const PrivatBankConnectionCard: React.FC<{ ctrl: PrivatBankSharedControll
   const locale = useUIStore((s) => s.locale);
   const privatbank = useFinanceStore((s) => s.privatbank);
   const cancelPrivatBankSync = useFinanceStore((s) => s.cancelPrivatBankSync);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -220,7 +223,7 @@ export const PrivatBankConnectionCard: React.FC<{ ctrl: PrivatBankSharedControll
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium text-ink">
           <Landmark className="w-4 h-4 text-accent-ink" />
-          <span>PrivateBank - Private personal API</span>
+          <span>PrivatBank Personal API</span>
         </div>
         <span
           className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
@@ -252,7 +255,15 @@ export const PrivatBankConnectionCard: React.FC<{ ctrl: PrivatBankSharedControll
               type={ctrl.showPbToken ? 'text' : 'password'}
               value={ctrl.pbTokenInput}
               onChange={(e) => ctrl.setPbTokenInput(e.target.value)}
-              placeholder={t('PrivatBank API Token…', 'Токен PrivatBank API…', 'Токен PrivatBank API…')}
+              placeholder={
+                privatbank.connected && !ctrl.pbTokenInput
+                  ? t(
+                      'Stored in Windows DPAPI vault (paste new to replace)',
+                      'Сохранено в Windows DPAPI (вставьте новый для замены)',
+                      'Збережено у Windows DPAPI (вставте новий для заміни)'
+                    )
+                  : t('PrivatBank API Token…', 'Токен PrivatBank API…', 'Токен PrivatBank API…')
+              }
               className="w-full h-10 rounded-xl bg-inset border border-line pl-8 pr-9 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
             />
             <button
@@ -358,16 +369,16 @@ export const PrivatBankConnectionCard: React.FC<{ ctrl: PrivatBankSharedControll
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
             <span>
-              {ctrl.pbMeta.lastSyncAt
+              {privatbank.lastSyncAt ?? ctrl.pbMeta.lastSyncAt
                 ? `${t('Last sync:', 'Последняя синхронизация:', 'Остання синхронізація:')} ${format(
-                    new Date(ctrl.pbMeta.lastSyncAt),
+                    new Date((privatbank.lastSyncAt ?? ctrl.pbMeta.lastSyncAt)!),
                     'dd.MM · HH:mm'
                   )}`
                 : t('Not synced yet', 'Ещё не синхронизировано', 'Ще не синхронізовано')}
             </span>
             <button
               type="button"
-              onClick={ctrl.handleDisconnectPrivatBank}
+              onClick={() => setConfirmDisconnect(true)}
               className="inline-flex items-center gap-1 text-danger hover:underline"
             >
               <Unplug className="w-3 h-3" />
@@ -376,6 +387,42 @@ export const PrivatBankConnectionCard: React.FC<{ ctrl: PrivatBankSharedControll
           </div>
         </div>
       )}
+
+      <SoftModal
+        open={confirmDisconnect}
+        onClose={() => setConfirmDisconnect(false)}
+        title={t('Disconnect PrivatBank?', 'Отключить PrivatBank?', 'Відключити PrivatBank?')}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-muted">
+            {t(
+              'The API token will be removed from Windows DPAPI vault. Existing transactions stay in SQLite.',
+              'Токен API будет удалён из Windows DPAPI. Существующие операции останутся в SQLite.',
+              'Токен API буде видалено з Windows DPAPI. Наявні операції залишаться в SQLite.'
+            )}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDisconnect(false)}
+              className="px-3.5 py-1.5 rounded-xl bg-inset border border-line text-xs text-ink"
+            >
+              {t('Cancel', 'Отмена', 'Скасувати')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDisconnect(false);
+                ctrl.handleDisconnectPrivatBank();
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-danger text-white text-xs font-medium hover:opacity-90"
+            >
+              {t('Disconnect', 'Отключить', 'Відключити')}
+            </button>
+          </div>
+        </div>
+      </SoftModal>
     </BentoCard>
   );
 });
@@ -422,7 +469,7 @@ export const PrivatBankAccountsCard: React.FC<{ ctrl: PrivatBankSharedController
         <div className="flex flex-col items-center justify-center text-center py-8 px-6 bento-inner">
           <Landmark className="w-6 h-6 text-muted mb-2" strokeWidth={1.5} />
           <div className="text-xs font-medium text-ink">
-            {t('Connect PrivatBank on the left', 'Подключите PrivatBank слева', 'Підключіть PrivatBank ліворуч')}
+            {t('Connect PrivatBank above', 'Подключите PrivatBank выше', 'Підключіть PrivatBank вище')}
           </div>
           <p className="mt-1 max-w-md text-[11px] text-muted">
             {t(

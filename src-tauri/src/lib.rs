@@ -131,6 +131,12 @@ pub fn migrations_list() -> Vec<Migration> {
             sql: include_str!("../../src/db/migrations/003_rules_is_active.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "transaction_details_and_triage",
+            sql: include_str!("../../src/db/migrations/004_transaction_details.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -141,26 +147,98 @@ fn get_db_path(app: AppHandle) -> Result<String, String> {
     Ok(db_file.to_string_lossy().to_string())
 }
 
-#[tauri::command]
-fn backup_database(app: AppHandle, destination: String) -> Result<String, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    let db_file = dir.join("life_organizer.db");
-    backup_file_to(&db_file, Path::new(&destination))
+pub async fn vacuum_sqlite_backup_to(db_file: &Path, destination: &Path) -> Result<String, String> {
+    if !db_file.exists() {
+        return Err("Файл базы данных еще не создан".into());
+    }
+    let canonical_db = std::fs::canonicalize(db_file)
+        .unwrap_or_else(|_| db_file.to_path_buf());
+    let canonical_dest = if destination.exists() {
+        std::fs::canonicalize(destination).unwrap_or_else(|_| destination.to_path_buf())
+    } else if let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) {
+        if parent.as_os_str().is_empty() {
+            destination.to_path_buf()
+        } else {
+            std::fs::canonicalize(parent)
+                .map(|p| p.join(name))
+                .unwrap_or_else(|_| destination.to_path_buf())
+        }
+    } else {
+        destination.to_path_buf()
+    };
+    if canonical_db == canonical_dest {
+        return Err("Нельзя перезаписать активный файл базы данных".into());
+    }
+    if let Some(parent) = destination.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Ошибка создания папки бэкапа: {}", e))?;
+        }
+    }
+    if destination.exists() {
+        std::fs::remove_file(destination)
+            .map_err(|e| format!("Не удалось перезаписать существующий файл бэкапа: {}", e))?;
+    }
+
+    let db_url = format!("sqlite:{}", db_file.to_string_lossy());
+    let connect_opts = notifications::build_sqlite_connect_options(&db_url)?;
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(connect_opts)
+        .await
+        .map_err(|e| format!("Ошибка открытия БД для бэкапа: {}", e))?;
+
+    let dest_str = destination.to_string_lossy().to_string();
+    let vacuum_res = sqlx::query("VACUUM INTO ?1")
+        .bind(&dest_str)
+        .execute(&pool)
+        .await
+        .map_err(|e| format!("Ошибка VACUUM INTO: {}", e));
+    pool.close().await;
+    vacuum_res?;
+    Ok(dest_str)
 }
 
 #[tauri::command]
-async fn monobank_get(path: String, token: String) -> Result<String, String> {
-    let url = validate_monobank_path(&path)?;
-    let trimmed = token.trim();
-    if trimmed.is_empty() {
-        return Err("AUTH_ERROR:401".into());
+async fn backup_database(app: AppHandle, destination: String) -> Result<String, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let db_file = dir.join("life_organizer.db");
+    vacuum_sqlite_backup_to(&db_file, Path::new(&destination)).await
+}
+
+async fn resolve_bank_token(
+    app: &AppHandle,
+    explicit: Option<String>,
+    secret_key: &str,
+) -> Result<String, String> {
+    if let Some(tok) = explicit {
+        let trimmed = tok.trim();
+        if !trimmed.is_empty() {
+            return Ok(trimmed.to_string());
+        }
     }
+    let dir = secure_store::app_vault_dir(app)?;
+    let stored = secure_store::get_secret_in_dir(&dir, secret_key)?;
+    match stored {
+        Some(val) if !val.trim().is_empty() => Ok(val.trim().to_string()),
+        _ => Err("AUTH_ERROR:401".into()),
+    }
+}
+
+#[tauri::command]
+async fn monobank_get(
+    app: AppHandle,
+    path: String,
+    token: Option<String>,
+) -> Result<String, String> {
+    let url = validate_monobank_path(&path)?;
+    let resolved = resolve_bank_token(&app, token, "bank:monobank:token").await?;
 
     let client = shared_http_client()?;
 
     let resp = client
         .get(&url)
-        .header("X-Token", trimmed)
+        .header("X-Token", resolved.trim())
         .header("Accept", "application/json")
         .timeout(std::time::Duration::from_secs(20))
         .send()
@@ -181,18 +259,19 @@ async fn monobank_get(path: String, token: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn privatbank_get(path: String, token: String) -> Result<String, String> {
+async fn privatbank_get(
+    app: AppHandle,
+    path: String,
+    token: Option<String>,
+) -> Result<String, String> {
     let url = validate_privatbank_path(&path)?;
-    let trimmed = token.trim();
-    if trimmed.is_empty() {
-        return Err("AUTH_ERROR:401".into());
-    }
+    let resolved = resolve_bank_token(&app, token, "bank:privatbank:token").await?;
 
     let client = shared_http_client()?;
 
     let resp = client
         .get(&url)
-        .header("token", trimmed)
+        .header("token", resolved.trim())
         .header("Content-Type", "application/json;charset=utf-8")
         .header("Accept", "application/json")
         .header("User-Agent", "Tauri-OS/0.1")
@@ -216,26 +295,37 @@ async fn privatbank_get(path: String, token: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn custom_bank_ping(
+    app: AppHandle,
     url: String,
     header_name: String,
-    token: String,
+    token: Option<String>,
+    secret_key: Option<String>,
 ) -> Result<String, String> {
     let trimmed_url = validate_custom_bank_url(&url)?;
-
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = shared_http_client()?;
 
     let mut req = client
         .get(trimmed_url)
         .header("Accept", "application/json")
-        .header("User-Agent", "Tauri-OS/0.1");
+        .header("User-Agent", "Tauri-OS/0.1")
+        .timeout(std::time::Duration::from_secs(12));
 
     let hdr = header_name.trim();
-    let tok = token.trim();
-    if !hdr.is_empty() && !tok.is_empty() {
-        req = req.header(hdr, tok);
+    let resolved_token = if let Some(t) = token.filter(|s| !s.trim().is_empty()) {
+        Some(t.trim().to_string())
+    } else if let Some(key) = secret_key.filter(|s| !s.trim().is_empty()) {
+        let dir = secure_store::app_vault_dir(&app)?;
+        secure_store::get_secret_in_dir(&dir, key.trim())?
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+
+    if !hdr.is_empty() {
+        if let Some(tok) = resolved_token {
+            req = req.header(hdr, tok);
+        }
     }
 
     let resp = req
@@ -248,15 +338,13 @@ async fn custom_bank_ping(
 
 #[tauri::command]
 async fn fetch_exchange_rates() -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = shared_http_client()?;
 
     // Primary: National Bank of Ukraine official daily exchange rates
     if let Ok(resp) = client
         .get("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json")
         .header("Accept", "application/json")
+        .timeout(std::time::Duration::from_secs(12))
         .send()
         .await
     {
@@ -274,6 +362,7 @@ async fn fetch_exchange_rates() -> Result<String, String> {
     let resp = client
         .get("https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11")
         .header("Accept", "application/json")
+        .timeout(std::time::Duration::from_secs(12))
         .send()
         .await
         .map_err(|e| format!("FX fetch error: {}", e))?;
@@ -292,15 +381,12 @@ async fn fetch_exchange_rates() -> Result<String, String> {
 #[tauri::command]
 async fn telegram_api_get(token: String, method: String, query: String) -> Result<String, String> {
     let url = validate_telegram_request(&token, &method, &query)?;
-
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+    let client = shared_http_client()?;
 
     let resp = client
         .get(&url)
         .header("Accept", "application/json")
+        .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
         .map_err(|e| format!("Network error: {}", e))?;
@@ -764,8 +850,11 @@ mod tests {
     #[test]
     fn migrations_are_ordered_and_preserve_local_first_sync_columns() {
         let list = migrations_list();
-        assert_eq!(list.len(), 3);
-        assert_eq!(list.iter().map(|m| m.version).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert_eq!(list.len(), 4);
+        assert_eq!(
+            list.iter().map(|m| m.version).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4]
+        );
         for m in &list {
             assert!(!m.sql.trim().is_empty());
         }
@@ -838,6 +927,70 @@ mod tests {
             assert_eq!(existing.len(), 1);
 
             pool.close().await;
+        });
+    }
+
+    #[test]
+    fn vacuum_sqlite_backup_creates_consistent_copy_and_overwrites_existing() {
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "tauri_os_vacuum_test_{}_{}",
+                std::process::id(),
+                rand::random::<u32>()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+
+            let src = dir.join("life_organizer.db");
+            let dest = dir.join("backup.db");
+            // Seed an existing target file to verify overwrite works cleanly
+            std::fs::write(&dest, b"stale-backup").unwrap();
+
+            let opts = notifications::build_sqlite_connect_options(&format!(
+                "sqlite:{}?mode=rwc",
+                src.to_string_lossy()
+            ))
+            .unwrap();
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(opts)
+                .await
+                .unwrap();
+            sqlx::query("PRAGMA journal_mode = WAL;").execute(&pool).await.unwrap();
+            sqlx::query("CREATE TABLE items (id TEXT PRIMARY KEY, val TEXT);")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO items (id, val) VALUES ('1', 'hello-wal');")
+                .execute(&pool)
+                .await
+                .unwrap();
+
+            let out = vacuum_sqlite_backup_to(&src, &dest).await.unwrap();
+            assert_eq!(out, dest.to_string_lossy());
+
+            let self_overwrite = vacuum_sqlite_backup_to(&src, &src).await;
+            assert!(self_overwrite.is_err(), "Must reject overwriting active DB file");
+
+            let dest_opts = notifications::build_sqlite_connect_options(&format!(
+                "sqlite:{}",
+                dest.to_string_lossy()
+            ))
+            .unwrap();
+            let dest_pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(dest_opts)
+                .await
+                .unwrap();
+            let val: String = sqlx::query_scalar("SELECT val FROM items WHERE id = '1'")
+                .fetch_one(&dest_pool)
+                .await
+                .unwrap();
+            assert_eq!(val, "hello-wal");
+
+            dest_pool.close().await;
+            pool.close().await;
+            let _ = std::fs::remove_dir_all(&dir);
         });
     }
 }

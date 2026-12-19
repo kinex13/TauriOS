@@ -160,6 +160,12 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(({
       }}
       className={railClasses}
     >
+      {autoHide && !isExpanded && (
+        <span
+          aria-hidden="true"
+          className="hidden md:block absolute right-1 top-1/2 -translate-y-1/2 w-1 h-8 rounded-full bg-accent-ink/40 pointer-events-none"
+        />
+      )}
       <button
         type="button"
         onClick={() => onNavigate('overview')}

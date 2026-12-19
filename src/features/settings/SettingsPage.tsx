@@ -70,7 +70,13 @@ export const SettingsPage: React.FC = () => {
   const requestVersion = useRef(0);
   const mounted = useRef(false);
 
-  const disabled = busy || loading || loadError !== null;
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const disabled = busy || (!hasLoadedOnce && loading) || loadError !== null;
+
+  useEffect(() => {
+    setStatusMsg(null);
+    setActionError(null);
+  }, [activeTab]);
 
   useEffect(() => {
     mounted.current = true;
@@ -111,6 +117,7 @@ export const SettingsPage: React.FC = () => {
       setDbPath(path);
       setSummary(monthly);
       setBudgetConfig(cfg);
+      setHasLoadedOnce(true);
     } catch (error) {
       if (mounted.current && request === requestVersion.current) {
         setLoadError(error instanceof Error ? error.message : String(error));

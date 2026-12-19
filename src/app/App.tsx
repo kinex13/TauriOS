@@ -1,13 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { AlertCircle, LoaderCircle, Monitor, RotateCcw } from 'lucide-react';
+import { hasOpenSoftModal } from '../components/ui/SoftModal';
 import { isTauriRuntime } from '../db/client';
-import { AnalyticsPage } from '../features/analytics/AnalyticsPage';
-import { BankingBentoPage } from '../features/finance/BankingBentoPage';
-import { TasksBentoPage } from '../features/journal/TasksBentoPage';
-import { NotesBentoPage } from '../features/notes/NotesBentoPage';
 import { OverviewBentoPage } from '../features/overview/OverviewBentoPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
+import { monobankSyncService } from '../services/banking/MonobankSyncService';
 import { seedService } from '../services/SeedService';
 import { matchesCombo } from './hotkeys';
 import { loadStoredLocale, tr } from './i18n';
@@ -16,6 +13,22 @@ import { LifeOSProvider, ThemeMode } from './LifeOSContext';
 import { NavSection } from './navigation';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 import { useFinanceStore, useUIStore } from '../stores';
+
+const TasksBentoPage = lazy(() =>
+  import('../features/journal/TasksBentoPage').then((m) => ({ default: m.TasksBentoPage }))
+);
+const BankingBentoPage = lazy(() =>
+  import('../features/finance/BankingBentoPage').then((m) => ({ default: m.BankingBentoPage }))
+);
+const NotesBentoPage = lazy(() =>
+  import('../features/notes/NotesBentoPage').then((m) => ({ default: m.NotesBentoPage }))
+);
+const AnalyticsPage = lazy(() =>
+  import('../features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 
 let initialization: Promise<void> | undefined;
 const initializeData = () =>
@@ -52,19 +65,19 @@ const GlobalHotkeyListener: React.FC = () => {
     if (!hotkeys.enabled || isRecordingHotkey) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isRecordingHotkey) return;
+      if (isRecordingHotkey || hasOpenSoftModal()) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-      if (isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) return;
-
       const b = hotkeys.bindings;
       if (matchesCombo(e, b.focus_search)) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('tauri-os:focus-search'));
         return;
       }
+      if (isTyping && !(e.ctrlKey && !e.altKey)) return;
+
       if (matchesCombo(e, b.nav_overview)) {
         e.preventDefault();
         navigate('overview');
@@ -89,12 +102,32 @@ const GlobalHotkeyListener: React.FC = () => {
       } else if (matchesCombo(e, b.quick_expense)) {
         e.preventDefault();
         openQuickExpense();
+      } else if (matchesCombo(e, b.new_task)) {
+        e.preventDefault();
+        navigate('tasks');
+        window.setTimeout(() => {
+          document.getElementById('quick-add-task-input')?.focus();
+        }, 120);
+      } else if (matchesCombo(e, b.new_note)) {
+        e.preventDefault();
+        navigate('notes');
+      } else if (matchesCombo(e, b.open_calendar)) {
+        e.preventDefault();
+        navigate('tasks');
+        window.dispatchEvent(new CustomEvent('tauri-os:open-calendar'));
       } else if (matchesCombo(e, b.sync_banks)) {
         e.preventDefault();
-        const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } =
-          useFinanceStore.getState();
-        if (monobank.connected && !monobank.syncing) void triggerMonobankSync().catch(() => {});
-        if (privatbank.connected && !privatbank.syncing) void triggerPrivatBankSync().catch(() => {});
+        void (async () => {
+          const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } =
+            useFinanceStore.getState();
+          if (monobank.connected && !monobank.syncing) {
+            const check = await monobankSyncService.canSyncNow().catch(() => ({ allowed: false }));
+            if (check.allowed) await triggerMonobankSync().catch(() => {});
+          }
+          if (privatbank.connected && !privatbank.syncing) {
+            await triggerPrivatBankSync().catch(() => {});
+          }
+        })();
       }
     };
 
@@ -111,9 +144,9 @@ export const App: React.FC = () => {
     try {
       const saved = localStorage.getItem('lifeos_theme_mode');
       if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-      return 'light';
+      return 'system';
     } catch {
-      return 'light';
+      return 'system';
     }
   });
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -263,12 +296,20 @@ export const App: React.FC = () => {
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 style={{ willChange: 'opacity, transform' }}
               >
-                {section === 'overview' && <OverviewBentoPage />}
-                {section === 'tasks' && <TasksBentoPage />}
-                {section === 'banking' && <BankingBentoPage />}
-                {section === 'notes' && <NotesBentoPage />}
-                {section === 'analytics' && <AnalyticsPage />}
-                {section === 'settings' && <SettingsPage />}
+                <Suspense
+                  fallback={
+                    <LoadingState
+                      message={tr(bootLocale, 'Loading view…', 'Загрузка раздела…', 'Завантаження розділу…')}
+                    />
+                  }
+                >
+                  {section === 'overview' && <OverviewBentoPage />}
+                  {section === 'tasks' && <TasksBentoPage />}
+                  {section === 'banking' && <BankingBentoPage />}
+                  {section === 'notes' && <NotesBentoPage />}
+                  {section === 'analytics' && <AnalyticsPage />}
+                  {section === 'settings' && <SettingsPage />}
+                </Suspense>
               </motion.div>
             </ScreenErrorBoundary>
           )}

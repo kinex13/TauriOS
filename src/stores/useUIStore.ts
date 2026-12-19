@@ -14,6 +14,8 @@ import {
 } from '../app/hotkeys';
 import { loadStoredLocale, tr } from '../app/i18n';
 import { Locale, NavSection } from '../app/navigation';
+import { dbClient, isTauriRuntime } from '../db/client';
+import { settingsRepository } from '../repositories/SettingsRepository';
 import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
 import {
   MessengerChannel,
@@ -50,6 +52,16 @@ function loadInitialCurrency(): string {
 }
 
 let messengerSyncLock = false;
+
+export type ToastTone = 'info' | 'success' | 'error';
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: ToastTone;
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 export interface UIStoreState {
   section: NavSection;
@@ -114,6 +126,15 @@ export interface UIStoreState {
   openBanksSettings: () => void;
   openSyncSettings: () => void;
 
+  bankingSearchPreset: string | null;
+  setBankingSearchPreset: (query: string | null) => void;
+  targetTransactionId: string | null;
+  setTargetTransactionId: (id: string | null) => void;
+
+  toasts: ToastItem[];
+  pushToast: (toast: Omit<ToastItem, 'id' | 'tone'> & { tone?: ToastTone; durationMs?: number }) => string;
+  dismissToast: (id: string) => void;
+
   messengersState: MessengerSyncState;
   messengersSyncing: boolean;
   refreshMessengersState: () => void;
@@ -152,6 +173,9 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
       localStorage.setItem('lifeos_locale', next);
     } catch {
       // ignore storage failure
+    }
+    if (isTauriRuntime()) {
+      void dbClient.withWriteLock(() => settingsRepository.set('app_locale', next)).catch(() => {});
     }
   },
 
@@ -280,6 +304,27 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
     set({ pendingIntent: 'open-sync-settings' });
     get().navigate('settings');
   },
+
+  bankingSearchPreset: null,
+  setBankingSearchPreset: (query) => set({ bankingSearchPreset: query }),
+  targetTransactionId: null,
+  setTargetTransactionId: (id) => set({ targetTransactionId: id }),
+
+  toasts: [],
+  pushToast: ({ message, tone = 'info', actionLabel, onAction, durationMs }) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    set((s) => ({
+      toasts: [...s.toasts.slice(-3), { id, message, tone, actionLabel, onAction }],
+    }));
+    const ms = durationMs ?? (actionLabel ? 7000 : 4500);
+    if (typeof window !== 'undefined' && ms > 0) {
+      window.setTimeout(() => {
+        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+      }, ms);
+    }
+    return id;
+  },
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
   messengersState: messengerSyncService.getState(),
   messengersSyncing: false,

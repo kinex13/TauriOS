@@ -7,6 +7,7 @@ import { settingsRepository } from '../../repositories/SettingsRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
 import { Category } from '../../types/finance';
 import { categorizationService } from '../CategorizationService';
+import { SECRET_KEYS, secureSecretStore } from '../messaging/SecureSecretStore';
 import { ExternalBankAccount } from './BankConnector';
 import { monobankConnector } from './MonobankConnector';
 
@@ -27,6 +28,7 @@ export interface MonobankStoredMeta {
   syncDays: SyncDaysOption;
   lastSyncAt: string | null;
   cooldownUntil: number;
+  hasStoredToken?: boolean;
 }
 
 export interface MonobankSyncProgress {
@@ -64,6 +66,7 @@ const DEFAULT_META: MonobankStoredMeta = {
   syncDays: 30,
   lastSyncAt: null,
   cooldownUntil: 0,
+  hasStoredToken: false,
 };
 
 function computePersistentCooldown(lastSyncAt: string | null, storedCooldown: number): number {
@@ -92,6 +95,7 @@ function readMeta(): MonobankStoredMeta {
       lastSyncAt,
       // Enforce strict 60s cooldown on lastSyncAt even after app restart
       cooldownUntil: computePersistentCooldown(lastSyncAt, rawCooldown),
+      hasStoredToken: Boolean(parsed.hasStoredToken),
     };
   } catch {
     return { ...DEFAULT_META };
@@ -215,12 +219,37 @@ class MonobankSyncService {
     return { allowed: true, waitSec: 0, cooldownUntil };
   }
 
-  getToken(): string {
+  private hasLegacyOrVaultFlag(meta: MonobankStoredMeta): boolean {
+    if (meta.hasStoredToken) return true;
     try {
-      return localStorage.getItem(TOKEN_KEY) ?? '';
+      return Boolean(localStorage.getItem(TOKEN_KEY)?.trim());
     } catch {
-      return '';
+      return false;
     }
+  }
+
+  async migrateLegacyToken(): Promise<boolean> {
+    try {
+      const legacy = localStorage.getItem(TOKEN_KEY);
+      if (legacy && legacy.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.monobankToken, legacy.trim());
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } catch {
+      // ignore storage failures
+    }
+    const st = await secureSecretStore.status([SECRET_KEYS.monobankToken]);
+    const hasToken = Boolean(st[SECRET_KEYS.monobankToken]);
+    const meta = readMeta();
+    if (Boolean(meta.hasStoredToken) !== hasToken) {
+      writeMeta({ ...meta, hasStoredToken: hasToken });
+    }
+    return hasToken;
+  }
+
+  getToken(): string {
+    // Secrets live strictly inside Windows DPAPI vault and are never exposed back to JS/DOM.
+    return '';
   }
 
   getState(): {
@@ -228,11 +257,10 @@ class MonobankSyncService {
     token: string;
     meta: MonobankStoredMeta;
   } {
-    const token = this.getToken();
     const meta = readMeta();
     return {
-      connected: Boolean(token.trim()) && meta.accounts.length > 0,
-      token,
+      connected: this.hasLegacyOrVaultFlag(meta) && meta.accounts.length > 0,
+      token: '',
       meta,
     };
   }
@@ -258,6 +286,7 @@ class MonobankSyncService {
     } catch {
       // ignore storage failures
     }
+    void secureSecretStore.delete(SECRET_KEYS.monobankToken).catch(() => {});
   }
 
   async saveTokenAndConnect(token: string): Promise<MonobankStoredMeta> {
@@ -290,9 +319,15 @@ class MonobankSyncService {
         syncDays: prevMeta.syncDays,
         lastSyncAt: prevMeta.lastSyncAt,
         cooldownUntil: Math.max(prevMeta.cooldownUntil, 0),
+        hasStoredToken: true,
       };
 
-      localStorage.setItem(TOKEN_KEY, trimmed);
+      await secureSecretStore.set(SECRET_KEYS.monobankToken, trimmed);
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+      } catch {
+        // ignore storage failures
+      }
       writeMeta(next);
       return next;
     } catch (err) {
@@ -351,11 +386,11 @@ class MonobankSyncService {
     options: SyncRunOptions
   ): Promise<MonobankSyncResult> {
     const { days: daysOverride, signal, onProgress, onChunkSaved } = options;
-    const token = this.getToken().trim();
+    const hasToken = await this.migrateLegacyToken();
     await this.hydrateCooldownFromDb();
     let meta = readMeta();
 
-    if (!token) {
+    if (!hasToken) {
       throw new Error('Monobank не подключён. Укажите X-Token в Настройках.');
     }
     if (Date.now() < meta.cooldownUntil) {
@@ -376,7 +411,7 @@ class MonobankSyncService {
 
     // Refresh balances via client-info; fall back to cached accounts on 429
     try {
-      const freshInfo = await monobankConnector.fetchClientInfo(token);
+      const freshInfo = await monobankConnector.fetchClientInfo();
       meta = {
         ...meta,
         clientName: freshInfo.clientName,
@@ -476,7 +511,7 @@ class MonobankSyncService {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             statement = await monobankConnector.fetchTransactions(
-              { providerId: 'monobank', apiToken: token },
+              { providerId: 'monobank' },
               monoAcc.externalId,
               new Date(chunk.fromMs).toISOString(),
               new Date(chunk.toMs).toISOString(),
@@ -523,7 +558,7 @@ class MonobankSyncService {
         const chunkCooldownUntil = Date.now() + COOLDOWN_MS;
         await dbClient.withWriteLock(async () => {
           const hashes = statement.map((tx) => `mono:${monoAcc.externalId}:${tx.externalId}`);
-          const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
+          const existingHashes = await transactionRepository.findExistingImportHashes(hashes, true);
 
           for (const tx of statement) {
             const hash = `mono:${monoAcc.externalId}:${tx.externalId}`;
@@ -550,6 +585,9 @@ class MonobankSyncService {
               occurred_at: tx.occurredAt,
               description: tx.description,
               import_hash: hash,
+              source: 'monobank',
+              mcc: tx.mcc ?? null,
+              category_source: matchedRuleCategory ? 'rule' : categoryId ? 'mcc' : null,
             });
             existingHashes.add(hash);
             importedCount++;

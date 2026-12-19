@@ -51,11 +51,11 @@ interface RawPrivatTxResponse {
   message?: string;
 }
 
-async function privatbankGet<T>(path: string, token: string): Promise<T> {
+async function privatbankGet<T>(path: string, token?: string): Promise<T> {
   if (!isTauriRuntime()) {
     throw new Error('PrivatBank API calls are available only in the Tauri desktop app.');
   }
-  const raw = await invoke<string>('privatbank_get', { path, token });
+  const raw = await invoke<string>('privatbank_get', { path, token: token?.trim() || null });
   const parsed = JSON.parse(raw) as T & { status?: string; message?: string };
   if (parsed.status && parsed.status.toUpperCase() === 'ERROR') {
     const msg = parsed.message || 'PrivatBank API error';
@@ -90,13 +90,12 @@ export class PrivatBankConnector implements BankConnector {
   readonly supportsRealtimeWebhooks = false;
 
   async testConnection(config: BankConnectionConfig): Promise<boolean> {
-    if (!config.apiToken?.trim()) return false;
     await this.fetchAccounts(config);
     return true;
   }
 
   async fetchClientAccounts(
-    token: string,
+    token?: string,
     optionalIban?: string
   ): Promise<{ clientName: string; accounts: ExternalBankAccount[] }> {
     const startDate = toPrivatDate(subDays(new Date(), 3));
@@ -107,7 +106,7 @@ export class PrivatBankConnector implements BankConnector {
     for (let page = 0; page < 5; page++) {
       const followParam = nextId ? `&followId=${encodeURIComponent(nextId)}` : '';
       const path = `/api/statements/balance?startDate=${startDate}${ibanParam}${followParam}`;
-      const res = await privatbankGet<RawPrivatBalanceResponse>(path, token.trim());
+      const res = await privatbankGet<RawPrivatBalanceResponse>(path, token?.trim() || undefined);
       for (const item of res.balances ?? []) {
         const acc = item.acc?.trim();
         if (!acc) continue;
@@ -143,9 +142,7 @@ export class PrivatBankConnector implements BankConnector {
   }
 
   async fetchAccounts(config: BankConnectionConfig): Promise<ExternalBankAccount[]> {
-    const token = config.apiToken?.trim();
-    if (!token) throw new Error('AUTH_ERROR:401');
-    const info = await this.fetchClientAccounts(token);
+    const info = await this.fetchClientAccounts(config.apiToken?.trim() || undefined);
     return info.accounts;
   }
 
@@ -156,8 +153,7 @@ export class PrivatBankConnector implements BankConnector {
     toIso: string,
     accountCurrency = 'UAH'
   ): Promise<ExternalBankTransaction[]> {
-    const token = config.apiToken?.trim();
-    if (!token) throw new Error('AUTH_ERROR:401');
+    const token = config.apiToken?.trim() || undefined;
 
     const startDate = toPrivatDate(new Date(fromIso));
     const endDate = toPrivatDate(new Date(toIso));

@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { isTauriRuntime } from '../../db/client';
+import { customBanksService } from '../../services/banking/CustomBanksService';
 import { monobankSyncService } from '../../services/banking/MonobankSyncService';
+import { privatBankSyncService } from '../../services/banking/PrivatBankSyncService';
 import { messengerSyncService } from '../../services/messaging/MessengerSyncService';
 import { useFinanceStore, useUIStore } from '../../stores';
 
@@ -21,6 +23,15 @@ async function runStartupSync(): Promise<void> {
       await messengerSyncService.migrateLegacySecrets().catch(() => {});
       useUIStore.getState().refreshMessengersState();
     }
+
+    // Migrate any legacy plain-text bank tokens from localStorage to Rust DPAPI vault.
+    await Promise.all([
+      monobankSyncService.migrateLegacyToken(),
+      privatBankSyncService.migrateLegacyToken(),
+      customBanksService.migrateLegacyTokens(),
+    ]).catch(() => {});
+    financeStore.refreshMonobankState();
+    financeStore.refreshPrivatBankState();
 
     // Hydrate Monobank cooldown from SQLite so the 60s limit holds across restarts.
     await financeStore.hydrateBankCooldowns().catch(() => {});

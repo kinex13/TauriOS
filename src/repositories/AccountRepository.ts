@@ -146,9 +146,11 @@ class AccountRepository extends BaseRepository<Account> {
 
   async softDeleteWithTransactions(accountId: string): Promise<void> {
     const now = nowUtcIso();
+    // import_hash is cleared so removing an account does not leave tombstones that would block
+    // re-importing the same bank history after the account is connected again.
     await dbClient.execute(
       `UPDATE transactions
-       SET deleted_at = $1, updated_at = $1, sync_status = 'pending'
+       SET deleted_at = $1, updated_at = $1, sync_status = 'pending', import_hash = NULL
        WHERE (account_id = $2 OR to_account_id = $2) AND deleted_at IS NULL`,
       [now, accountId]
     );

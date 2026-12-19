@@ -100,7 +100,9 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(({
         }
         action={
           <div className="flex items-center gap-1.5">
-            {!messengersSyncing && enabledChannelsCount > 0 && (
+            {!messengersSyncing &&
+              enabledChannelsCount > 0 &&
+              messengersState.pollIntervalMin !== 0 && (
               <span
                 className="w-2 h-2 rounded-full bg-accent-ink"
                 title={t('Auto-sync active', 'Автосинхронизация активна', 'Автосинхронізація активна')}

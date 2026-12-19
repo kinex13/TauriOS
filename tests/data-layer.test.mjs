@@ -249,3 +249,27 @@ test('saving after soft deletion creates a new active note and preserves the del
     sqlite.close();
   }
 });
+
+test('softDelete followed by restore brings a task back with deleted_at null and pending sync', async () => {
+  const { sqlite, taskRepository } = createNoteDatabase();
+  try {
+    const created = await taskRepository.create({
+      title: 'Restore me',
+      scheduled_date: '2026-12-19',
+      priority: 'high',
+    });
+    await taskRepository.softDelete(created.id);
+    const deletedRow = sqlite.prepare('SELECT deleted_at FROM tasks WHERE id = ?').get(created.id);
+    assert.ok(deletedRow.deleted_at);
+    assert.equal(await taskRepository.findById(created.id), null);
+
+    await taskRepository.restore(created.id);
+    const restored = await taskRepository.findById(created.id);
+    assert.ok(restored);
+    assert.equal(restored.deleted_at, null);
+    assert.equal(restored.sync_status, 'pending');
+    assert.equal(restored.title, 'Restore me');
+  } finally {
+    sqlite.close();
+  }
+});

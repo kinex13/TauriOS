@@ -10,7 +10,10 @@ export type HotkeyActionId =
   | 'focus_search'
   | 'toggle_theme'
   | 'quick_expense'
-  | 'sync_banks';
+  | 'sync_banks'
+  | 'new_task'
+  | 'new_note'
+  | 'open_calendar';
 
 export interface HotkeyConfig {
   enabled: boolean;
@@ -37,6 +40,9 @@ export const DEFAULT_HOTKEYS: Record<HotkeyActionId, string> = {
   toggle_theme: 'Alt+T',
   quick_expense: 'Alt+E',
   sync_banks: 'Alt+S',
+  new_task: 'Alt+N',
+  new_note: 'Alt+M',
+  open_calendar: 'Alt+C',
 };
 
 export const HOTKEY_META: HotkeyMeta[] = [
@@ -100,6 +106,24 @@ export const HOTKEY_META: HotkeyMeta[] = [
     label: { en: 'Sync Connected Banks', ru: 'Синхронизировать банки', uk: 'Синхронізувати банки' },
     description: { en: 'Run Monobank / PrivatBank sync', ru: 'Запустить синхронизацию Monobank / PrivatBank', uk: 'Запустити синхронізацію Monobank / PrivatBank' },
   },
+  {
+    id: 'new_task',
+    group: 'actions',
+    label: { en: 'New Task', ru: 'Новая задача', uk: 'Нове завдання' },
+    description: { en: 'Jump to Tasks and focus quick add', ru: 'Перейти в Задачи и открыть ввод', uk: 'Перейти в Завдання і відкрити ввід' },
+  },
+  {
+    id: 'new_note',
+    group: 'actions',
+    label: { en: 'New Note', ru: 'Новая заметка', uk: 'Нова нотатка' },
+    description: { en: 'Open Notes workspace', ru: 'Открыть раздел Заметки', uk: 'Відкрити розділ Нотатки' },
+  },
+  {
+    id: 'open_calendar',
+    group: 'actions',
+    label: { en: 'Open Calendar', ru: 'Открыть календарь', uk: 'Відкрити календар' },
+    description: { en: 'Open long-term schedule & reminders', ru: 'Открыть долгосрочный календарь', uk: 'Відкрити довгостроковий календар' },
+  },
 ];
 
 export function loadHotkeys(): HotkeyConfig {
@@ -111,7 +135,7 @@ export function loadHotkeys(): HotkeyConfig {
     if (parsed.bindings && typeof parsed.bindings === 'object') {
       for (const id of Object.keys(DEFAULT_HOTKEYS) as HotkeyActionId[]) {
         const val = parsed.bindings[id];
-        if (typeof val === 'string' && val.trim()) {
+        if (typeof val === 'string') {
           bindings[id] = val.trim();
         }
       }

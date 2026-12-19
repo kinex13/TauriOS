@@ -107,6 +107,9 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
                       type="button"
                       onClick={() => {
                         setOpen(false);
+                        if (r.scheduled_date) {
+                          useTasksStore.getState().setTargetTaskDate(r.scheduled_date);
+                        }
                         onNavigateTasks();
                       }}
                       className="w-full text-left bento-row px-2 py-2 flex items-center justify-between gap-2"

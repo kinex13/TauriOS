@@ -15,6 +15,10 @@ export interface LiveSnapshot {
 export interface TasksStoreState {
   snapshot: LiveSnapshot;
   lastReminderTriggeredAt: string | null;
+  targetTaskDate: string | null;
+  setTargetTaskDate: (date: string | null) => void;
+  targetTaskId: string | null;
+  setTargetTaskId: (id: string | null) => void;
   refreshSnapshot: () => Promise<void>;
   notifyRemindersTriggered: () => Promise<void>;
 }
@@ -31,6 +35,10 @@ let inflightRefresh: Promise<void> | null = null;
 export const useTasksStore = create<TasksStoreState>((set, get) => ({
   snapshot: INITIAL_SNAPSHOT,
   lastReminderTriggeredAt: null,
+  targetTaskDate: null,
+  setTargetTaskDate: (date) => set({ targetTaskDate: date }),
+  targetTaskId: null,
+  setTargetTaskId: (id) => set({ targetTaskId: id }),
 
   refreshSnapshot: async () => {
     if (!isTauriRuntime()) return;

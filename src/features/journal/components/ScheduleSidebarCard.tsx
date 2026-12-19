@@ -52,7 +52,7 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(({
   );
 
   return (
-    <div className="lg:col-span-4 flex flex-col gap-4">
+    <div className="lg:col-span-4 flex flex-col gap-4 min-h-0">
       <BentoCard accent="emerald" className="p-5 space-y-4">
         <h2 className="text-sm font-medium text-accent-ink">
           {t('Daily Schedule & Timeline', 'Расписание дня', 'Розклад дня')}
@@ -115,7 +115,7 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(({
         </div>
       </BentoCard>
 
-      <BentoCard className="p-4 flex-1 space-y-3.5">
+      <BentoCard className="p-4 flex-1 min-h-0 space-y-3.5">
         <div className="flex items-start justify-between">
           <div>
             <h3 className="text-sm font-medium text-ink">{t('Task Progress', 'Прогресс задач', 'Прогрес завдань')}</h3>

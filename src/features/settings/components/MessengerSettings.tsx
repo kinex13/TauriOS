@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
   CheckCircle2,
@@ -20,7 +20,9 @@ import {
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { QrCodeBox } from '../../../components/ui/QrCodeBox';
+import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
+import { WhatsAppBridgeConnector } from '../../../services/messaging/BridgeConnector';
 import {
   ChannelAuthStatus,
   MessengerChannel,
@@ -104,6 +106,21 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   const [tgCode, setTgCode] = useState('');
   const [tg2fa, setTg2fa] = useState('');
   const [tgBusy, setTgBusy] = useState(false);
+  const [gmailBusy, setGmailBusy] = useState(false);
+  const [qrBusyChannel, setQrBusyChannel] = useState<'telegram' | 'whatsapp' | 'signal' | null>(null);
+  const [bridgeChecking, setBridgeChecking] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'clear_inbox' }
+    | { kind: 'disconnect'; channel: MessengerChannel }
+    | null
+  >(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [showBridgeUrls, setShowBridgeUrls] = useState<Record<'telegram' | 'whatsapp' | 'signal', boolean>>({
     telegram: false,
     whatsapp: false,
@@ -132,25 +149,31 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
         const sess = qrSessions[ch];
         if (!sess) continue;
         const bridgeUrl = messengersState.channels[ch].bridgeUrl;
-        void messengerSyncService.pollQrLinking(ch, bridgeUrl, sess.sessionId, locale).then((res) => {
-          refreshMessengersState();
-          if (res.status === 'connected') {
-            setQrSessions((prev) => {
-              const next = { ...prev };
-              delete next[ch];
-              return next;
-            });
-            onNotify(
-              `${ch.toUpperCase()} ${t('connected:', 'подключён:', 'підключено:')} ${res.accountLabel ?? ''}`
-            );
-          } else if (res.status === 'expired' || res.status === 'error') {
-            setQrSessions((prev) => {
-              const next = { ...prev };
-              delete next[ch];
-              return next;
-            });
-          }
-        });
+        void messengerSyncService
+          .pollQrLinking(ch, bridgeUrl, sess.sessionId, locale)
+          .then((res) => {
+            if (!mountedRef.current) return;
+            refreshMessengersState();
+            if (res.status === 'connected') {
+              setQrSessions((prev) => {
+                const next = { ...prev };
+                delete next[ch];
+                return next;
+              });
+              onNotify(
+                `${ch.toUpperCase()} ${t('connected:', 'подключён:', 'підключено:')} ${res.accountLabel ?? ''}`
+              );
+            } else if (res.status === 'expired' || res.status === 'error') {
+              setQrSessions((prev) => {
+                const next = { ...prev };
+                delete next[ch];
+                return next;
+              });
+            }
+          })
+          .catch(() => {
+            // Keep polling quietly; transient bridge errors shouldn't crash UI
+          });
       }
     }, 2500);
 
@@ -158,14 +181,23 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   }, [messengersState.channels, qrSessions, locale, refreshMessengersState, onNotify, t]);
 
   const handleSyncSingle = async (channel: MessengerChannel) => {
+    if (syncingChannel || messengersSyncing) return;
     setSyncingChannel(channel);
     onClearStatus();
     onError(null);
-    const res = await syncMessengers(channel);
-    refreshMessengersState();
-    setSyncingChannel(null);
-    if (res.ok) onNotify(res.message);
-    else onError(res.message);
+    try {
+      const res = await syncMessengers(channel);
+      if (!mountedRef.current) return;
+      refreshMessengersState();
+      if (res.ok) onNotify(res.message);
+      else onError(res.message);
+    } catch (err) {
+      if (mountedRef.current) {
+        onError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (mountedRef.current) setSyncingChannel(null);
+    }
   };
 
   const handleDisconnect = async (channel: MessengerChannel) => {
@@ -190,15 +222,55 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   };
 
   const handleStartQr = async (channel: 'telegram' | 'whatsapp' | 'signal') => {
+    if (qrBusyChannel) return;
+    setQrBusyChannel(channel);
     onClearStatus();
     onError(null);
-    const bridgeUrl = messengersState.channels[channel].bridgeUrl;
-    const res = await messengerSyncService.startQrLinking(channel, bridgeUrl, locale);
-    refreshMessengersState();
-    if (res.ok && res.session) {
-      setQrSessions((prev) => ({ ...prev, [channel]: res.session }));
-    } else if (res.error) {
-      onError(res.error);
+    try {
+      const bridgeUrl = messengersState.channels[channel].bridgeUrl;
+      const res = await messengerSyncService.startQrLinking(channel, bridgeUrl, locale);
+      if (!mountedRef.current) return;
+      refreshMessengersState();
+      if (res.ok && res.session) {
+        setQrSessions((prev) => ({ ...prev, [channel]: res.session }));
+      } else if (res.error) {
+        onError(res.error);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        onError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (mountedRef.current) setQrBusyChannel(null);
+    }
+  };
+
+  const handleCheckBridge = async (bridgeUrl: string, label: string) => {
+    if (bridgeChecking) return;
+    setBridgeChecking(true);
+    onClearStatus();
+    onError(null);
+    try {
+      const connector = new WhatsAppBridgeConnector();
+      const ok = await connector.checkHealth(bridgeUrl);
+      if (!mountedRef.current) return;
+      if (ok) {
+        onNotify(`${label}: ${t('Bridge is reachable', 'Мост доступен', 'Міст доступний')}`);
+      } else {
+        onError(
+          `${label}: ${t(
+            'Bridge did not respond. Check that the local bridge daemon is running.',
+            'Мост не отвечает. Проверьте, что локальный демон запущен.',
+            'Міст не відповідає. Перевірте, що локальний демон запущено.'
+          )}`
+        );
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        onError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (mountedRef.current) setBridgeChecking(false);
     }
   };
 
@@ -291,10 +363,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
           {messengersState.messages.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                clearMessengerMessages();
-                onNotify(t('Inbox cleared.', 'Список уведомлений очищен.', 'Список сповіщень очищено.'));
-              }}
+              onClick={() => setConfirmAction({ kind: 'clear_inbox' })}
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-inset border border-line text-xs text-muted hover:text-ink"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -432,11 +501,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisconnect('gmail')}
+                  onClick={() => setConfirmAction({ kind: 'disconnect', channel: 'gmail' })}
                   className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
                 >
                   <Unplug className="w-3 h-3" />
@@ -447,20 +516,34 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <>
                 <button
                   type="button"
+                  disabled={gmailBusy}
                   onClick={() => {
+                    if (gmailBusy) return;
+                    setGmailBusy(true);
                     onClearStatus();
                     onError(null);
                     void messengerSyncService
                       .startGmailOAuth(gmailCfg.oauthClientId, gmailClientSecret || undefined, locale)
                       .then((res) => {
+                        if (!mountedRef.current) return;
                         setGmailClientSecret('');
-                        void messengerSyncService.getGmailClientSecretExists().then(setGmailHasSecret);
+                        void messengerSyncService.getGmailClientSecretExists().then((exists) => {
+                          if (mountedRef.current) setGmailHasSecret(exists);
+                        });
                         refreshMessengersState();
                         if (res.ok) onNotify(res.message);
                         else onError(res.message);
+                      })
+                      .catch((err) => {
+                        if (mountedRef.current) {
+                          onError(err instanceof Error ? err.message : String(err));
+                        }
+                      })
+                      .finally(() => {
+                        if (mountedRef.current) setGmailBusy(false);
                       });
                   }}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   {t('Sign in with Google', 'Подключить через Google', 'Підключити через Google')}
@@ -473,7 +556,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
               </>
             ) : null}
@@ -573,27 +656,36 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                     type="button"
                     disabled={tgBusy || (tgPhoneStep === 'code' ? !tgCode.trim() : !tg2fa.trim())}
                     onClick={async () => {
+                      if (tgBusy) return;
                       setTgBusy(true);
                       onError(null);
-                      const res = await messengerSyncService.verifyTelegramPhoneCode(
-                        tgCfg.bridgeUrl,
-                        tgCfg.phoneNumber,
-                        tgCode,
-                        tgCodeHash,
-                        tgPhoneStep === '2fa' ? tg2fa : undefined,
-                        locale
-                      );
-                      setTgBusy(false);
-                      refreshMessengersState();
-                      if (res.status === 'awaiting_2fa') {
-                        setTgPhoneStep('2fa');
-                      } else if (res.status === 'connected') {
-                        setTgPhoneStep('idle');
-                        setTgCode('');
-                        setTg2fa('');
-                        onNotify(`${t('Telegram connected:', 'Telegram подключён:', 'Telegram підключено:')} ${res.accountLabel ?? ''}`);
-                      } else if (res.message) {
-                        onError(res.message);
+                      try {
+                        const res = await messengerSyncService.verifyTelegramPhoneCode(
+                          tgCfg.bridgeUrl,
+                          tgCfg.phoneNumber,
+                          tgCode,
+                          tgCodeHash,
+                          tgPhoneStep === '2fa' ? tg2fa : undefined,
+                          locale
+                        );
+                        if (!mountedRef.current) return;
+                        refreshMessengersState();
+                        if (res.status === 'awaiting_2fa') {
+                          setTgPhoneStep('2fa');
+                        } else if (res.status === 'connected') {
+                          setTgPhoneStep('idle');
+                          setTgCode('');
+                          setTg2fa('');
+                          onNotify(`${t('Telegram connected:', 'Telegram подключён:', 'Telegram підключено:')} ${res.accountLabel ?? ''}`);
+                        } else if (res.message) {
+                          onError(res.message);
+                        }
+                      } catch (err) {
+                        if (mountedRef.current) {
+                          onError(err instanceof Error ? err.message : String(err));
+                        }
+                      } finally {
+                        if (mountedRef.current) setTgBusy(false);
                       }
                     }}
                     className="px-3.5 py-1.5 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
@@ -699,11 +791,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisconnect('telegram')}
+                  onClick={() => setConfirmAction({ kind: 'disconnect', channel: 'telegram' })}
                   className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
                 >
                   <Unplug className="w-3 h-3" />
@@ -722,18 +814,26 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                       await handleStartQr('telegram');
                     } else {
                       setTgBusy(true);
-                      const res = await messengerSyncService.requestTelegramPhoneCode(
-                        tgCfg.bridgeUrl,
-                        tgCfg.phoneNumber,
-                        locale
-                      );
-                      setTgBusy(false);
-                      refreshMessengersState();
-                      if (res.ok && res.phoneCodeHash !== undefined) {
-                        setTgCodeHash(res.phoneCodeHash);
-                        setTgPhoneStep('code');
-                      } else if (res.error) {
-                        onError(res.error);
+                      try {
+                        const res = await messengerSyncService.requestTelegramPhoneCode(
+                          tgCfg.bridgeUrl,
+                          tgCfg.phoneNumber,
+                          locale
+                        );
+                        if (!mountedRef.current) return;
+                        refreshMessengersState();
+                        if (res.ok && res.phoneCodeHash !== undefined) {
+                          setTgCodeHash(res.phoneCodeHash);
+                          setTgPhoneStep('code');
+                        } else if (res.error) {
+                          onError(res.error);
+                        }
+                      } catch (err) {
+                        if (mountedRef.current) {
+                          onError(err instanceof Error ? err.message : String(err));
+                        }
+                      } finally {
+                        if (mountedRef.current) setTgBusy(false);
                       }
                     }
                   }}
@@ -752,7 +852,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
               </>
             ) : null}
@@ -875,11 +975,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisconnect('whatsapp')}
+                  onClick={() => setConfirmAction({ kind: 'disconnect', channel: 'whatsapp' })}
                   className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
                 >
                   <Unplug className="w-3 h-3" />
@@ -890,8 +990,17 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <>
                 <button
                   type="button"
+                  disabled={bridgeChecking}
+                  onClick={() => void handleCheckBridge(waCfg.bridgeUrl, 'WhatsApp')}
+                  className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-muted hover:text-ink disabled:opacity-50"
+                >
+                  {bridgeChecking ? '…' : t('Check bridge', 'Проверить мост', 'Перевірити міст')}
+                </button>
+                <button
+                  type="button"
+                  disabled={qrBusyChannel === 'whatsapp'}
                   onClick={() => void handleStartQr('whatsapp')}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   {t('Link via QR Code', 'Подключить по QR', 'Підключити за QR')}
@@ -904,7 +1013,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
               </>
             ) : null}
@@ -1027,11 +1136,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisconnect('signal')}
+                  onClick={() => setConfirmAction({ kind: 'disconnect', channel: 'signal' })}
                   className="ml-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs text-danger hover:bg-danger/10"
                 >
                   <Unplug className="w-3 h-3" />
@@ -1042,8 +1151,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <>
                 <button
                   type="button"
+                  disabled={qrBusyChannel === 'signal'}
                   onClick={() => void handleStartQr('signal')}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   {t('Link via QR Code', 'Подключить по QR', 'Підключити за QR')}
@@ -1056,13 +1166,68 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
-                  {t('Test notice', 'Тест-СМС', 'Тест-СМС')}
+                  {t('Test notice', 'Тест уведомления', 'Тест сповіщення')}
                 </button>
               </>
             ) : null}
           </div>
         </BentoCard>
       </div>
+
+      <SoftModal
+        open={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        title={
+          confirmAction?.kind === 'clear_inbox'
+            ? t('Clear inbox?', 'Очистить уведомления?', 'Очистити сповіщення?')
+            : t('Disconnect channel?', 'Отключить канал?', 'Відключити канал?')
+        }
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-muted">
+            {confirmAction?.kind === 'clear_inbox'
+              ? t(
+                  'All cached notifications in the inbox will be removed.',
+                  'Все сохранённые уведомления в ленте будут удалены.',
+                  'Усі збережені сповіщення у стрічці буде видалено.'
+                )
+              : t(
+                  'Local session tokens for this channel will be removed from Windows DPAPI vault.',
+                  'Локальные токены сессии для этого канала будут удалены из Windows DPAPI.',
+                  'Локальні токени сесії для цього каналу буде видалено з Windows DPAPI.'
+                )}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmAction(null)}
+              className="px-3.5 py-1.5 rounded-xl bg-inset border border-line text-xs text-ink"
+            >
+              {t('Cancel', 'Отмена', 'Скасувати')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const action = confirmAction;
+                setConfirmAction(null);
+                if (!action) return;
+                if (action.kind === 'clear_inbox') {
+                  clearMessengerMessages();
+                  onNotify(t('Inbox cleared.', 'Список уведомлений очищен.', 'Список сповіщень очищено.'));
+                } else {
+                  void handleDisconnect(action.channel);
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-danger text-white text-xs font-medium hover:opacity-90"
+            >
+              {confirmAction?.kind === 'clear_inbox'
+                ? t('Clear', 'Очистить', 'Очистити')
+                : t('Disconnect', 'Отключить', 'Відключити')}
+            </button>
+          </div>
+        </div>
+      </SoftModal>
     </div>
   );
 };

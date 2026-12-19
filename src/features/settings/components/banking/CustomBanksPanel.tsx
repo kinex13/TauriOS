@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { Building2, Landmark, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Building2, Landmark, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { tr } from '../../../../app/i18n';
 import { BentoCard } from '../../../../components/bento/BentoCard';
 import { SoftModal } from '../../../../components/ui/SoftModal';
@@ -28,8 +28,10 @@ interface CustomBankRowProps {
   accountLabel: string;
   accountTitle: string;
   deleteLabel: string;
+  editLabel: string;
   onTest: (entry: CustomBankEntry) => void;
   onCreateWallet: (entry: CustomBankEntry) => void;
+  onEdit: (entry: CustomBankEntry) => void;
   onRequestDelete: (entry: CustomBankEntry) => void;
 }
 
@@ -42,8 +44,10 @@ const CustomBankRow: React.FC<CustomBankRowProps> = memo(({
   accountLabel,
   accountTitle,
   deleteLabel,
+  editLabel,
   onTest,
   onCreateWallet,
+  onEdit,
   onRequestDelete,
 }) => (
   <div className="bento-row px-2 py-2.5 flex items-center justify-between gap-2 text-xs">
@@ -78,6 +82,14 @@ const CustomBankRow: React.FC<CustomBankRowProps> = memo(({
         className="px-2 py-1 rounded-lg bg-inset border border-line text-[11px] text-ink hover:border-accent-ink/50"
       >
         + {accountLabel}
+      </button>
+      <button
+        type="button"
+        aria-label={`${editLabel} ${bank.name}`}
+        onClick={() => onEdit(bank)}
+        className="p-1 text-muted hover:text-ink"
+      >
+        <Pencil className="w-3.5 h-3.5" />
       </button>
       <button
         type="button"
@@ -131,6 +143,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
   const [customBanks, setCustomBanks] = useState<CustomBankEntry[]>(() => customBanksService.list());
   const [showPrivatBankModal, setShowPrivatBankModal] = useState(false);
   const [showAddBankModal, setShowAddBankModal] = useState(false);
+  const [editingBankId, setEditingBankId] = useState<string | null>(null);
   const [newBankName, setNewBankName] = useState('');
   const [newBankMode, setNewBankMode] = useState<CustomBankMode>('manual');
   const [newBankCurrency, setNewBankCurrency] = useState('UAH');
@@ -146,6 +159,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
       setShowPrivatBankModal(true);
       return;
     }
+    setEditingBankId(null);
     setNewBankName(tpl?.name ?? '');
     setNewBankMode(tpl?.mode ?? 'manual');
     setNewBankCurrency(tpl?.currency ?? 'UAH');
@@ -156,41 +170,79 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
     setShowAddBankModal(true);
   }, []);
 
+  const openEditBank = useCallback((entry: CustomBankEntry) => {
+    setEditingBankId(entry.id);
+    setNewBankName(entry.name);
+    setNewBankMode(entry.mode);
+    setNewBankCurrency(entry.currency);
+    setNewBankUrl(entry.apiUrl ?? '');
+    setNewBankHeader(entry.authHeader ?? 'Authorization');
+    setNewBankToken('');
+    setNewBankCreateWallet(false);
+    setShowAddBankModal(true);
+  }, []);
+
   const handleCreateCustomBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBankName.trim()) return;
     onError(null);
-    const entry = customBanksService.add({
-      name: newBankName.trim(),
-      mode: newBankMode,
-      currency: newBankCurrency,
-      apiUrl: newBankMode === 'rest_api' ? newBankUrl.trim() || undefined : undefined,
-      authHeader: newBankMode === 'rest_api' ? newBankHeader.trim() || 'Authorization' : undefined,
-      apiToken: newBankMode === 'rest_api' ? newBankToken.trim() || undefined : undefined,
-    });
-    const updated = customBanksService.list();
-    setCustomBanks(updated);
-    onCustomBanksCountChange?.(updated.length);
-
-    if (newBankCreateWallet) {
-      try {
-        await accountRepository.create({
-          name: entry.name,
-          type: 'bank_account',
-          currency: entry.currency,
-          initial_balance: 0,
-          color: '#3b82f6',
-          icon: 'landmark',
-          external_connector_id: `custom:${entry.id}`,
-        });
-        bumpRevision();
-      } catch (err) {
-        onError(err instanceof Error ? err.message : String(err));
-      }
+    if (editingBankId) {
+      await runAction(async () => {
+        const patch: Partial<CustomBankEntry> = {
+          name: newBankName.trim(),
+          mode: newBankMode,
+          currency: newBankCurrency,
+          apiUrl: newBankMode === 'rest_api' ? newBankUrl.trim() || undefined : undefined,
+          authHeader: newBankMode === 'rest_api' ? newBankHeader.trim() || 'Authorization' : undefined,
+        };
+        if (newBankToken.trim()) {
+          patch.apiToken = newBankToken.trim();
+        }
+        const updated = await customBanksService.update(editingBankId, patch);
+        setCustomBanks(updated);
+        setShowAddBankModal(false);
+        setEditingBankId(null);
+        onNotify(`${t('Bank updated:', 'Банк обновлён:', 'Банк оновлено:')} ${newBankName.trim()}`);
+      });
+      return;
     }
+    await runAction(async () => {
+      const entry = await customBanksService.add({
+        name: newBankName.trim(),
+        mode: newBankMode,
+        currency: newBankCurrency,
+        apiUrl: newBankMode === 'rest_api' ? newBankUrl.trim() || undefined : undefined,
+        authHeader: newBankMode === 'rest_api' ? newBankHeader.trim() || 'Authorization' : undefined,
+        apiToken: newBankMode === 'rest_api' ? newBankToken.trim() || undefined : undefined,
+      });
+      const updated = customBanksService.list();
+      setCustomBanks(updated);
+      onCustomBanksCountChange?.(updated.length);
 
-    setShowAddBankModal(false);
-    onNotify(`${t('Bank added:', 'Банк добавлен:', 'Банк додано:')} ${entry.name}`);
+      let walletFailed = false;
+      if (newBankCreateWallet) {
+        try {
+          await accountRepository.create({
+            name: entry.name,
+            type: 'bank_account',
+            currency: entry.currency,
+            initial_balance: 0,
+            color: '#3b82f6',
+            icon: 'landmark',
+            external_connector_id: `custom:${entry.id}`,
+          });
+          bumpRevision();
+        } catch (err) {
+          walletFailed = true;
+          onError(err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      setShowAddBankModal(false);
+      if (!walletFailed) {
+        onNotify(`${t('Bank added:', 'Банк добавлен:', 'Банк додано:')} ${entry.name}`);
+      }
+    });
   };
 
   const handleTestCustomBank = useCallback(
@@ -294,7 +346,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
               <Landmark className="w-4 h-4 text-accent-ink shrink-0" />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-medium text-ink truncate">PrivateBank Personal API</span>
+                  <span className="font-medium text-ink truncate">PrivatBank Personal API</span>
                   <span className="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent-ink text-[10px] font-medium">
                     {t('Connected', 'Подключён', 'Підключено')}
                   </span>
@@ -339,8 +391,10 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
                 accountLabel={accountLabel}
                 accountTitle={accountTitle}
                 deleteLabel={deleteLabel}
+                editLabel={t('Edit', 'Изменить', 'Редагувати')}
                 onTest={handleTestCustomBank}
                 onCreateWallet={handleCreateWalletForBank}
+                onEdit={openEditBank}
                 onRequestDelete={handleRequestDelete}
               />
             ))}
@@ -352,7 +406,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
       <SoftModal
         open={showPrivatBankModal}
         onClose={() => setShowPrivatBankModal(false)}
-        title="PrivateBank - Private personal API"
+        title="PrivatBank Personal API"
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-4">
@@ -364,8 +418,15 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(({
       {/* Add Other Bank Modal */}
       <SoftModal
         open={showAddBankModal}
-        onClose={() => setShowAddBankModal(false)}
-        title={t('Add Bank', 'Добавить банк', 'Додати банк')}
+        onClose={() => {
+          setShowAddBankModal(false);
+          setEditingBankId(null);
+        }}
+        title={
+          editingBankId
+            ? t('Edit Bank', 'Редактировать банк', 'Редагувати банк')
+            : t('Add Bank', 'Добавить банк', 'Додати банк')
+        }
         maxWidthClass="max-w-md"
       >
         <form onSubmit={(e) => void handleCreateCustomBank(e)} className="space-y-3.5">

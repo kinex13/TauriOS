@@ -39,6 +39,16 @@ export abstract class BaseRepository<T extends BaseEntity> {
     );
   }
 
+  async restore(id: string): Promise<void> {
+    const now = nowUtcIso();
+    await dbClient.execute(
+      `UPDATE ${this.tableName}
+       SET deleted_at = NULL, updated_at = $1, sync_status = 'pending'
+       WHERE id = $2 AND deleted_at IS NOT NULL`,
+      [now, id]
+    );
+  }
+
   async countPendingSync(): Promise<number> {
     const rows = await dbClient.select<{ cnt: number }>(
       `SELECT COUNT(*) as cnt FROM ${this.tableName} WHERE sync_status = 'pending'`

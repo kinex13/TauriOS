@@ -54,6 +54,38 @@ class NoteRepository extends BaseRepository<NoteRecord> {
     return rows.map(hydrate);
   }
 
+  async findDeleted(): Promise<NoteItem[]> {
+    await this.ensureTable();
+    const rows = await dbClient.select<NoteRecord>(
+      `SELECT * FROM notes WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`
+    );
+    return rows.map(hydrate);
+  }
+
+  async hardDelete(id: string): Promise<void> {
+    await this.ensureTable();
+    await dbClient.execute(`DELETE FROM notes WHERE id = $1`, [id]);
+  }
+
+  async renameNotebook(oldName: string, newName: string): Promise<void> {
+    await this.ensureTable();
+    const clean = newName.trim() || 'General';
+    await dbClient.execute(
+      `UPDATE notes SET notebook = $1, updated_at = $2, sync_status = 'pending'
+       WHERE notebook = $3 AND deleted_at IS NULL`,
+      [clean, nowUtcIso(), oldName]
+    );
+  }
+
+  async deleteNotebook(name: string, fallback = 'General'): Promise<void> {
+    await this.ensureTable();
+    await dbClient.execute(
+      `UPDATE notes SET notebook = $1, updated_at = $2, sync_status = 'pending'
+       WHERE notebook = $3 AND deleted_at IS NULL`,
+      [fallback, nowUtcIso(), name]
+    );
+  }
+
   async findByTransactionId(transactionId: string): Promise<NoteItem | null> {
     await this.ensureTable();
     const rows = await dbClient.select<NoteRecord>(

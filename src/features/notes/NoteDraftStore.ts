@@ -2,7 +2,7 @@ import { NoteItem } from '../../types/notes';
 
 export type NoteDraft = Pick<NoteItem, 'title' | 'content' | 'tags'>;
 type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-type DraftEntry = { draft: NoteDraft; saved: NoteDraft; pending?: Promise<NoteDraft> };
+type DraftEntry = { draft: NoteDraft; saved: NoteDraft; source: NoteDraft; pending?: Promise<NoteDraft> };
 
 const copy = (draft: NoteDraft): NoteDraft => ({ title: draft.title, content: draft.content, tags: [...draft.tags] });
 const equal = (a: NoteDraft, b: NoteDraft) => JSON.stringify(a) === JSON.stringify(b);
@@ -30,8 +30,18 @@ export class NoteDraftStore {
           recovered = copy(value as NoteDraft);
         }
       } catch { /* A blocked browser storage must not prevent editing. */ }
-      entry = { saved: copy(note), draft: recovered ?? copy(note) };
+      const incoming = copy(note);
+      entry = { saved: copy(incoming), draft: recovered ?? copy(incoming), source: incoming };
       this.entries.set(note.id, entry);
+    } else {
+      const incoming = copy(note);
+      if (!equal(incoming, entry.source)) {
+        entry.source = copy(incoming);
+        if (!entry.pending && equal(entry.draft, entry.saved)) {
+          entry.saved = copy(incoming);
+          entry.draft = copy(incoming);
+        }
+      }
     }
     return copy(entry.draft);
   }

@@ -45,6 +45,9 @@ export interface ImportBatch extends BaseEntity {
   skipped_duplicates: number;
 }
 
+export type TransactionSource = 'manual' | 'monobank' | 'privatbank' | 'import';
+export type CategorySource = 'manual' | 'rule' | 'mcc';
+
 export interface Transaction extends BaseEntity {
   account_id: string;
   to_account_id: string | null;
@@ -56,6 +59,9 @@ export interface Transaction extends BaseEntity {
   description: string;
   import_hash: string | null;
   import_batch_id: string | null;
+  source: TransactionSource;
+  mcc: number | null;
+  category_source: CategorySource | null;
 }
 
 export interface TransactionWithMeta extends Transaction {
@@ -64,6 +70,8 @@ export interface TransactionWithMeta extends Transaction {
   category_name?: string | null;
   category_color?: string | null;
   category_icon?: string | null;
+  /** 1 when an active note is linked to this transaction. */
+  has_note?: number;
 }
 
 export interface CreateTransactionInput {
@@ -77,6 +85,19 @@ export interface CreateTransactionInput {
   description?: string;
   import_hash?: string | null;
   import_batch_id?: string | null;
+  source?: TransactionSource;
+  mcc?: number | null;
+  category_source?: CategorySource | null;
+}
+
+export interface UpdateTransactionInput {
+  description?: string;
+  category_id?: string | null;
+  category_source?: CategorySource | null;
+  /** Manual transactions only. */
+  amount?: number;
+  /** Manual transactions only. */
+  occurred_at?: string;
 }
 
 export interface ColumnMapping {

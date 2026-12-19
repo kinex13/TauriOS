@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getIntlLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
@@ -11,6 +11,7 @@ interface WalletsListCardProps {
   activeAccountId: string | null;
   onSelectAccount: (index: number) => void;
   onOpenNewAccount: () => void;
+  onEditAccount: (account: AccountWithBalance) => void;
   onRequestDeleteAccount: (account: AccountWithBalance) => void;
 }
 
@@ -19,6 +20,7 @@ export const WalletsListCard: React.FC<WalletsListCardProps> = memo(({
   activeAccountId,
   onSelectAccount,
   onOpenNewAccount,
+  onEditAccount,
   onRequestDeleteAccount,
 }) => {
   const { locale, displayCurrency } = usePreferences();
@@ -36,7 +38,7 @@ export const WalletsListCard: React.FC<WalletsListCardProps> = memo(({
   };
 
   return (
-    <BentoCard className="p-5 flex-1 space-y-3">
+    <BentoCard className="p-5 shrink-0 space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-ink">
           {t('Accounts & Wallets', 'Счета и кошельки', 'Рахунки та гаманці')}
@@ -81,6 +83,15 @@ export const WalletsListCard: React.FC<WalletsListCardProps> = memo(({
                   </div>
                 )}
               </div>
+            </button>
+            <button
+              type="button"
+              aria-label={`${t('Edit account', 'Редактировать счёт', 'Редагувати рахунок')} ${acc.name}`}
+              title={t('Edit account', 'Редактировать счёт', 'Редагувати рахунок')}
+              onClick={() => onEditAccount(acc)}
+              className="p-1.5 rounded-lg text-faint hover:text-ink opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity shrink-0"
+            >
+              <Pencil className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"

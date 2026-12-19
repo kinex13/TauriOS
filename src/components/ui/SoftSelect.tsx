@@ -295,7 +295,7 @@ export function SoftSelect<T extends string = string>({
 
 const TIME_SLOTS: string[] = (() => {
   const slots: string[] = [];
-  for (let h = 7; h <= 23; h++) {
+  for (let h = 0; h <= 23; h++) {
     const hh = String(h).padStart(2, '0');
     slots.push(`${hh}:00`, `${hh}:30`);
   }

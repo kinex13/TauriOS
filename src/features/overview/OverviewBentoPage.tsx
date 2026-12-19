@@ -207,7 +207,11 @@ export const OverviewBentoPage: React.FC = () => {
   const todayPct = todayTasks.length ? Math.round((todayDone / todayTasks.length) * 100) : 0;
   const overdue = tasks.filter((x) => x.scheduled_date < todayStr && (x.status === 'todo' || x.status === 'in_progress')).length;
   const reminders = todayTasks.reduce((s, x) => s + x.reminders.filter((r) => !r.is_triggered).length, 0);
-  const notesThisWeek = notes.filter((n) => n.updated_at.slice(0, 10) >= format(subDays(new Date(), 6), 'yyyy-MM-dd')).length;
+  const weekCutoff = format(subDays(new Date(), 6), 'yyyy-MM-dd');
+  const notesThisWeek = notes.filter((n) => {
+    const dt = new Date(n.updated_at);
+    return !Number.isNaN(dt.getTime()) && format(dt, 'yyyy-MM-dd') >= weekCutoff;
+  }).length;
 
   const modules = [
     {
@@ -354,14 +358,14 @@ export const OverviewBentoPage: React.FC = () => {
       <div className="col-span-1 md:col-span-3 xl:col-span-3">
         <StatCard
           title={t('Total Balance', 'Общий баланс', 'Загальний баланс')}
-          value={fmtMoney(balance, 0)}
+          value={fmtMoney(balance, 2)}
           caption={`${displayCurrency} · ${t(`${accounts.length} accounts`, `счетов: ${accounts.length}`, `рахунків: ${accounts.length}`)}`}
           onClick={() => navigate('banking')}
         />
       </div>
 
       {/* ── Tasks activity ── */}
-      <BentoCard className="col-span-2 md:col-span-6 xl:col-span-5 p-5 md:p-6 flex flex-col gap-5">
+      <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 md:p-6 flex flex-col gap-5">
         <CardHeader title={t('Tasks Activity', 'Активность задач', 'Активність завдань')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
         <WidgetErrorBoundary>
           <HatchedBarChart items={activity.items} ticks={activity.ticks} height={176} />
@@ -402,7 +406,7 @@ export const OverviewBentoPage: React.FC = () => {
       </BentoCard>
 
       {/* ── Quick actions ── */}
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-3 p-5 md:p-6 flex flex-col gap-3">
+      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-3">
         <CardHeader title={t('Quick Action', 'Быстрые действия', 'Швидкі дії')} />
         <QuickAction
           icon={<Plus className="w-4 h-4" strokeWidth={1.75} />}
@@ -444,7 +448,7 @@ export const OverviewBentoPage: React.FC = () => {
       </BentoCard>
 
       {/* ── Usage ── */}
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-3 p-5 md:p-6 flex flex-col gap-4">
+      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-4">
         <CardHeader title={t('Budget & Focus', 'Бюджет и фокус', 'Бюджет і фокус')} />
         <UsageRow
           icon={<Wallet className="w-4 h-4" strokeWidth={1.6} />}
@@ -478,7 +482,7 @@ export const OverviewBentoPage: React.FC = () => {
       </BentoCard>
 
       {/* ── Performance ── */}
-      <BentoCard className="col-span-2 md:col-span-6 xl:col-span-5 p-5 md:p-6 flex flex-col gap-5">
+      <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 md:p-6 flex flex-col gap-5">
         <CardHeader title={t('Task Performance', 'Эффективность', 'Ефективність')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
         <div className="flex items-end justify-between gap-4">
           <div className="flex items-baseline gap-2">

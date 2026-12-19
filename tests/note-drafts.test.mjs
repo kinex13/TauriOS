@@ -113,3 +113,15 @@ test('unavailable local storage still retains edits in memory and allows saving'
   await drafts.save('a');
   assert.equal(drafts.isDirty('a'), false);
 });
+
+test('external note updates reconcile clean drafts without overwriting dirty ones', () => {
+  const drafts = new NoteDraftStore(async () => {});
+  const initial = note('a');
+  assert.equal(drafts.get(initial).content, 'Original');
+  const externallyUpdated = { ...initial, content: 'Updated from Banking' };
+  assert.equal(drafts.get(externallyUpdated).content, 'Updated from Banking');
+  drafts.edit(externallyUpdated, { content: 'Local unsaved edit' });
+  const anotherExternal = { ...initial, content: 'Conflicting remote edit' };
+  assert.equal(drafts.get(anotherExternal).content, 'Local unsaved edit');
+  assert.equal(drafts.isDirty('a'), true);
+});

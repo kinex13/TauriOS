@@ -75,11 +75,11 @@ export function formatCardName(acc: RawMonobankAccount): string {
   return digits ? `${base} ••${digits}` : base;
 }
 
-async function monobankGet<T>(path: string, token: string): Promise<T> {
+async function monobankGet<T>(path: string, token?: string): Promise<T> {
   if (!isTauriRuntime()) {
     throw new Error('Monobank API calls are available only in the Tauri desktop app.');
   }
-  const raw = await invoke<string>('monobank_get', { path, token });
+  const raw = await invoke<string>('monobank_get', { path, token: token?.trim() || null });
   return JSON.parse(raw) as T;
 }
 
@@ -94,11 +94,11 @@ export class MonobankConnector implements BankConnector {
     return true;
   }
 
-  async fetchClientInfo(token: string): Promise<{
+  async fetchClientInfo(token?: string): Promise<{
     clientName: string;
     accounts: ExternalBankAccount[];
   }> {
-    const info = await monobankGet<RawMonobankClientInfo>('/personal/client-info', token.trim());
+    const info = await monobankGet<RawMonobankClientInfo>('/personal/client-info', token?.trim() || undefined);
     const accounts: ExternalBankAccount[] = (info.accounts ?? []).map((acc) => ({
       externalId: acc.id,
       name: formatCardName(acc),
@@ -117,9 +117,7 @@ export class MonobankConnector implements BankConnector {
   }
 
   async fetchAccounts(config: BankConnectionConfig): Promise<ExternalBankAccount[]> {
-    const token = config.apiToken?.trim();
-    if (!token) throw new Error('AUTH_ERROR:401');
-    const info = await this.fetchClientInfo(token);
+    const info = await this.fetchClientInfo(config.apiToken?.trim() || undefined);
     return info.accounts;
   }
 
@@ -130,8 +128,7 @@ export class MonobankConnector implements BankConnector {
     toIso: string,
     accountCurrency = 'UAH'
   ): Promise<ExternalBankTransaction[]> {
-    const token = config.apiToken?.trim();
-    if (!token) throw new Error('AUTH_ERROR:401');
+    const token = config.apiToken?.trim() || undefined;
 
     const fromUnix = Math.floor(new Date(fromIso).getTime() / 1000);
     const toUnix = Math.floor(new Date(toIso).getTime() / 1000);

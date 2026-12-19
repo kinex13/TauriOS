@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { LoaderCircle, Minus, Square, X } from 'lucide-react';
 import { WorkspaceBackdrop } from '../components/layout/WorkspaceBackdrop';
+import { ToastHost } from '../components/ui/ToastHost';
 import { isTauriRuntime } from '../db/client';
 import { GlobalSearch } from './components/GlobalSearch';
 import { NavigationRail } from './components/NavigationRail';
@@ -107,16 +108,17 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
 
   const statusBadgeText =
     monobank.connected && privatbank.connected
-      ? 'SQLite + Banks'
+      ? tr(locale, 'SQLite + Banks', 'SQLite + Банки', 'SQLite + Банки')
       : monobank.connected
       ? 'SQLite + Monobank'
       : privatbank.connected
       ? 'SQLite + PrivatBank'
-      : 'SQLite Local';
+      : tr(locale, 'SQLite Local', 'SQLite локально', 'SQLite локально');
 
   return (
     <div className="lifeos-shell relative h-screen w-screen overflow-hidden bg-canvas text-ink flex">
       <WorkspaceBackdrop />
+      <ToastHost />
       <a href="#main-content" className="skip-to-content">
         {tr(locale, 'Skip to content', 'К содержимому', 'До вмісту')}
       </a>
@@ -137,7 +139,7 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
               <button
                 type="button"
                 onClick={() => win('minimize')}
-                aria-label="Minimize"
+                aria-label={tr(locale, 'Minimize', 'Свернуть', 'Згорнути')}
                 className="w-9 h-7 rounded-lg flex items-center justify-center text-muted hover:bg-inset hover:text-ink transition-colors"
               >
                 <Minus className="w-3.5 h-3.5" />
@@ -145,7 +147,7 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
               <button
                 type="button"
                 onClick={() => win('toggleMaximize')}
-                aria-label="Maximize"
+                aria-label={tr(locale, 'Maximize', 'Развернуть', 'Розгорнути')}
                 className="w-9 h-7 rounded-lg flex items-center justify-center text-muted hover:bg-inset hover:text-ink transition-colors"
               >
                 <Square className="w-3 h-3" />
@@ -153,7 +155,7 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
               <button
                 type="button"
                 onClick={() => win('close')}
-                aria-label="Close to tray"
+                aria-label={tr(locale, 'Close to tray', 'Свернуть в трей', 'Згорнути в трей')}
                 className="w-9 h-7 rounded-lg flex items-center justify-center text-muted hover:bg-danger/15 hover:text-danger transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
@@ -195,6 +197,8 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
                     )}
                     {anySyncing
                       ? tr(locale, 'Syncing…', 'Обновление…', 'Оновлення…')
+                      : hasSyncError
+                      ? `${statusBadgeText} · ${tr(locale, 'Error', 'Ошибка', 'Помилка')}`
                       : statusBadgeText}
                   </button>
                 </div>

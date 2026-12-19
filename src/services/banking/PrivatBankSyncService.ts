@@ -5,6 +5,7 @@ import { categoryRepository } from '../../repositories/CategoryRepository';
 import { ruleRepository } from '../../repositories/RuleRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
 import { categorizationService } from '../CategorizationService';
+import { SECRET_KEYS, secureSecretStore } from '../messaging/SecureSecretStore';
 import { ExternalBankAccount } from './BankConnector';
 import { SyncDaysOption } from './MonobankSyncService';
 import { privatBankConnector } from './PrivatBankConnector';
@@ -22,6 +23,7 @@ export interface PrivatBankStoredMeta {
   selectedAccountIds: string[];
   syncDays: SyncDaysOption;
   lastSyncAt: string | null;
+  hasStoredToken?: boolean;
 }
 
 export interface PrivatBankSyncProgress {
@@ -56,6 +58,7 @@ const DEFAULT_META: PrivatBankStoredMeta = {
   selectedAccountIds: [],
   syncDays: 30,
   lastSyncAt: null,
+  hasStoredToken: false,
 };
 
 function readMeta(): PrivatBankStoredMeta {
@@ -73,6 +76,7 @@ function readMeta(): PrivatBankStoredMeta {
       selectedAccountIds: Array.isArray(parsed.selectedAccountIds) ? parsed.selectedAccountIds : [],
       syncDays,
       lastSyncAt: parsed.lastSyncAt ?? null,
+      hasStoredToken: Boolean(parsed.hasStoredToken),
     };
   } catch {
     return { ...DEFAULT_META };
@@ -108,12 +112,37 @@ class PrivatBankSyncService {
     return this.isSyncing;
   }
 
-  getToken(): string {
+  private hasLegacyOrVaultFlag(meta: PrivatBankStoredMeta): boolean {
+    if (meta.hasStoredToken) return true;
     try {
-      return localStorage.getItem(TOKEN_KEY) ?? '';
+      return Boolean(localStorage.getItem(TOKEN_KEY)?.trim());
     } catch {
-      return '';
+      return false;
     }
+  }
+
+  async migrateLegacyToken(): Promise<boolean> {
+    try {
+      const legacy = localStorage.getItem(TOKEN_KEY);
+      if (legacy && legacy.trim()) {
+        await secureSecretStore.set(SECRET_KEYS.privatbankToken, legacy.trim());
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } catch {
+      // ignore storage failures
+    }
+    const st = await secureSecretStore.status([SECRET_KEYS.privatbankToken]);
+    const hasToken = Boolean(st[SECRET_KEYS.privatbankToken]);
+    const meta = readMeta();
+    if (Boolean(meta.hasStoredToken) !== hasToken) {
+      writeMeta({ ...meta, hasStoredToken: hasToken });
+    }
+    return hasToken;
+  }
+
+  getToken(): string {
+    // Secrets live strictly inside Windows DPAPI vault and are never exposed back to JS/DOM.
+    return '';
   }
 
   getState(): {
@@ -121,11 +150,10 @@ class PrivatBankSyncService {
     token: string;
     meta: PrivatBankStoredMeta;
   } {
-    const token = this.getToken();
     const meta = readMeta();
     return {
-      connected: Boolean(token.trim()) && meta.accounts.length > 0,
-      token,
+      connected: this.hasLegacyOrVaultFlag(meta) && meta.accounts.length > 0,
+      token: '',
       meta,
     };
   }
@@ -151,6 +179,7 @@ class PrivatBankSyncService {
     } catch {
       // ignore storage failures
     }
+    void secureSecretStore.delete(SECRET_KEYS.privatbankToken).catch(() => {});
   }
 
   async saveTokenAndConnect(token: string, optionalIban = ''): Promise<PrivatBankStoredMeta> {
@@ -179,9 +208,15 @@ class PrivatBankSyncService {
         selectedAccountIds,
         syncDays: prevMeta.syncDays,
         lastSyncAt: prevMeta.lastSyncAt,
+        hasStoredToken: true,
       };
 
-      localStorage.setItem(TOKEN_KEY, trimmed);
+      await secureSecretStore.set(SECRET_KEYS.privatbankToken, trimmed);
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+      } catch {
+        // ignore storage failures
+      }
       writeMeta(next);
       return next;
     } catch (err) {
@@ -231,10 +266,10 @@ class PrivatBankSyncService {
     options: PrivatSyncRunOptions
   ): Promise<PrivatBankSyncResult> {
     const { days: daysOverride, signal, onProgress, onChunkSaved } = options;
-    const token = this.getToken().trim();
+    const hasToken = await this.migrateLegacyToken();
     let meta = readMeta();
 
-    if (!token) {
+    if (!hasToken) {
       throw new Error('PrivatBank не подключён. Укажите токен в Настройках.');
     }
     if (targetIds.length === 0) {
@@ -242,7 +277,7 @@ class PrivatBankSyncService {
     }
 
     try {
-      const fresh = await privatBankConnector.fetchClientAccounts(token, meta.optionalIban);
+      const fresh = await privatBankConnector.fetchClientAccounts(undefined, meta.optionalIban);
       if (fresh.accounts.length > 0) {
         meta = { ...meta, clientName: fresh.clientName, accounts: fresh.accounts };
         writeMeta(meta);
@@ -316,7 +351,7 @@ class PrivatBankSyncService {
         });
 
         const statement = await privatBankConnector.fetchTransactions(
-          { providerId: 'privatbank', apiToken: token },
+          { providerId: 'privatbank' },
           pbAcc.externalId,
           new Date(chunk.fromMs).toISOString(),
           new Date(chunk.toMs).toISOString(),
@@ -325,7 +360,7 @@ class PrivatBankSyncService {
 
         await dbClient.withWriteLock(async () => {
           const hashes = statement.map((tx) => `privat:${pbAcc.externalId}:${tx.externalId}`);
-          const existingHashes = await transactionRepository.findExistingImportHashes(hashes);
+          const existingHashes = await transactionRepository.findExistingImportHashes(hashes, true);
 
           for (const tx of statement) {
             const hash = `privat:${pbAcc.externalId}:${tx.externalId}`;
@@ -350,6 +385,8 @@ class PrivatBankSyncService {
               occurred_at: tx.occurredAt,
               description: tx.description,
               import_hash: hash,
+              source: 'privatbank',
+              category_source: categoryId ? 'rule' : null,
             });
             existingHashes.add(hash);
             importedCount++;

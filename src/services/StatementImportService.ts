@@ -173,7 +173,7 @@ class StatementImportService {
     }
 
     const validHashes = preliminary.filter((p) => !p.rawError && p.importHash).map((p) => p.importHash);
-    const existingHashes = await transactionRepository.findExistingImportHashes(validHashes);
+    const existingHashes = await transactionRepository.findExistingImportHashes(validHashes, true);
     const seenInFile = new Set<string>();
 
     return preliminary.map((item) => {
@@ -214,6 +214,8 @@ class StatementImportService {
         description: row.description,
         import_hash: row.importHash,
         import_batch_id: batch.id,
+        source: 'import',
+        category_source: row.categoryId ? 'rule' : null,
       });
     }
 

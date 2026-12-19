@@ -16,6 +16,9 @@ const require = createRequire(import.meta.url);
 function createFixture() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(resolve(root, 'src/db/migrations/001_initial_schema.sql'), 'utf8'));
+  sqlite.exec(readFileSync(resolve(root, 'src/db/migrations/002_notes_and_links.sql'), 'utf8'));
+  sqlite.exec(readFileSync(resolve(root, 'src/db/migrations/003_rules_is_active.sql'), 'utf8'));
+  sqlite.exec(readFileSync(resolve(root, 'src/db/migrations/004_transaction_details.sql'), 'utf8'));
   const bindings = (values) => Object.fromEntries(values.map((value, index) => [`$${index + 1}`, value]));
   const bridge = {
     async select(query, values = []) { return sqlite.prepare(query).all(bindings(values)); },
@@ -174,4 +177,153 @@ test('monobank enforces 60s cooldown from SQLite monobank_last_synced_at and Pri
   const allowed = await monobankSyncService.canSyncNow();
   assert.equal(allowed.allowed, true);
   assert.equal(allowed.waitSec, 0);
+});
+
+test('findFiltered applies type filter in SQL before LIMIT 60', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, transactionRepository, sqlite } = fixture;
+  const account = await accountRepository.create({ name: 'Main', type: 'card', currency: 'UAH' });
+
+  await transactionRepository.create(
+    transaction(account, {
+      type: 'income',
+      amount: 15000,
+      occurred_at: '2026-12-01T10:00:00.000Z',
+      description: 'Salary',
+    })
+  );
+
+  const insert = sqlite.prepare(`INSERT INTO transactions
+    (id, account_id, type, amount, currency, occurred_at, description, created_at, updated_at, sync_status)
+    VALUES (?, ?, 'expense', 50, 'UAH', ?, 'Coffee', '2026-12-17', '2026-12-17', 'pending')`);
+  sqlite.exec('BEGIN');
+  for (let i = 0; i < 65; i += 1) {
+    const day = String(2 + (i % 20)).padStart(2, '0');
+    insert.run(`exp-${i}`, account.id, `2026-12-${day}T12:00:00.000Z`);
+  }
+  sqlite.exec('COMMIT');
+
+  const unfiltered = await transactionRepository.findFiltered({ limit: 60 });
+  assert.equal(unfiltered.length, 60);
+  assert.ok(unfiltered.every((tx) => tx.type === 'expense'));
+
+  const incomes = await transactionRepository.findFiltered({ type: 'income', limit: 60 });
+  assert.equal(incomes.length, 1);
+  assert.equal(incomes[0].description, 'Salary');
+});
+
+test('bank legacy plaintext tokens migrate out of localStorage', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { localStorageMock, monobankSyncService, customBanksService } = fixture;
+
+  localStorageMock.setItem('lifeos_monobank_token', 'u_legacy_mono_secret');
+  const hasMono = await monobankSyncService.migrateLegacyToken();
+  assert.equal(hasMono, true);
+  assert.equal(localStorageMock.getItem('lifeos_monobank_token'), null);
+  assert.equal(monobankSyncService.getToken(), '');
+
+  localStorageMock.setItem(
+    'lifeos_custom_banks_v1',
+    JSON.stringify([
+      {
+        id: 'cb-1',
+        name: 'Wise',
+        mode: 'rest_api',
+        currency: 'USD',
+        apiUrl: 'https://api.wise.com/v1/profiles',
+        apiToken: 'wise_secret_token_999',
+        createdAt: '2026-12-19T10:00:00.000Z',
+      },
+    ])
+  );
+  await customBanksService.migrateLegacyTokens();
+  const savedRaw = localStorageMock.getItem('lifeos_custom_banks_v1');
+  assert.ok(savedRaw);
+  assert.equal(savedRaw.includes('wise_secret_token_999'), false);
+  const parsed = JSON.parse(savedRaw);
+  assert.equal(parsed[0].apiToken, undefined);
+  assert.equal(parsed[0].hasToken, true);
+});
+
+test('transaction update guards bank provenance, tombstones block re-import, and bulk triage works', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.sqlite.close());
+  const { accountRepository, categoryRepository, transactionRepository } = fixture;
+
+  const acc = await accountRepository.create({ name: 'Mono', type: 'card', currency: 'UAH' });
+  const food = await categoryRepository.create({ name: 'Groceries', type: 'expense' });
+  const incomeCat = await categoryRepository.create({ name: 'Salary', type: 'income' });
+
+  const manual = await transactionRepository.create(
+    transaction(acc, { description: 'Cash coffee', amount: 80, source: 'manual' })
+  );
+  await transactionRepository.update(manual.id, {
+    description: 'Specialty coffee',
+    amount: 95,
+    category_id: food.id,
+  });
+  const updatedManual = await transactionRepository.findByIdWithMeta(manual.id);
+  assert.equal(updatedManual.description, 'Specialty coffee');
+  assert.equal(updatedManual.amount, 95);
+  assert.equal(updatedManual.category_id, food.id);
+  assert.equal(updatedManual.category_source, 'manual');
+
+  // Category type mismatch rejected
+  await assert.rejects(
+    transactionRepository.update(manual.id, { category_id: incomeCat.id })
+  );
+
+  // Bank transaction blocks amount/date edits but allows description & category
+  const bank1 = await transactionRepository.create(
+    transaction(acc, {
+      description: 'Посад №1',
+      amount: 56.9,
+      source: 'monobank',
+      mcc: 5411,
+      import_hash: 'mono:0:posad1',
+    })
+  );
+  const bank2 = await transactionRepository.create(
+    transaction(acc, {
+      description: 'Посад №2',
+      amount: 102.8,
+      source: 'monobank',
+      mcc: 5411,
+      import_hash: 'mono:0:posad2',
+    })
+  );
+
+  await assert.rejects(transactionRepository.update(bank1.id, { amount: 999 }));
+  await assert.rejects(
+    transactionRepository.update(bank1.id, { occurred_at: '2026-12-01T00:00:00.000Z' })
+  );
+  await transactionRepository.update(bank1.id, { description: 'Посад (дом)', category_id: food.id });
+  const updatedBank1 = await transactionRepository.findByIdWithMeta(bank1.id);
+  assert.equal(updatedBank1.description, 'Посад (дом)');
+  assert.equal(updatedBank1.mcc, 5411);
+  assert.equal(updatedBank1.category_id, food.id);
+
+  // Similar uncategorized + bulkSetCategory + countUncategorized + pagination
+  assert.equal(await transactionRepository.countUncategorized(), 1);
+  const similar = await transactionRepository.findSimilarUncategorizedIds('Посад', 'expense', bank1.id);
+  assert.deepEqual(similar, [bank2.id]);
+  const bulkCount = await transactionRepository.bulkSetCategory(similar, food.id, 'rule');
+  assert.equal(bulkCount, 1);
+  assert.equal(await transactionRepository.countUncategorized(), 0);
+  const page2 = await transactionRepository.findFiltered({ limit: 1, offset: 1 });
+  assert.equal(page2.length, 1);
+
+  // Soft-deleted bank transaction remains a tombstone for bank sync (includeDeleted = true)
+  await transactionRepository.softDelete(bank2.id);
+  const activeHashes = await transactionRepository.findExistingImportHashes(['mono:0:posad2'], false);
+  const tombstoneHashes = await transactionRepository.findExistingImportHashes(['mono:0:posad2'], true);
+  assert.equal(activeHashes.has('mono:0:posad2'), false);
+  assert.equal(tombstoneHashes.has('mono:0:posad2'), true);
+
+  // Deleting an entire account clears import_hash so reconnecting it can re-import history
+  await accountRepository.softDeleteWithTransactions(acc.id);
+  const afterAccDelete = await transactionRepository.findExistingImportHashes(['mono:0:posad1'], true);
+  assert.equal(afterAccDelete.has('mono:0:posad1'), false);
 });

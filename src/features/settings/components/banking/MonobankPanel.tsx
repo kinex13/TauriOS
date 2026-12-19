@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { Eye, EyeOff, KeyRound, Landmark, RefreshCw, Unplug } from 'lucide-react';
 import { getIntlLocale, tr } from '../../../../app/i18n';
 import { BentoCard } from '../../../../components/bento/BentoCard';
+import { SoftModal } from '../../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../../components/ui/SoftSelect';
 import { ExternalBankAccount } from '../../../../services/banking/BankConnector';
 import {
@@ -127,6 +128,7 @@ export function useMonobankSettingsController(callbacks: {
       callbacks.onError(null);
       try {
         const nextMeta = await monobankSyncService.saveTokenAndConnect(monoTokenInput);
+        setMonoTokenInput('');
         setMonoMeta(nextMeta);
         refreshMonobankState();
         callbacks.onNotify(
@@ -216,6 +218,7 @@ export const MonobankConnectionCard: React.FC<{ ctrl: MonobankSharedController }
   const locale = useUIStore((s) => s.locale);
   const monobank = useFinanceStore((s) => s.monobank);
   const cancelMonobankSync = useFinanceStore((s) => s.cancelMonobankSync);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -274,7 +277,15 @@ export const MonobankConnectionCard: React.FC<{ ctrl: MonobankSharedController }
               type={ctrl.showMonoToken ? 'text' : 'password'}
               value={ctrl.monoTokenInput}
               onChange={(e) => ctrl.setMonoTokenInput(e.target.value)}
-              placeholder="u..."
+              placeholder={
+                monobank.connected && !ctrl.monoTokenInput
+                  ? t(
+                      'Stored in Windows DPAPI vault (paste new to replace)',
+                      'Сохранено в Windows DPAPI (вставьте новый для замены)',
+                      'Збережено у Windows DPAPI (вставте новий для заміни)'
+                    )
+                  : 'u...'
+              }
               className="w-full h-10 rounded-xl bg-inset border border-line pl-8 pr-9 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
             />
             <button
@@ -385,16 +396,16 @@ export const MonobankConnectionCard: React.FC<{ ctrl: MonobankSharedController }
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
             <span>
-              {ctrl.monoMeta.lastSyncAt
+              {monobank.lastSyncAt ?? ctrl.monoMeta.lastSyncAt
                 ? `${t('Last sync:', 'Последняя синхронизация:', 'Остання синхронізація:')} ${format(
-                    new Date(ctrl.monoMeta.lastSyncAt),
+                    new Date((monobank.lastSyncAt ?? ctrl.monoMeta.lastSyncAt)!),
                     'dd.MM · HH:mm'
                   )}`
                 : t('Not synced yet', 'Ещё не синхронизировано', 'Ще не синхронізовано')}
             </span>
             <button
               type="button"
-              onClick={ctrl.handleDisconnectMonobank}
+              onClick={() => setConfirmDisconnect(true)}
               className="inline-flex items-center gap-1 text-danger hover:underline"
             >
               <Unplug className="w-3 h-3" />
@@ -403,6 +414,42 @@ export const MonobankConnectionCard: React.FC<{ ctrl: MonobankSharedController }
           </div>
         </div>
       )}
+
+      <SoftModal
+        open={confirmDisconnect}
+        onClose={() => setConfirmDisconnect(false)}
+        title={t('Disconnect Monobank?', 'Отключить Monobank?', 'Відключити Monobank?')}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-muted">
+            {t(
+              'The API token will be removed from Windows DPAPI vault. Existing transactions stay in SQLite.',
+              'Токен API будет удалён из Windows DPAPI. Существующие операции останутся в SQLite.',
+              'Токен API буде видалено з Windows DPAPI. Наявні операції залишаться в SQLite.'
+            )}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDisconnect(false)}
+              className="px-3.5 py-1.5 rounded-xl bg-inset border border-line text-xs text-ink"
+            >
+              {t('Cancel', 'Отмена', 'Скасувати')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDisconnect(false);
+                ctrl.handleDisconnectMonobank();
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-danger text-white text-xs font-medium hover:opacity-90"
+            >
+              {t('Disconnect', 'Отключить', 'Відключити')}
+            </button>
+          </div>
+        </div>
+      </SoftModal>
     </BentoCard>
   );
 });

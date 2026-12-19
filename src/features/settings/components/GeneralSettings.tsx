@@ -166,11 +166,12 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                   {t('Display currency', 'Валюта отчётов', 'Валюта звітів')}
                 </span>
               </div>
-              <div className="inline-flex rounded-full bg-inset border border-line p-1 text-xs">
+              <div role="group" aria-label={t('Display currency', 'Валюта отчётов', 'Валюта звітів')} className="inline-flex rounded-full bg-inset border border-line p-1 text-xs">
                 {SUPPORTED_DISPLAY_CURRENCIES.map((curr) => (
                   <button
                     key={curr}
                     type="button"
+                    aria-pressed={displayCurrency === curr}
                     onClick={() => setDisplayCurrency(curr)}
                     className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
                       displayCurrency === curr ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
@@ -345,10 +346,10 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
               <input
                 type="range"
                 min={0}
-                max={24}
+                max={16}
                 step={1}
                 disabled={backdrop.preset === 'solid'}
-                value={backdrop.blur}
+                value={Math.min(16, backdrop.blur)}
                 onChange={(e) => updateBackdrop({ blur: Number(e.target.value) })}
                 className="w-full accent-emerald-500 cursor-pointer"
               />
@@ -433,10 +434,10 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                 <input
                   type="range"
                   min={0}
-                  max={80}
+                  max={38}
                   step={2}
                   disabled={backdrop.preset === 'solid'}
-                  value={backdrop.cardTransparency}
+                  value={Math.min(38, backdrop.cardTransparency)}
                   onChange={(e) => updateBackdrop({ cardTransparency: Number(e.target.value) })}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
@@ -450,10 +451,10 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                 <input
                   type="range"
                   min={0}
-                  max={80}
+                  max={76}
                   step={2}
                   disabled={backdrop.preset === 'solid'}
-                  value={backdrop.railTransparency}
+                  value={Math.min(76, backdrop.railTransparency)}
                   onChange={(e) => updateBackdrop({ railTransparency: Number(e.target.value) })}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
@@ -468,10 +469,10 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
               <input
                 type="range"
                 min={0}
-                max={28}
+                max={20}
                 step={1}
                 disabled={backdrop.preset === 'solid'}
-                value={backdrop.cardBlur}
+                value={Math.min(20, backdrop.cardBlur)}
                 onChange={(e) => updateBackdrop({ cardBlur: Number(e.target.value) })}
                 className="w-full accent-emerald-500 cursor-pointer"
               />

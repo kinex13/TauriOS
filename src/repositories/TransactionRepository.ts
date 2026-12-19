@@ -1,9 +1,12 @@
 import { dbClient } from '../db/client';
+import { nowUtcIso } from '../types/common';
 import {
+  CategorySource,
   CreateTransactionInput,
   ImportBatch,
   Transaction,
   TransactionWithMeta,
+  UpdateTransactionInput,
 } from '../types/finance';
 import { BaseRepository } from './BaseRepository';
 import { accountRepository } from './AccountRepository';
@@ -15,9 +18,16 @@ export interface TransactionFilter {
   currency?: string;
   accountId?: string;
   categoryId?: string;
+  /** Only expense/income rows that have no category yet. */
+  uncategorized?: boolean;
   type?: 'income' | 'expense' | 'transfer';
   search?: string;
   limit?: number | null; // null reads the complete result for analytics
+  offset?: number;
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 class ImportBatchRepository extends BaseRepository<ImportBatch> {
@@ -98,14 +108,19 @@ class TransactionRepository extends BaseRepository<Transaction> {
       description: (input.description ?? '').trim(),
       import_hash: input.import_hash ?? null,
       import_batch_id: input.import_batch_id ?? null,
+      source: input.source ?? 'manual',
+      mcc: input.mcc ?? null,
+      category_source:
+        input.type === 'transfer' || !input.category_id ? null : input.category_source ?? 'manual',
     };
 
     await dbClient.execute(
       `INSERT INTO transactions (
         id, account_id, to_account_id, category_id, type, amount, currency,
         occurred_at, description, import_hash, import_batch_id,
+        source, mcc, category_source,
         created_at, updated_at, deleted_at, sync_status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         tx.id,
         tx.account_id,
@@ -118,6 +133,9 @@ class TransactionRepository extends BaseRepository<Transaction> {
         tx.description,
         tx.import_hash,
         tx.import_batch_id,
+        tx.source,
+        tx.mcc,
+        tx.category_source,
         tx.created_at,
         tx.updated_at,
         tx.deleted_at,
@@ -125,6 +143,123 @@ class TransactionRepository extends BaseRepository<Transaction> {
       ]
     );
     return tx;
+  }
+
+  /**
+   * Edits a transaction. Amount/date are writable only for manual entries — for bank/import rows
+   * the bank statement stays the source of truth. Callers batching several writes must wrap them
+   * in dbClient.withWriteLock themselves (the lock is not re-entrant).
+   */
+  async update(id: string, patch: UpdateTransactionInput): Promise<void> {
+    const existing = await this.findById(id);
+    if (!existing) throw new Error('Transaction not found.');
+    const isManual = (existing.source ?? 'manual') === 'manual';
+
+    const fields: string[] = [];
+    const values: unknown[] = [];
+    let idx = 1;
+
+    if (patch.description !== undefined) {
+      fields.push(`description = $${idx++}`);
+      values.push(patch.description.trim());
+    }
+
+    if (patch.category_id !== undefined) {
+      if (patch.category_id !== null) {
+        if (existing.type === 'transfer') throw new Error('Transfers cannot have a category.');
+        const rows = await dbClient.select<{ type: string }>(
+          `SELECT type FROM categories WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+          [patch.category_id]
+        );
+        if (!rows[0]) throw new Error('Category not found.');
+        if (rows[0].type !== existing.type) {
+          throw new Error('Category type must match the transaction type.');
+        }
+      }
+      fields.push(`category_id = $${idx++}`);
+      values.push(patch.category_id);
+      const source: CategorySource | null =
+        patch.category_id === null ? null : patch.category_source ?? 'manual';
+      fields.push(`category_source = $${idx++}`);
+      values.push(source);
+    }
+
+    if (patch.amount !== undefined) {
+      if (!isManual) throw new Error('Imported transactions are read-only for amount.');
+      if (!Number.isFinite(patch.amount) || patch.amount <= 0) {
+        throw new Error('Transaction amount must be greater than zero.');
+      }
+      fields.push(`amount = $${idx++}`);
+      values.push(patch.amount);
+    }
+
+    if (patch.occurred_at !== undefined) {
+      if (!isManual) throw new Error('Imported transactions are read-only for date.');
+      fields.push(`occurred_at = $${idx++}`);
+      values.push(patch.occurred_at);
+    }
+
+    if (fields.length === 0) return;
+
+    fields.push(`updated_at = $${idx++}`);
+    values.push(nowUtcIso());
+    fields.push(`sync_status = $${idx++}`);
+    values.push('pending');
+    values.push(id);
+
+    await dbClient.execute(
+      `UPDATE transactions SET ${fields.join(', ')} WHERE id = $${idx} AND deleted_at IS NULL`,
+      values
+    );
+  }
+
+  /** Sets one category on many transactions of the matching type (transfers are skipped). */
+  async bulkSetCategory(
+    ids: string[],
+    categoryId: string | null,
+    source: CategorySource = 'manual'
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const now = nowUtcIso();
+    const chunkSize = 200;
+    let affected = 0;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const placeholders = chunk.map((_, n) => `$${n + 4}`).join(', ');
+      const typeGuard =
+        categoryId === null ? '' : `AND type = (SELECT type FROM categories WHERE id = $1)`;
+      const res = await dbClient.execute(
+        `UPDATE transactions
+         SET category_id = $1, category_source = $2, updated_at = $3, sync_status = 'pending'
+         WHERE id IN (${placeholders}) AND deleted_at IS NULL AND type != 'transfer' ${typeGuard}`,
+        [categoryId, categoryId === null ? null : source, now, ...chunk]
+      );
+      affected += res.rowsAffected;
+    }
+    return affected;
+  }
+
+  /** Ids of uncategorized transactions whose description contains the keyword (case-insensitive). */
+  async findSimilarUncategorizedIds(
+    keyword: string,
+    type: 'income' | 'expense',
+    excludeId?: string
+  ): Promise<string[]> {
+    const kw = keyword.trim();
+    if (kw.length < 2) return [];
+    const params: unknown[] = [`%${escapeLike(kw)}%`, type];
+    let extra = '';
+    if (excludeId) {
+      params.push(excludeId);
+      extra = 'AND id != $3';
+    }
+    const rows = await dbClient.select<{ id: string }>(
+      `SELECT id FROM transactions
+       WHERE deleted_at IS NULL AND category_id IS NULL AND type = $2
+         AND lower(description) LIKE lower($1) ESCAPE '\\' ${extra}`,
+      params
+    );
+    return rows.map((r) => r.id);
   }
 
   async findFiltered(filter: TransactionFilter = {}): Promise<TransactionWithMeta[]> {
@@ -157,16 +292,24 @@ class TransactionRepository extends BaseRepository<Transaction> {
       clauses.push(`t.category_id = $${idx++}`);
       params.push(filter.categoryId);
     }
+    if (filter.uncategorized) {
+      clauses.push(`t.category_id IS NULL AND t.type != 'transfer'`);
+    }
     if (filter.type) {
       clauses.push(`t.type = $${idx++}`);
       params.push(filter.type);
     }
     if (filter.search && filter.search.trim()) {
-      clauses.push(`lower(t.description) LIKE lower($${idx++})`);
-      params.push(`%${filter.search.trim()}%`);
+      clauses.push(`lower(t.description) LIKE lower($${idx++}) ESCAPE '\\'`);
+      params.push(`%${escapeLike(filter.search.trim())}%`);
     }
 
-    const limitSql = filter.limit === null ? '' : `LIMIT ${Number.isFinite(filter.limit) ? Math.max(1, Math.floor(filter.limit!)) : 500}`;
+    const limitSql =
+      filter.limit === null
+        ? ''
+        : `LIMIT ${Number.isFinite(filter.limit) ? Math.max(1, Math.floor(filter.limit!)) : 500}${
+            filter.offset && filter.offset > 0 ? ` OFFSET ${Math.floor(filter.offset)}` : ''
+          }`;
 
     return dbClient.select<TransactionWithMeta>(
       `SELECT
@@ -175,7 +318,10 @@ class TransactionRepository extends BaseRepository<Transaction> {
         a2.name AS to_account_name,
         c.name AS category_name,
         c.color AS category_color,
-        c.icon AS category_icon
+        c.icon AS category_icon,
+        EXISTS(
+          SELECT 1 FROM notes n WHERE n.linked_transaction_id = t.id AND n.deleted_at IS NULL
+        ) AS has_note
        FROM transactions t
        LEFT JOIN accounts a ON a.id = t.account_id
        LEFT JOIN accounts a2 ON a2.id = t.to_account_id
@@ -187,7 +333,11 @@ class TransactionRepository extends BaseRepository<Transaction> {
     );
   }
 
-  async findExistingImportHashes(hashes: string[]): Promise<Set<string>> {
+  /**
+   * Existing import hashes. Bank syncs pass includeDeleted=true so a transaction the user deleted
+   * is never silently re-imported on the next sync (soft-deleted rows act as tombstones).
+   */
+  async findExistingImportHashes(hashes: string[], includeDeleted = false): Promise<Set<string>> {
     const set = new Set<string>();
     if (hashes.length === 0) return set;
 
@@ -197,7 +347,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       const placeholders = chunk.map((_, idx) => `$${idx + 1}`).join(', ');
       const rows = await dbClient.select<{ import_hash: string }>(
         `SELECT import_hash FROM transactions
-         WHERE import_hash IN (${placeholders}) AND deleted_at IS NULL`,
+         WHERE import_hash IN (${placeholders}) ${includeDeleted ? '' : 'AND deleted_at IS NULL'}`,
         chunk
       );
       for (const r of rows) {
@@ -205,6 +355,37 @@ class TransactionRepository extends BaseRepository<Transaction> {
       }
     }
     return set;
+  }
+
+  async countUncategorized(): Promise<number> {
+    const rows = await dbClient.select<{ cnt: number }>(
+      `SELECT COUNT(*) AS cnt FROM transactions
+       WHERE deleted_at IS NULL AND category_id IS NULL AND type != 'transfer'`
+    );
+    return rows[0]?.cnt ?? 0;
+  }
+
+  async findByIdWithMeta(id: string): Promise<TransactionWithMeta | null> {
+    const rows = await dbClient.select<TransactionWithMeta>(
+      `SELECT
+        t.*,
+        a.name AS account_name,
+        a2.name AS to_account_name,
+        c.name AS category_name,
+        c.color AS category_color,
+        c.icon AS category_icon,
+        EXISTS(
+          SELECT 1 FROM notes n WHERE n.linked_transaction_id = t.id AND n.deleted_at IS NULL
+        ) AS has_note
+       FROM transactions t
+       LEFT JOIN accounts a ON a.id = t.account_id
+       LEFT JOIN accounts a2 ON a2.id = t.to_account_id
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.id = $1 AND t.deleted_at IS NULL
+       LIMIT 1`,
+      [id]
+    );
+    return rows[0] ?? null;
   }
 }
 
