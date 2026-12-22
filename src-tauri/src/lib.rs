@@ -79,7 +79,10 @@ pub fn validate_telegram_request(token: &str, method: &str, query: &str) -> Resu
     }
     let q = query.trim();
     if q.is_empty() {
-        Ok(format!("https://api.telegram.org/bot{}/{}", trimmed, method))
+        Ok(format!(
+            "https://api.telegram.org/bot{}/{}",
+            trimmed, method
+        ))
     } else {
         Ok(format!(
             "https://api.telegram.org/bot{}/{}?{}",
@@ -160,8 +163,7 @@ pub async fn vacuum_sqlite_backup_to(db_file: &Path, destination: &Path) -> Resu
     if !db_file.exists() {
         return Err("Файл базы данных еще не создан".into());
     }
-    let canonical_db = std::fs::canonicalize(db_file)
-        .unwrap_or_else(|_| db_file.to_path_buf());
+    let canonical_db = std::fs::canonicalize(db_file).unwrap_or_else(|_| db_file.to_path_buf());
     let canonical_dest = if destination.exists() {
         std::fs::canonicalize(destination).unwrap_or_else(|_| destination.to_path_buf())
     } else if let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) {
@@ -384,7 +386,10 @@ async fn fetch_exchange_rates() -> Result<String, String> {
         .await
         .map_err(|e| format!("FX read error: {}", e))?;
 
-    Ok(format!("{{\"source\":\"PrivatBank\",\"data\":{}}}", body.trim()))
+    Ok(format!(
+        "{{\"source\":\"PrivatBank\",\"data\":{}}}",
+        body.trim()
+    ))
 }
 
 #[tauri::command]
@@ -511,9 +516,7 @@ async fn messenger_http_request(
         if let Some(ref sk) = secret_key {
             if let Ok(dir) = secure_store::app_vault_dir(&app) {
                 if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
-                    val = if hdr.eq_ignore_ascii_case("Authorization")
-                        && !stored.contains(' ')
-                    {
+                    val = if hdr.eq_ignore_ascii_case("Authorization") && !stored.contains(' ') {
                         format!("Bearer {}", stored)
                     } else {
                         stored
@@ -527,9 +530,7 @@ async fn messenger_http_request(
     }
 
     if let Some(payload) = body {
-        req = req
-            .header("Content-Type", "application/json")
-            .body(payload);
+        req = req.header("Content-Type", "application/json").body(payload);
     }
 
     let resp = req
@@ -580,9 +581,7 @@ async fn messenger_fetch_qr(
         if let Some(ref sk) = secret_key {
             if let Ok(dir) = secure_store::app_vault_dir(&app) {
                 if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
-                    val = if hdr.eq_ignore_ascii_case("Authorization")
-                        && !stored.contains(' ')
-                    {
+                    val = if hdr.eq_ignore_ascii_case("Authorization") && !stored.contains(' ') {
                         format!("Bearer {}", stored)
                     } else {
                         stored
@@ -634,20 +633,113 @@ async fn messenger_fetch_qr(
     })
 }
 
+#[tauri::command]
+async fn runtime_probe(app: AppHandle, profile: String, phase: String) -> Result<(), String> {
+    if !profile.starts_with("com.lifeos.smoke.")
+        || app.config().identifier != profile
+        || app
+            .path()
+            .app_config_dir()
+            .map_err(|_| "profile")?
+            .file_name()
+            != Some(std::ffi::OsStr::new(&profile))
+    {
+        return Err("profile mismatch".into());
+    }
+    let window = app.get_webview_window("main").ok_or("main window")?;
+    match phase.as_str() {
+        "check" => {}
+        "close" => {
+            if !app
+                .path()
+                .app_config_dir()
+                .map_err(|_| "profile")?
+                .join("probe.ok")
+                .exists()
+            {
+                secure_store::secret_set(app.clone(), "probe".into(), "fixture".into())?;
+            }
+            if secure_store::secret_get(app.clone(), "probe".into())?.as_deref() != Some("fixture")
+            {
+                return Err("vault".into());
+            }
+            window.close().map_err(|_| "close")?;
+        }
+        "restore" => {
+            if window.is_visible().map_err(|_| "visibility")? {
+                return Err("tray".into());
+            }
+            window.show().map_err(|_| "restore")?;
+        }
+        "done" => {
+            if !window.is_visible().map_err(|_| "visibility")?
+                || notifications::STARTS.load(std::sync::atomic::Ordering::SeqCst) != 1
+            {
+                return Err("scheduler or window".into());
+            }
+            std::fs::write(
+                app.path()
+                    .app_config_dir()
+                    .map_err(|_| "dir")?
+                    .join("probe.ok"),
+                "IPC SQLite DPAPI tray scheduler OK",
+            )
+            .map_err(|_| "marker")?;
+            app.exit(0);
+        }
+        _ => app.exit(1),
+    }
+    Ok(())
+}
+
+// SQLx fingerprints the bytes of each script. Older Windows checkouts embedded CRLF.
+// Select only exact historical variants and leave the migration ledger untouched.
+async fn profile_migrations(path: &Path) -> Result<Vec<Migration>, sqlx::Error> {
+    use sha2::{Digest, Sha384};
+    use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
+    let mut scripts = migrations_list();
+    if !path.try_exists()? {
+        return Ok(scripts);
+    }
+    let options = SqliteConnectOptions::new().filename(path).read_only(true);
+    let mut connection = SqliteConnection::connect_with(&options).await?;
+    if sqlx::query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'")
+        .fetch_optional(&mut connection)
+        .await?
+        .is_some()
+    {
+        let applied = sqlx::query_as::<_, (i64, Vec<u8>)>(
+            "SELECT version,checksum FROM _sqlx_migrations WHERE success=1",
+        )
+        .fetch_all(&mut connection)
+        .await?;
+        for migration in &mut scripts {
+            let Some((_, sum)) = applied.iter().find(|(v, _)| *v == migration.version) else {
+                continue;
+            };
+            if Sha384::digest(migration.sql).to_vec() == *sum {
+                continue;
+            }
+            let crlf = migration.sql.replace("\r\n", "\n").replace('\n', "\r\n");
+            if Sha384::digest(&crlf).to_vec() == *sum {
+                // The plugin requires static strings. Allocate once per historical script at startup.
+                migration.sql = Box::leak(crlf.into_boxed_str());
+            }
+        }
+    }
+    connection.close().await?;
+    Ok(scripts)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let migrations = migrations_list();
-
     tauri::Builder::default()
-        .plugin(
-            tauri_plugin_sql::Builder::default()
-                .add_migrations(DB_NAME, migrations)
-                .build(),
-        )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            runtime_probe,
+            notifications::reminder_failures,
             get_db_path,
             backup_database,
             monobank_get,
@@ -689,14 +781,22 @@ pub fn run() {
             attachments::attachment_delete_local
         ])
         .setup(|app| {
+            let path = app.path().app_config_dir()?.join("life_organizer.db");
+            let migrations = tauri::async_runtime::block_on(profile_migrations(&path))?;
+            app.handle().plugin(
+                tauri_plugin_sql::Builder::default()
+                    .add_migrations(DB_NAME, migrations)
+                    .build(),
+            )?;
+
             // System tray setup so reminders continue firing in the background
-            let show_item = MenuItem::with_id(app, "show", "Открыть Tauri OS", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Открыть TauriOS", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Tauri OS — Органайзер жизни и финансов")
+                .tooltip("TauriOS — Органайзер жизни и финансов")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -751,6 +851,46 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_profile_selects_exact_crlf_only_and_preserves_the_ledger() {
+        use sha2::{Digest, Sha384};
+        tauri::async_runtime::block_on(async {
+            let path = std::env::temp_dir().join(format!("migration-{}.db", rand::random::<u64>()));
+            let pool = sqlx::SqlitePool::connect_with(
+                sqlx::sqlite::SqliteConnectOptions::new()
+                    .filename(&path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+            let scripts = migrations_list();
+            let windows = scripts[0].sql.replace("\n", "\r\n");
+            sqlx::query(
+                "CREATE TABLE _sqlx_migrations(version INTEGER,checksum BLOB,success INTEGER)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO _sqlx_migrations VALUES(1,?,1),(2,?,1)")
+                .bind(Sha384::digest(&windows).to_vec())
+                .bind(vec![1u8])
+                .execute(&pool)
+                .await
+                .unwrap();
+            let selected = profile_migrations(&path).await.unwrap();
+            assert_eq!(selected[0].sql, windows);
+            assert_eq!(selected[1].sql, scripts[1].sql);
+            let sums: Vec<Vec<u8>> =
+                sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations ORDER BY version")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(sums, vec![Sha384::digest(&windows).to_vec(), vec![1u8]]);
+            pool.close().await;
+            std::fs::remove_file(path).unwrap();
+        });
+    }
 
     #[test]
     fn monobank_path_whitelist_allows_valid_and_rejects_ssrf() {
@@ -855,10 +995,7 @@ mod tests {
 
     #[test]
     fn backup_file_to_validates_missing_source_and_copies_bytes() {
-        let dir = std::env::temp_dir().join(format!(
-            "tauri_os_backup_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("tauri_os_backup_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -971,7 +1108,7 @@ mod tests {
 
             sqlx::query(
                 "INSERT INTO sync_state (id, provider, device_id, encryption_enabled, updated_at)
-                 VALUES ('default', 'google_drive', 'dev-1', 0, ?1)"
+                 VALUES ('default', 'google_drive', 'dev-1', 0, ?1)",
             )
             .bind(ts)
             .execute(&pool)
@@ -1014,7 +1151,10 @@ mod tests {
                 .connect_with(opts)
                 .await
                 .unwrap();
-            sqlx::query("PRAGMA journal_mode = WAL;").execute(&pool).await.unwrap();
+            sqlx::query("PRAGMA journal_mode = WAL;")
+                .execute(&pool)
+                .await
+                .unwrap();
             sqlx::query("CREATE TABLE items (id TEXT PRIMARY KEY, val TEXT);")
                 .execute(&pool)
                 .await
@@ -1028,7 +1168,10 @@ mod tests {
             assert_eq!(out, dest.to_string_lossy());
 
             let self_overwrite = vacuum_sqlite_backup_to(&src, &src).await;
-            assert!(self_overwrite.is_err(), "Must reject overwriting active DB file");
+            assert!(
+                self_overwrite.is_err(),
+                "Must reject overwriting active DB file"
+            );
 
             let dest_opts = notifications::build_sqlite_connect_options(&format!(
                 "sqlite:{}",

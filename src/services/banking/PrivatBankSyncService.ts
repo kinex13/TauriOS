@@ -198,8 +198,7 @@ class PrivatBankSyncService {
       const info = await privatBankConnector.fetchClientAccounts(trimmed, cleanIban);
       const validIds = new Set(info.accounts.map((a) => a.externalId));
       const preserved = prevMeta.selectedAccountIds.filter((id) => validIds.has(id));
-      const selectedAccountIds =
-        preserved.length > 0 ? preserved : info.accounts.map((a) => a.externalId);
+      const selectedAccountIds = preserved.length > 0 ? preserved : info.accounts.map((a) => a.externalId);
 
       const next: PrivatBankStoredMeta = {
         clientName: info.clientName,

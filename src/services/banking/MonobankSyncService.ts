@@ -71,9 +71,7 @@ const DEFAULT_META: MonobankStoredMeta = {
 
 function computePersistentCooldown(lastSyncAt: string | null, storedCooldown: number): number {
   const syncTs =
-    lastSyncAt && !Number.isNaN(Date.parse(lastSyncAt))
-      ? Date.parse(lastSyncAt) + COOLDOWN_MS
-      : 0;
+    lastSyncAt && !Number.isNaN(Date.parse(lastSyncAt)) ? Date.parse(lastSyncAt) + COOLDOWN_MS : 0;
   return Math.max(storedCooldown, syncTs);
 }
 
@@ -190,7 +188,8 @@ class MonobankSyncService {
   async hydrateCooldownFromDb(): Promise<{ lastSyncAt: string | null; cooldownUntil: number }> {
     const meta = readMeta();
     const dbIso = await this.readSqliteLastSyncedAt();
-    const metaTs = meta.lastSyncAt && !Number.isNaN(Date.parse(meta.lastSyncAt)) ? Date.parse(meta.lastSyncAt) : 0;
+    const metaTs =
+      meta.lastSyncAt && !Number.isNaN(Date.parse(meta.lastSyncAt)) ? Date.parse(meta.lastSyncAt) : 0;
     const dbTs = dbIso ? Date.parse(dbIso) : 0;
     const bestLastSyncAt = dbTs > metaTs ? dbIso : meta.lastSyncAt;
     const cooldownUntil = computePersistentCooldown(bestLastSyncAt, meta.cooldownUntil);
@@ -570,8 +569,7 @@ class MonobankSyncService {
 
             const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
             const matchedRuleCategory =
-              ruleCategoryId &&
-              activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
+              ruleCategoryId && activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
                 ? ruleCategoryId
                 : null;
             const categoryId = matchedRuleCategory ?? matchCategoryByMcc(tx.mcc, tx.type, activeCategories);

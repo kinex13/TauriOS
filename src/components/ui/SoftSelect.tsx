@@ -185,8 +185,8 @@ export function SoftSelect<T extends string = string>({
     variant === 'pill'
       ? 'h-8 px-3 rounded-[10px] bg-inset border border-line/80 text-[12px] text-muted hover:text-ink hover:border-line'
       : variant === 'compact'
-      ? 'h-7 px-2.5 rounded-lg bg-card border border-line text-[11.5px] text-ink hover:border-accent-ink/50'
-      : 'h-10 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent-ink/50';
+        ? 'h-7 px-2.5 rounded-lg bg-card border border-line text-[11.5px] text-ink hover:border-accent-ink/50'
+        : 'h-10 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent-ink/50';
 
   return (
     <>
@@ -207,10 +207,7 @@ export function SoftSelect<T extends string = string>({
         <span className="inline-flex items-center gap-2 min-w-0 truncate">
           {leadingIcon && <span className="shrink-0 text-muted">{leadingIcon}</span>}
           {selected?.dotColor && (
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: selected.dotColor }}
-            />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: selected.dotColor }} />
           )}
           <span className={`truncate ${selected ? '' : 'text-faint'}`}>
             {selected ? selected.label : placeholder}
@@ -280,7 +277,9 @@ export function SoftSelect<T extends string = string>({
                         <span className="truncate">{opt.label}</span>
                         {opt.hint && <span className="text-[11px] text-muted truncate">{opt.hint}</span>}
                       </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-accent-ink shrink-0" strokeWidth={2.4} />}
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 text-accent-ink shrink-0" strokeWidth={2.4} />
+                      )}
                     </button>
                   );
                 })}

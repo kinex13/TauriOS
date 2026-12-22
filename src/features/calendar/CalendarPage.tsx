@@ -15,29 +15,14 @@ import {
   subWeeks,
   addWeeks,
 } from 'date-fns';
-import {
-  Bell,
-  BellRing,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Repeat,
-  Trash2,
-} from 'lucide-react';
+import { Bell, BellRing, Check, ChevronLeft, ChevronRight, Plus, Repeat, Trash2 } from 'lucide-react';
 import { getDateFnsLocale, tr } from '../../app/i18n';
 import { usePreferences } from '../../app/LifeOSContext';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { SoftSelect } from '../../components/ui/SoftSelect';
 import { tagRepository, taskRepository } from '../../repositories/TaskRepository';
 import { taskService } from '../../services/TaskService';
-import {
-  RecurrenceRule,
-  ReminderOffsetUnit,
-  Tag,
-  TaskPriority,
-  TaskWithDetails,
-} from '../../types/tasks';
+import { RecurrenceRule, ReminderOffsetUnit, Tag, TaskPriority, TaskWithDetails } from '../../types/tasks';
 import { TaskDetailsSheet } from '../journal/components/TaskDetailsSheet';
 
 type CalendarView = 'month' | 'week' | 'year';
@@ -66,8 +51,8 @@ export const CalendarPage: React.FC = () => {
       locale === 'ru'
         ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
         : locale === 'uk'
-        ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
-        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
+          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     [locale]
   );
 
@@ -187,9 +172,7 @@ export const CalendarPage: React.FC = () => {
         priority: formPriority,
         recurrence_rule: formRecurrence,
         recurrence_end_date: formRecurrence !== 'none' && formRecurrenceEnd ? formRecurrenceEnd : null,
-        reminder: enableReminder
-          ? { offset_value: Math.max(1, offsetValue), offset_unit: offsetUnit }
-          : null,
+        reminder: enableReminder ? { offset_value: Math.max(1, offsetValue), offset_unit: offsetUnit } : null,
       });
 
       setFormTitle('');
@@ -212,7 +195,11 @@ export const CalendarPage: React.FC = () => {
     if (!mountedRef.current) return;
     setNotifStatus(
       ok
-        ? t('Test Windows notification sent!', 'Тестовое Windows-уведомление отправлено!', 'Тестове Windows-сповіщення надіслано!')
+        ? t(
+            'Test Windows notification sent!',
+            'Тестовое Windows-уведомление отправлено!',
+            'Тестове Windows-сповіщення надіслано!'
+          )
         : t(
             'Notifications are available in the Tauri desktop app (check Windows permissions).',
             'Уведомления доступны в десктопном приложении Tauri (проверьте разрешения Windows).',
@@ -258,13 +245,16 @@ export const CalendarPage: React.FC = () => {
     view === 'month'
       ? format(anchorDate, 'LLLL yyyy', { locale: dfLocale })
       : view === 'week'
-      ? `${format(dateRange.start, 'd MMM', { locale: dfLocale })} — ${format(dateRange.end, 'd MMM yyyy', { locale: dfLocale })}`
-      : `${t('Year ahead plan', 'План на год вперед', 'План на рік вперед')} (${format(dateRange.start, 'MMM yyyy', { locale: dfLocale })} — ${format(dateRange.end, 'MMM yyyy', { locale: dfLocale })})`;
+        ? `${format(dateRange.start, 'd MMM', { locale: dfLocale })} — ${format(dateRange.end, 'd MMM yyyy', { locale: dfLocale })}`
+        : `${t('Year ahead plan', 'План на год вперед', 'План на рік вперед')} (${format(dateRange.start, 'MMM yyyy', { locale: dfLocale })} — ${format(dateRange.end, 'MMM yyyy', { locale: dfLocale })})`;
 
   return (
     <div className="space-y-5">
       {errorMsg && (
-        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger">
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger"
+        >
           {errorMsg}
         </div>
       )}
@@ -294,9 +284,7 @@ export const CalendarPage: React.FC = () => {
                 key={id}
                 onClick={() => setView(id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  view === id
-                    ? 'bg-card text-ink shadow-sm'
-                    : 'text-muted hover:text-ink'
+                  view === id ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
                 }`}
               >
                 {label}
@@ -322,7 +310,11 @@ export const CalendarPage: React.FC = () => {
           <button
             onClick={() => void handleTestNotification()}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line text-xs font-medium hover:bg-inset"
-            title={t('Send test Windows notification', 'Отправить тестовое уведомление Windows', 'Надіслати тестове сповіщення Windows')}
+            title={t(
+              'Send test Windows notification',
+              'Отправить тестовое уведомление Windows',
+              'Надіслати тестове сповіщення Windows'
+            )}
           >
             <BellRing className="w-3.5 h-3.5 text-info" />
             {t('Test alert', 'Тест уведомления', 'Тест сповіщення')}
@@ -385,9 +377,7 @@ export const CalendarPage: React.FC = () => {
                     >
                       {format(day, 'd')}
                     </span>
-                    {dayTasks.length > 0 && (
-                      <span className="text-[10px] text-muted">{dayTasks.length}</span>
-                    )}
+                    {dayTasks.length > 0 && <span className="text-[10px] text-muted">{dayTasks.length}</span>}
                   </div>
                   <div className="space-y-1">
                     {dayTasks.slice(0, 3).map((tk, idx) => (
@@ -401,8 +391,8 @@ export const CalendarPage: React.FC = () => {
                           tk.status === 'done'
                             ? 'bg-inset text-muted line-through'
                             : tk.recurrence_rule !== 'none'
-                            ? 'bg-info/10 text-info'
-                            : 'bg-accent/25 text-accent-ink'
+                              ? 'bg-info/10 text-info'
+                              : 'bg-accent/25 text-accent-ink'
                         }`}
                       >
                         {!tk.isVirtualOccurrence && (
@@ -503,7 +493,9 @@ export const CalendarPage: React.FC = () => {
                             {tk.status === 'done' && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                           </button>
                         )}
-                        <div className={`font-medium leading-snug ${tk.status === 'done' ? 'line-through text-muted' : ''}`}>
+                        <div
+                          className={`font-medium leading-snug ${tk.status === 'done' ? 'line-through text-muted' : ''}`}
+                        >
                           {tk.title}
                         </div>
                       </div>
@@ -572,9 +564,7 @@ export const CalendarPage: React.FC = () => {
                             {RECURRENCE_LABELS[tk.recurrence_rule]}
                           </span>
                         )}
-                        {tk.reminders.length > 0 && (
-                          <Bell className="w-3.5 h-3.5 text-info shrink-0" />
-                        )}
+                        {tk.reminders.length > 0 && <Bell className="w-3.5 h-3.5 text-info shrink-0" />}
                       </div>
                       {!tk.isVirtualOccurrence && (
                         <button
@@ -600,7 +590,11 @@ export const CalendarPage: React.FC = () => {
       <SoftModal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={t('Schedule Task / Reminder', 'Запланировать задачу / напоминание', 'Запланувати завдання / нагадування')}
+        title={t(
+          'Schedule Task / Reminder',
+          'Запланировать задачу / напоминание',
+          'Запланувати завдання / нагадування'
+        )}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="space-y-3">
@@ -611,7 +605,11 @@ export const CalendarPage: React.FC = () => {
                 required
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                placeholder={t('e.g. Renew car insurance', 'Например: Оплата страховки авто', 'Наприклад: Оплата страховки авто')}
+                placeholder={t(
+                  'e.g. Renew car insurance',
+                  'Например: Оплата страховки авто',
+                  'Наприклад: Оплата страховки авто'
+                )}
                 className="w-full h-10 rounded-xl border border-line bg-inset px-3 text-sm outline-none focus:border-accent-ink/60"
                 autoFocus
               />
@@ -641,7 +639,9 @@ export const CalendarPage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-muted mb-1">{t('Repeat', 'Повторение', 'Повторення')}</label>
+                <label className="block text-xs text-muted mb-1">
+                  {t('Repeat', 'Повторение', 'Повторення')}
+                </label>
                 <SoftSelect<RecurrenceRule>
                   value={formRecurrence}
                   onChange={(val) => setFormRecurrence(val)}
@@ -652,7 +652,9 @@ export const CalendarPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs text-muted mb-1">{t('Priority', 'Приоритет', 'Пріоритет')}</label>
+                <label className="block text-xs text-muted mb-1">
+                  {t('Priority', 'Приоритет', 'Пріоритет')}
+                </label>
                 <SoftSelect<TaskPriority>
                   value={formPriority}
                   onChange={(val) => setFormPriority(val)}
@@ -670,7 +672,11 @@ export const CalendarPage: React.FC = () => {
             {formRecurrence !== 'none' && (
               <div>
                 <label className="block text-xs text-muted mb-1">
-                  {t('Repeat until (optional)', 'Повторять до (опционально)', 'Повторювати до (необов’язково)')}
+                  {t(
+                    'Repeat until (optional)',
+                    'Повторять до (опционально)',
+                    'Повторювати до (необов’язково)'
+                  )}
                 </label>
                 <input
                   type="date"
@@ -690,7 +696,11 @@ export const CalendarPage: React.FC = () => {
                   onChange={(e) => setEnableReminder(e.target.checked)}
                   className="rounded accent-[rgb(var(--accent-ink))]"
                 />
-                {t('Windows reminder before event', 'Windows-напоминание до события', 'Windows-нагадування до події')}
+                {t(
+                  'Windows reminder before event',
+                  'Windows-напоминание до события',
+                  'Windows-нагадування до події'
+                )}
               </label>
 
               {enableReminder && (
@@ -708,7 +718,11 @@ export const CalendarPage: React.FC = () => {
                     variant="compact"
                     value={offsetUnit}
                     onChange={(val) => setOffsetUnit(val)}
-                    ariaLabel={t('Reminder time unit', 'Единица времени напоминания', 'Одиниця часу нагадування')}
+                    ariaLabel={t(
+                      'Reminder time unit',
+                      'Единица времени напоминания',
+                      'Одиниця часу нагадування'
+                    )}
                     menuMinWidth={120}
                     options={[
                       { value: 'minutes', label: t('minutes', 'минут', 'хвилин') },
@@ -747,7 +761,7 @@ export const CalendarPage: React.FC = () => {
         maxWidthClass="max-w-md"
       >
         <div className="space-y-2.5">
-          {(dayOverflowIso ? tasksByDate.get(dayOverflowIso) ?? [] : []).map((tk, idx) => (
+          {(dayOverflowIso ? (tasksByDate.get(dayOverflowIso) ?? []) : []).map((tk, idx) => (
             <div
               key={`${tk.id}-${idx}`}
               className="flex items-center gap-2.5 rounded-xl bg-inset border border-line px-3 py-2 text-xs"
@@ -773,7 +787,9 @@ export const CalendarPage: React.FC = () => {
               >
                 {tk.title}
               </button>
-              {tk.scheduled_time && <span className="text-[10.5px] text-muted tabular-nums">{tk.scheduled_time}</span>}
+              {tk.scheduled_time && (
+                <span className="text-[10.5px] text-muted tabular-nums">{tk.scheduled_time}</span>
+              )}
             </div>
           ))}
           <button

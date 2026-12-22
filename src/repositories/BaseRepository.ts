@@ -24,9 +24,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
   }
 
   async findAllActive(orderBy = 'created_at DESC'): Promise<T[]> {
-    return dbClient.select<T>(
-      `SELECT * FROM ${this.tableName} WHERE deleted_at IS NULL ORDER BY ${orderBy}`
-    );
+    return dbClient.select<T>(`SELECT * FROM ${this.tableName} WHERE deleted_at IS NULL ORDER BY ${orderBy}`);
   }
 
   async softDelete(id: string): Promise<void> {

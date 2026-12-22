@@ -136,8 +136,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
             block.level === 1
               ? 'text-xl font-semibold mt-3 mb-1'
               : block.level === 2
-              ? 'text-base font-semibold mt-2.5 mb-0.5'
-              : 'text-sm font-semibold mt-2 text-ink';
+                ? 'text-base font-semibold mt-2.5 mb-0.5'
+                : 'text-sm font-semibold mt-2 text-ink';
           return (
             <div key={`h-${block.line}`} className={cls}>
               {renderInline(block.text, `h-${block.line}`)}

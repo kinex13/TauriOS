@@ -44,21 +44,10 @@ interface TransactionDetailsSheetProps {
   onCategoryCreated: (cat: Category) => void;
 }
 
-const CATEGORY_COLORS = [
-  '#7CBE8E',
-  '#807CEC',
-  '#E27C66',
-  '#D6983C',
-  '#38BDF8',
-  '#F472B6',
-  '#94A3B8',
-];
+const CATEGORY_COLORS = ['#7CBE8E', '#807CEC', '#E27C66', '#D6983C', '#38BDF8', '#F472B6', '#94A3B8'];
 
 function deriveKeyword(description: string): string {
-  const cleaned = description
-    .split(/[—–|]/)[0]
-    .replace(/\s+/g, ' ')
-    .trim();
+  const cleaned = description.split(/[—–|]/)[0].replace(/\s+/g, ' ').trim();
   if (cleaned.length <= 28) return cleaned;
   return cleaned.split(' ').slice(0, 2).join(' ').slice(0, 28);
 }
@@ -345,9 +334,7 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
         if (!isTransfer && createRule && nextCategoryId && ruleKeyword.trim().length >= 2) {
           const kw = ruleKeyword.trim();
           const existingRules = await ruleRepository.findAllOrdered();
-          const match = existingRules.find(
-            (r) => r.keyword.trim().toLowerCase() === kw.toLowerCase()
-          );
+          const match = existingRules.find((r) => r.keyword.trim().toLowerCase() === kw.toLowerCase());
           if (match) {
             await ruleRepository.update(match.id, {
               category_id: nextCategoryId,
@@ -438,8 +425,8 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
     tx?.type === 'income'
       ? t('Income', 'Доход', 'Дохід')
       : tx?.type === 'transfer'
-      ? t('Transfer', 'Перевод', 'Переказ')
-      : t('Expense', 'Расход', 'Витрата');
+        ? t('Transfer', 'Перевод', 'Переказ')
+        : t('Expense', 'Расход', 'Витрата');
 
   const dateFormatted = useMemo(() => {
     if (!tx) return '';
@@ -453,7 +440,9 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
       open={Boolean(tx)}
       onClose={onClose}
       placement="right"
-      title={tx?.description || tx?.category_name || t('Transaction details', 'Детали операции', 'Деталі операції')}
+      title={
+        tx?.description || tx?.category_name || t('Transaction details', 'Детали операции', 'Деталі операції')
+      }
       subtitle={tx ? `${typeLabel} · ${dateFormatted}` : undefined}
       footer={
         tx && (
@@ -497,9 +486,7 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
                 onClick={() => void handleSave()}
                 className="h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity"
               >
-                {saving
-                  ? t('Saving…', 'Сохранение…', 'Збереження…')
-                  : t('Save', 'Сохранить', 'Зберегти')}
+                {saving ? t('Saving…', 'Сохранение…', 'Збереження…') : t('Save', 'Сохранить', 'Зберегти')}
               </button>
             </div>
           </div>
@@ -509,7 +496,10 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
       {tx && (
         <div className="space-y-5">
           {error && (
-            <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+            >
               {error}
             </p>
           )}
@@ -543,7 +533,7 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
               <span className="truncate">
                 {isTransfer
                   ? `${tx.account_name ?? ''} → ${tx.to_account_name ?? ''}`
-                  : tx.account_name ?? ''}
+                  : (tx.account_name ?? '')}
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-card border border-line text-[10.5px] shrink-0">
                 {!isManual && <Lock className="w-2.5 h-2.5" />}
@@ -633,7 +623,9 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
                           onClick={() => setNewCatColor(color)}
                           aria-label={color}
                           className={`w-5 h-5 rounded-full transition-transform ${
-                            newCatColor === color ? 'scale-110 ring-2 ring-ink/60 ring-offset-1 ring-offset-inset' : ''
+                            newCatColor === color
+                              ? 'scale-110 ring-2 ring-ink/60 ring-offset-1 ring-offset-inset'
+                              : ''
                           }`}
                           style={{ backgroundColor: color }}
                         />
@@ -710,9 +702,7 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
 
           {/* Description */}
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-ink">
-              {t('Title / Merchant', 'Название', 'Назва')}
-            </span>
+            <span className="text-xs font-medium text-ink">{t('Title / Merchant', 'Название', 'Назва')}</span>
             <input
               type="text"
               value={description}
@@ -725,9 +715,7 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
           {/* Linked Note */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-ink">
-                {t('Note', 'Заметка', 'Нотатка')}
-              </span>
+              <span className="text-xs font-medium text-ink">{t('Note', 'Заметка', 'Нотатка')}</span>
               <button
                 type="button"
                 onClick={() => onOpenInNotes(tx)}
@@ -776,8 +764,8 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
                   {tx.category_source === 'rule'
                     ? t('Auto-rule', 'Автоправило', 'Автоправило')
                     : tx.category_source === 'mcc'
-                    ? 'MCC'
-                    : t('Manual', 'Вручную', 'Вручну')}
+                      ? 'MCC'
+                      : t('Manual', 'Вручную', 'Вручну')}
                 </span>
               </div>
             )}
@@ -790,7 +778,11 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
                 title={tx.import_hash || tx.id}
               >
                 <span className="truncate">{tx.import_hash || tx.id}</span>
-                {copiedId ? <Check className="w-3 h-3 text-accent-ink shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
+                {copiedId ? (
+                  <Check className="w-3 h-3 text-accent-ink shrink-0" />
+                ) : (
+                  <Copy className="w-3 h-3 shrink-0" />
+                )}
               </button>
             </div>
           </div>

@@ -20,8 +20,12 @@ document.addEventListener(
   true
 );
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+const profile = import.meta.env.VITE_RUNTIME_PROBE;
+if (profile) {
+  void import('./repositories/RuntimeProbe').then((m) => m.runProbe(profile));
+} else
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );

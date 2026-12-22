@@ -174,7 +174,12 @@ export class PrivatBankConnector implements BankConnector {
 
         const isIncome = (tx.TRANTYPE || '').toUpperCase() === 'C';
         const desc = [tx.AUT_CNTR_NAM?.trim(), tx.OSND?.trim()].filter(Boolean).join(' — ');
-        const extId = (tx.ID || tx.REF || tx.REFN || `${tx.NUM_DOC ?? 'pb'}-${tx.DAT_OD ?? ''}-${amount}`).trim();
+        const extId = (
+          tx.ID ||
+          tx.REF ||
+          tx.REFN ||
+          `${tx.NUM_DOC ?? 'pb'}-${tx.DAT_OD ?? ''}-${amount}`
+        ).trim();
 
         items.push({
           externalId: extId,

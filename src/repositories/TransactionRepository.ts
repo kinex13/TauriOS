@@ -100,7 +100,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       ...base,
       account_id: input.account_id,
       to_account_id: input.type === 'transfer' ? input.to_account_id! : null,
-      category_id: input.type === 'transfer' ? null : input.category_id ?? null,
+      category_id: input.type === 'transfer' ? null : (input.category_id ?? null),
       type: input.type,
       amount: input.amount,
       currency,
@@ -111,7 +111,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       source: input.source ?? 'manual',
       mcc: input.mcc ?? null,
       category_source:
-        input.type === 'transfer' || !input.category_id ? null : input.category_source ?? 'manual',
+        input.type === 'transfer' || !input.category_id ? null : (input.category_source ?? 'manual'),
     };
 
     await dbClient.execute(
@@ -179,7 +179,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       fields.push(`category_id = $${idx++}`);
       values.push(patch.category_id);
       const source: CategorySource | null =
-        patch.category_id === null ? null : patch.category_source ?? 'manual';
+        patch.category_id === null ? null : (patch.category_source ?? 'manual');
       fields.push(`category_source = $${idx++}`);
       values.push(source);
     }
@@ -214,6 +214,20 @@ class TransactionRepository extends BaseRepository<Transaction> {
   }
 
   /** Sets one category on many transactions of the matching type (transfers are skipped). */
+  // One statement gives the whole batch SQLite rollback semantics even with pooled connections.
+  async applyRuleAssignments(assignments: { id: string; category: string }[]) {
+    if (!assignments.length) return 0;
+    const result = await dbClient.execute(
+      `WITH matches AS (
+ SELECT json_extract(value,'$.id') id,json_extract(value,'$.category') category FROM json_each($1))
+ UPDATE transactions AS tx SET category_id=m.category, category_source='rule',updated_at=$2,sync_status='pending'
+ FROM matches m JOIN categories c ON c.id=m.category AND c.deleted_at IS NULL
+ WHERE tx.id=m.id AND tx.deleted_at IS NULL AND tx.type=c.type AND tx.type!='transfer'
+ AND tx.category_id IS NULL AND coalesce(tx.category_source,'')!='manual'`,
+      [JSON.stringify(assignments), nowUtcIso()]
+    );
+    return result.rowsAffected;
+  }
   async bulkSetCategory(
     ids: string[],
     categoryId: string | null,
@@ -226,8 +240,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
     for (let i = 0; i < ids.length; i += chunkSize) {
       const chunk = ids.slice(i, i + chunkSize);
       const placeholders = chunk.map((_, n) => `$${n + 4}`).join(', ');
-      const typeGuard =
-        categoryId === null ? '' : `AND type = (SELECT type FROM categories WHERE id = $1)`;
+      const typeGuard = categoryId === null ? '' : `AND type = (SELECT type FROM categories WHERE id = $1)`;
       const res = await dbClient.execute(
         `UPDATE transactions
          SET category_id = $1, category_source = $2, updated_at = $3, sync_status = 'pending'

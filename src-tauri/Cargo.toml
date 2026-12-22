@@ -1,8 +1,8 @@
 [package]
 name = "life-organizer"
 version = "0.4.0"
-description = "Tauri OS — Personal Task Journal, Long-term Calendar & Budget Manager"
-authors = ["Tauri OS"]
+description = "TauriOS — Personal Task Journal, Long-term Calendar & Budget Manager"
+authors = ["TauriOS"]
 edition = "2021"
 
 [lib]
@@ -32,3 +32,15 @@ aes-gcm = "0.10"
 pbkdf2 = { version = "0.12", features = ["simple"] }
 hmac = "0.12"
 hex = "0.4"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+live = []
+
+[[test]]
+name = "live"
+required-features = ["live"]
+
+[profile.smoke]
+inherits = "dev"
+debug = 0

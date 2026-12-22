@@ -33,155 +33,183 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
-export const TrendAreaChart: React.FC<TrendAreaChartProps> = memo(({
-  data,
-  deltaLabel,
-  positive = true,
-  height = 112,
-}) => {
-  const fillId = useId().replace(/:/g, '');
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+export const TrendAreaChart: React.FC<TrendAreaChartProps> = memo(
+  ({ data, deltaLabel, positive = true, height = 112 }) => {
+    const fillId = useId().replace(/:/g, '');
+    const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const { linePath, areaPath, coords, padTop, baseLine } = useMemo(() => {
-    const top = deltaLabel ? 22 : 10;
-    const bottom = 8;
-    const left = 4;
-    const right = 4;
-    const innerW = VIEW_W - left - right;
-    const innerH = VIEW_H - top - bottom;
-    const baseY = top + innerH;
+    const { linePath, areaPath, coords, padTop, baseLine } = useMemo(() => {
+      const top = deltaLabel ? 22 : 10;
+      const bottom = 8;
+      const left = 4;
+      const right = 4;
+      const innerW = VIEW_W - left - right;
+      const innerH = VIEW_H - top - bottom;
+      const baseY = top + innerH;
 
-    if (data.length === 0) {
-      return { linePath: '', areaPath: '', coords: [] as Array<{ x: number; y: number }>, padTop: top, baseLine: baseY };
-    }
-
-    let maxVal = 0;
-    let minVal = 0;
-    for (const pt of data) {
-      if (pt.value > maxVal) maxVal = pt.value;
-      if (pt.value < minVal) minVal = pt.value;
-    }
-    const span = maxVal - minVal || 1;
-    const step = data.length > 1 ? innerW / (data.length - 1) : 0;
-
-    const pts = data.map((pt, i) => ({
-      x: data.length === 1 ? VIEW_W / 2 : left + i * step,
-      y: top + innerH - ((pt.value - minVal) / span) * innerH,
-    }));
-
-    const line = buildSmoothPath(pts);
-    const area =
-      pts.length > 0
-        ? `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
-        : '';
-    return { linePath: line, areaPath: area, coords: pts, padTop: top, baseLine: baseY };
-  }, [data, deltaLabel]);
-
-  const activePoint = hoverIdx !== null && data[hoverIdx] && coords[hoverIdx]
-    ? { item: data[hoverIdx], pos: coords[hoverIdx] }
-    : null;
-
-  const handlePointerMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (coords.length === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * VIEW_W;
-    let nearest = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < coords.length; i += 1) {
-      const dist = Math.abs(coords[i].x - relX);
-      if (dist < bestDist) {
-        bestDist = dist;
-        nearest = i;
+      if (data.length === 0) {
+        return {
+          linePath: '',
+          areaPath: '',
+          coords: [] as Array<{ x: number; y: number }>,
+          padTop: top,
+          baseLine: baseY,
+        };
       }
-    }
-    setHoverIdx(nearest);
-  };
 
-  return (
-    <div className="relative w-full select-none" style={{ height }}>
-      {deltaLabel && (
-        <div className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 z-10">
-          <span className={`text-[11px] font-medium ${positive ? 'text-accent-ink' : 'text-danger'}`}>
-            {deltaLabel}
-          </span>
-        </div>
-      )}
+      let maxVal = 0;
+      let minVal = 0;
+      for (const pt of data) {
+        if (pt.value > maxVal) maxVal = pt.value;
+        if (pt.value < minVal) minVal = pt.value;
+      }
+      const span = maxVal - minVal || 1;
+      const step = data.length > 1 ? innerW / (data.length - 1) : 0;
 
-      {activePoint && (
-        <div
-          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full px-2 py-1 rounded-lg bg-card border border-line shadow-pop text-[10.5px] whitespace-nowrap"
-          style={{
-            left: `${Math.min(88, Math.max(12, (activePoint.pos.x / VIEW_W) * 100))}%`,
-            top: `${Math.max(18, (activePoint.pos.y / VIEW_H) * 100 - 4)}%`,
-          }}
-        >
-          <span className="text-muted mr-1.5">{activePoint.item.label}</span>
-          <span className="font-semibold text-ink tabular-nums">
-            {Number.isInteger(activePoint.item.value)
-              ? activePoint.item.value
-              : activePoint.item.value.toFixed(1)}
-          </span>
-        </div>
-      )}
+      const pts = data.map((pt, i) => ({
+        x: data.length === 1 ? VIEW_W / 2 : left + i * step,
+        y: top + innerH - ((pt.value - minVal) / span) * innerH,
+      }));
 
-      <svg
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        preserveAspectRatio="none"
-        onMouseMove={handlePointerMove}
-        onMouseLeave={() => setHoverIdx(null)}
-        className="w-full h-full overflow-visible"
-        role="img"
-        aria-label={deltaLabel || 'Trend sparkline'}
-      >
-        <defs>
-          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgb(var(--accent))" stopOpacity="0.42" />
-            <stop offset="100%" stopColor="rgb(var(--accent))" stopOpacity="0" />
-          </linearGradient>
-        </defs>
+      const line = buildSmoothPath(pts);
+      const area =
+        pts.length > 0
+          ? `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
+          : '';
+      return { linePath: line, areaPath: area, coords: pts, padTop: top, baseLine: baseY };
+    }, [data, deltaLabel]);
 
-        <line x1="0" y1={padTop} x2={VIEW_W} y2={padTop} stroke="rgb(var(--line))" strokeDasharray="3 4" strokeWidth="1" />
-        <line x1="0" y1={(padTop + baseLine) / 2} x2={VIEW_W} y2={(padTop + baseLine) / 2} stroke="rgb(var(--line))" strokeDasharray="3 4" strokeWidth="1" />
-        <line x1="0" y1={baseLine} x2={VIEW_W} y2={baseLine} stroke="rgb(var(--line))" strokeDasharray="3 4" strokeWidth="1" />
+    const activePoint =
+      hoverIdx !== null && data[hoverIdx] && coords[hoverIdx]
+        ? { item: data[hoverIdx], pos: coords[hoverIdx] }
+        : null;
 
-        {areaPath && <path d={areaPath} fill={`url(#${fillId})`} />}
-        {linePath && (
-          <path
-            d={linePath}
-            fill="none"
-            stroke="rgb(var(--accent-ink))"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
+    const handlePointerMove = (e: React.MouseEvent<SVGSVGElement>) => {
+      if (coords.length === 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * VIEW_W;
+      let nearest = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < coords.length; i += 1) {
+        const dist = Math.abs(coords[i].x - relX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = i;
+        }
+      }
+      setHoverIdx(nearest);
+    };
+
+    return (
+      <div className="relative w-full select-none" style={{ height }}>
+        {deltaLabel && (
+          <div className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 z-10">
+            <span className={`text-[11px] font-medium ${positive ? 'text-accent-ink' : 'text-danger'}`}>
+              {deltaLabel}
+            </span>
+          </div>
         )}
 
         {activePoint && (
-          <>
-            <line
-              x1={activePoint.pos.x}
-              y1={padTop}
-              x2={activePoint.pos.x}
-              y2={baseLine}
-              stroke="rgb(var(--accent))"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-              vectorEffect="non-scaling-stroke"
-            />
-            <circle
-              cx={activePoint.pos.x}
-              cy={activePoint.pos.y}
-              r="4"
-              fill="rgb(var(--accent))"
-              stroke="rgb(var(--card))"
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-            />
-          </>
+          <div
+            className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full px-2 py-1 rounded-lg bg-card border border-line shadow-pop text-[10.5px] whitespace-nowrap"
+            style={{
+              left: `${Math.min(88, Math.max(12, (activePoint.pos.x / VIEW_W) * 100))}%`,
+              top: `${Math.max(18, (activePoint.pos.y / VIEW_H) * 100 - 4)}%`,
+            }}
+          >
+            <span className="text-muted mr-1.5">{activePoint.item.label}</span>
+            <span className="font-semibold text-ink tabular-nums">
+              {Number.isInteger(activePoint.item.value)
+                ? activePoint.item.value
+                : activePoint.item.value.toFixed(1)}
+            </span>
+          </div>
         )}
-      </svg>
-    </div>
-  );
-});
+
+        <svg
+          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+          preserveAspectRatio="none"
+          onMouseMove={handlePointerMove}
+          onMouseLeave={() => setHoverIdx(null)}
+          className="w-full h-full overflow-visible"
+          role="img"
+          aria-label={deltaLabel || 'Trend sparkline'}
+        >
+          <defs>
+            <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="rgb(var(--accent))" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="rgb(var(--accent))" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          <line
+            x1="0"
+            y1={padTop}
+            x2={VIEW_W}
+            y2={padTop}
+            stroke="rgb(var(--line))"
+            strokeDasharray="3 4"
+            strokeWidth="1"
+          />
+          <line
+            x1="0"
+            y1={(padTop + baseLine) / 2}
+            x2={VIEW_W}
+            y2={(padTop + baseLine) / 2}
+            stroke="rgb(var(--line))"
+            strokeDasharray="3 4"
+            strokeWidth="1"
+          />
+          <line
+            x1="0"
+            y1={baseLine}
+            x2={VIEW_W}
+            y2={baseLine}
+            stroke="rgb(var(--line))"
+            strokeDasharray="3 4"
+            strokeWidth="1"
+          />
+
+          {areaPath && <path d={areaPath} fill={`url(#${fillId})`} />}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="rgb(var(--accent-ink))"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+
+          {activePoint && (
+            <>
+              <line
+                x1={activePoint.pos.x}
+                y1={padTop}
+                x2={activePoint.pos.x}
+                y2={baseLine}
+                stroke="rgb(var(--accent))"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle
+                cx={activePoint.pos.x}
+                cy={activePoint.pos.y}
+                r="4"
+                fill="rgb(var(--accent))"
+                stroke="rgb(var(--card))"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            </>
+          )}
+        </svg>
+      </div>
+    );
+  }
+);
 TrendAreaChart.displayName = 'TrendAreaChart';

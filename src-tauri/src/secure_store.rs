@@ -56,11 +56,13 @@ mod win_dpapi {
         let mut in_buf = plaintext.to_vec();
         let mut entropy_buf = entropy.to_vec();
         let in_blob = DataBlob {
-            cb_data: u32::try_from(in_buf.len()).map_err(|_| "Secret payload too large".to_string())?,
+            cb_data: u32::try_from(in_buf.len())
+                .map_err(|_| "Secret payload too large".to_string())?,
             pb_data: in_buf.as_mut_ptr(),
         };
         let entropy_blob = DataBlob {
-            cb_data: u32::try_from(entropy_buf.len()).map_err(|_| "Entropy too large".to_string())?,
+            cb_data: u32::try_from(entropy_buf.len())
+                .map_err(|_| "Entropy too large".to_string())?,
             pb_data: entropy_buf.as_mut_ptr(),
         };
         let mut out_blob = DataBlob {
@@ -105,7 +107,8 @@ mod win_dpapi {
             pb_data: in_buf.as_mut_ptr(),
         };
         let entropy_blob = DataBlob {
-            cb_data: u32::try_from(entropy_buf.len()).map_err(|_| "Entropy too large".to_string())?,
+            cb_data: u32::try_from(entropy_buf.len())
+                .map_err(|_| "Entropy too large".to_string())?,
             pb_data: entropy_buf.as_mut_ptr(),
         };
         let mut out_blob = DataBlob {
@@ -306,17 +309,26 @@ mod tests {
 
         let token = "secret-token-value-12345";
         set_secret_in_dir(&dir, "messenger:telegram:session", token).unwrap();
-        set_secret_in_dir(&dir, "messenger:gmail:oauth", "{\"access_token\":\"ya29.test\"}").unwrap();
+        set_secret_in_dir(
+            &dir,
+            "messenger:gmail:oauth",
+            "{\"access_token\":\"ya29.test\"}",
+        )
+        .unwrap();
 
         let vault_bytes = std::fs::read(vault_file_path(&dir)).unwrap();
         assert!(!vault_bytes.is_empty());
         assert!(
-            !vault_bytes.windows(token.len()).any(|w| w == token.as_bytes()),
+            !vault_bytes
+                .windows(token.len())
+                .any(|w| w == token.as_bytes()),
             "vault file on disk must not contain plaintext secrets"
         );
 
         assert_eq!(
-            get_secret_in_dir(&dir, "messenger:telegram:session").unwrap().as_deref(),
+            get_secret_in_dir(&dir, "messenger:telegram:session")
+                .unwrap()
+                .as_deref(),
             Some(token)
         );
         let status = secrets_status_in_dir(

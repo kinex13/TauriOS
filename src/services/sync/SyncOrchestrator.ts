@@ -1,10 +1,5 @@
 import { isTauriRuntime } from '../../db/client';
-import {
-  DriveBackupEntry,
-  DriveSyncStatus,
-  DriveSyncSummary,
-  SyncStateRecord,
-} from '../../types/sync';
+import { DriveBackupEntry, DriveSyncStatus, DriveSyncSummary, SyncStateRecord } from '../../types/sync';
 import { googleDriveSyncAdapter } from './GoogleDriveSyncAdapter';
 
 const PUSH_DEBOUNCE_MS = 30_000;
@@ -21,6 +16,8 @@ export interface SyncOrchestratorSnapshot {
 export type SyncOrchestratorListener = (snapshot: SyncOrchestratorSnapshot) => void;
 
 export class SyncOrchestrator {
+  private generation = 0;
+  private checking = false;
   private listeners = new Set<SyncOrchestratorListener>();
   private pushDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private periodicPullTimer: ReturnType<typeof setInterval> | null = null;
@@ -96,6 +93,19 @@ export class SyncOrchestrator {
     return run;
   }
 
+  private async checkAndSync() {
+    if (this.checking || this.activeSyncPromise) return;
+    const generation = this.generation;
+    this.checking = true;
+    try {
+      const status = await googleDriveSyncAdapter.checkOAuthStatus();
+      if (generation === this.generation && status.connected && status.driveEnabled) await this.syncNow();
+    } catch {
+      if (generation === this.generation) this.emit({ status: 'error', lastError: 'drive.sync.failed' });
+    } finally {
+      this.checking = false;
+    }
+  }
   schedulePush(): void {
     if (!isTauriRuntime()) return;
 
@@ -105,15 +115,7 @@ export class SyncOrchestrator {
 
     this.pushDebounceTimer = setTimeout(() => {
       this.pushDebounceTimer = null;
-      void (async () => {
-        try {
-          const status = await googleDriveSyncAdapter.checkOAuthStatus();
-          if (!status.connected || !status.driveEnabled) return;
-          await this.syncNow();
-        } catch {
-          // Errors are already recorded in sync_state and emitted to subscribers.
-        }
-      })();
+      void this.checkAndSync();
     }, PUSH_DEBOUNCE_MS);
   }
 
@@ -122,21 +124,18 @@ export class SyncOrchestrator {
 
     this.periodicPullTimer = setInterval(() => {
       if (this.activeSyncPromise) return;
-      void (async () => {
-        try {
-          const status = await googleDriveSyncAdapter.checkOAuthStatus();
-          if (!status.connected || !status.driveEnabled) return;
-          await this.syncNow();
-        } catch {
-          // Errors are already recorded in sync_state and emitted to subscribers.
-        }
-      })();
+      void this.checkAndSync();
     }, PERIODIC_PULL_INTERVAL_MS);
 
     this.emit({ periodicPullActive: true });
   }
 
   stopPeriodicPull(): void {
+    this.generation++;
+    if (this.pushDebounceTimer) {
+      clearTimeout(this.pushDebounceTimer);
+      this.pushDebounceTimer = null;
+    }
     if (this.periodicPullTimer) {
       clearInterval(this.periodicPullTimer);
       this.periodicPullTimer = null;

@@ -221,9 +221,12 @@ async fn find_file_in_folder(
         return Err(err);
     }
 
-    let list: DriveApiListResponse = serde_json::from_str(&body)
-        .map_err(|e| format!("Drive file lookup parse error: {}", e))?;
-    Ok(list.files.and_then(|mut v| v.drain(..).next()).map(|f| f.id))
+    let list: DriveApiListResponse =
+        serde_json::from_str(&body).map_err(|e| format!("Drive file lookup parse error: {}", e))?;
+    Ok(list
+        .files
+        .and_then(|mut v| v.drain(..).next())
+        .map(|f| f.id))
 }
 
 fn build_multipart_related_body(
@@ -302,8 +305,8 @@ async fn upload_bytes_to_folder(
         return Err(err);
     }
 
-    let api_file: DriveApiFile = serde_json::from_str(&resp_body)
-        .map_err(|e| format!("Drive upload parse error: {}", e))?;
+    let api_file: DriveApiFile =
+        serde_json::from_str(&resp_body).map_err(|e| format!("Drive upload parse error: {}", e))?;
     Ok(DriveFileMetadata::from(api_file))
 }
 
@@ -535,8 +538,7 @@ pub async fn drive_download_file(
                 .map_err(|e| format!("Failed to create destination directory: {}", e))?;
         }
     }
-    std::fs::write(&dest, &plain)
-        .map_err(|e| format!("Failed to write downloaded file: {}", e))?;
+    std::fs::write(&dest, &plain).map_err(|e| format!("Failed to write downloaded file: {}", e))?;
     Ok(dest.to_string_lossy().to_string())
 }
 

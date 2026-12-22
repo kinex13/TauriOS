@@ -1,14 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format, subDays } from 'date-fns';
 import { motion } from 'framer-motion';
-import {
-  ArrowUpRight,
-  ChevronRight,
-  FileText,
-  ListChecks,
-  Plus,
-  Wallet,
-} from 'lucide-react';
+import { ArrowUpRight, ChevronRight, FileText, ListChecks, Plus, Wallet } from 'lucide-react';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { useIntegrations, usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
@@ -79,7 +72,11 @@ export const OverviewBentoPage: React.FC = () => {
         setError(
           cause instanceof Error
             ? cause.message
-            : t('Could not load your overview.', 'Не удалось загрузить обзор.', 'Не вдалося завантажити огляд.')
+            : t(
+                'Could not load your overview.',
+                'Не удалось загрузить обзор.',
+                'Не вдалося завантажити огляд.'
+              )
         );
       }
     }
@@ -91,7 +88,10 @@ export const OverviewBentoPage: React.FC = () => {
 
   const days = period === '7d' ? 7 : 28;
   const periodStart = format(subDays(new Date(), days - 1), 'yyyy-MM-dd');
-  const periodTasks = useMemo(() => tasks.filter((x) => x.scheduled_date >= periodStart), [tasks, periodStart]);
+  const periodTasks = useMemo(
+    () => tasks.filter((x) => x.scheduled_date >= periodStart),
+    [tasks, periodStart]
+  );
   const todayTasks = useMemo(() => tasks.filter((x) => x.scheduled_date === todayStr), [tasks, todayStr]);
 
   const counts = useMemo(() => {
@@ -197,7 +197,9 @@ export const OverviewBentoPage: React.FC = () => {
       summary?.overallBudgetUsagePercent !== null && summary?.overallBudgetUsagePercent !== undefined
         ? Math.round(summary.overallBudgetUsagePercent)
         : 0;
-    const categoryAttention = limits.filter((b) => b.limitStatus === 'warning' || b.limitStatus === 'exceeded');
+    const categoryAttention = limits.filter(
+      (b) => b.limitStatus === 'warning' || b.limitStatus === 'exceeded'
+    );
     const overallAttention =
       summary?.overallBudgetStatus === 'warning' || summary?.overallBudgetStatus === 'exceeded';
     return { limit, spent, pct, hasAttention: overallAttention || categoryAttention.length > 0 };
@@ -205,7 +207,9 @@ export const OverviewBentoPage: React.FC = () => {
 
   const todayDone = todayTasks.filter((x) => x.status === 'done').length;
   const todayPct = todayTasks.length ? Math.round((todayDone / todayTasks.length) * 100) : 0;
-  const overdue = tasks.filter((x) => x.scheduled_date < todayStr && (x.status === 'todo' || x.status === 'in_progress')).length;
+  const overdue = tasks.filter(
+    (x) => x.scheduled_date < todayStr && (x.status === 'todo' || x.status === 'in_progress')
+  ).length;
   const reminders = todayTasks.reduce((s, x) => s + x.reminders.filter((r) => !r.is_triggered).length, 0);
   const weekCutoff = format(subDays(new Date(), 6), 'yyyy-MM-dd');
   const notesThisWeek = notes.filter((n) => {
@@ -239,13 +243,19 @@ export const OverviewBentoPage: React.FC = () => {
       name: t('Reminders', 'Напоминания', 'Нагадування'),
       sub: t(`${reminders} pending today`, `${reminders} на сегодня`, `${reminders} на сьогодні`),
       ok: true,
-      pct: todayTasks.length ? Math.round((todayTasks.filter((x) => x.reminders.length).length / todayTasks.length) * 100) : 0,
+      pct: todayTasks.length
+        ? Math.round((todayTasks.filter((x) => x.reminders.length).length / todayTasks.length) * 100)
+        : 0,
       go: () => navigate('tasks'),
     },
     {
       key: 'notes',
       name: t('Notes', 'Заметки', 'Нотатки'),
-      sub: t(`${notesThisWeek} updated this week`, `${notesThisWeek} обновлено за неделю`, `${notesThisWeek} оновлено за тиждень`),
+      sub: t(
+        `${notesThisWeek} updated this week`,
+        `${notesThisWeek} обновлено за неделю`,
+        `${notesThisWeek} оновлено за тиждень`
+      ),
       ok: true,
       pct: notes.length ? Math.round((notesThisWeek / notes.length) * 100) : 0,
       go: () => navigate('notes'),
@@ -254,9 +264,24 @@ export const OverviewBentoPage: React.FC = () => {
 
   const segments = [
     { key: 'done', label: t('Done', 'Готово', 'Готово'), count: counts.done, color: 'rgb(var(--accent))' },
-    { key: 'in_progress', label: t('In progress', 'В процессе', 'В процесі'), count: counts.in_progress, color: 'rgb(var(--info))' },
-    { key: 'deferred', label: t('Deferred', 'Перенесено', 'Перенесено'), count: counts.deferred, color: 'rgb(var(--danger))' },
-    { key: 'todo', label: t('To do', 'К выполнению', 'До виконання'), count: counts.todo, color: 'rgb(var(--faint))' },
+    {
+      key: 'in_progress',
+      label: t('In progress', 'В процессе', 'В процесі'),
+      count: counts.in_progress,
+      color: 'rgb(var(--info))',
+    },
+    {
+      key: 'deferred',
+      label: t('Deferred', 'Перенесено', 'Перенесено'),
+      count: counts.deferred,
+      color: 'rgb(var(--danger))',
+    },
+    {
+      key: 'todo',
+      label: t('To do', 'К выполнению', 'До виконання'),
+      count: counts.todo,
+      color: 'rgb(var(--faint))',
+    },
   ];
 
   const toggleTask = useCallback(
@@ -268,7 +293,11 @@ export const OverviewBentoPage: React.FC = () => {
         await loadAll();
         bumpRevision();
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('Could not update the task.', 'Не удалось обновить задачу.', 'Не вдалося оновити завдання.'));
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t('Could not update the task.', 'Не удалось обновить задачу.', 'Не вдалося оновити завдання.')
+        );
       } finally {
         setBusy(false);
       }
@@ -278,7 +307,12 @@ export const OverviewBentoPage: React.FC = () => {
 
   const createTask = useCallback(
     async (title: string, priority: TaskPriority, time: string) => {
-      await taskRepository.create({ title, priority, scheduled_date: todayStr, scheduled_time: time || null });
+      await taskRepository.create({
+        title,
+        priority,
+        scheduled_date: todayStr,
+        scheduled_time: time || null,
+      });
       await loadAll();
       bumpRevision();
     },
@@ -303,7 +337,11 @@ export const OverviewBentoPage: React.FC = () => {
         await loadAll();
         bumpRevision();
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('Could not create task.', 'Не удалось создать задачу.', 'Не вдалося створити завдання.'));
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t('Could not create task.', 'Не удалось создать задачу.', 'Не вдалося створити завдання.')
+        );
       } finally {
         setBusy(false);
       }
@@ -314,8 +352,14 @@ export const OverviewBentoPage: React.FC = () => {
   if (error && !summary) {
     return (
       <BentoCard className="p-6 text-sm text-muted">
-        <p role="alert" className="text-danger">{error}</p>
-        <button type="button" onClick={() => void loadAll()} className="mt-3 text-accent-ink underline-offset-4 hover:underline">
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadAll()}
+          className="mt-3 text-accent-ink underline-offset-4 hover:underline"
+        >
           {t('Retry', 'Повторить', 'Повторити')}
         </button>
       </BentoCard>
@@ -324,7 +368,11 @@ export const OverviewBentoPage: React.FC = () => {
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-6 xl:grid-cols-12 gap-4">
-      {error && <p role="alert" className="col-span-full text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="col-span-full text-sm text-danger">
+          {error}
+        </p>
+      )}
 
       {/* ── KPI row ── */}
       <div className="col-span-1 md:col-span-3 xl:col-span-3">
@@ -366,7 +414,10 @@ export const OverviewBentoPage: React.FC = () => {
 
       {/* ── Tasks activity ── */}
       <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 md:p-6 flex flex-col gap-5">
-        <CardHeader title={t('Tasks Activity', 'Активность задач', 'Активність завдань')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
+        <CardHeader
+          title={t('Tasks Activity', 'Активность задач', 'Активність завдань')}
+          action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
+        />
         <WidgetErrorBoundary>
           <HatchedBarChart items={activity.items} ticks={activity.ticks} height={176} />
         </WidgetErrorBoundary>
@@ -389,7 +440,12 @@ export const OverviewBentoPage: React.FC = () => {
         />
         <div className="flex flex-col">
           {modules.map((m) => (
-            <button key={m.key} type="button" onClick={m.go} className="bento-row -mx-2 px-2 py-2.5 grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 text-left">
+            <button
+              key={m.key}
+              type="button"
+              onClick={m.go}
+              className="bento-row -mx-2 px-2 py-2.5 grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 text-left"
+            >
               <span className="min-w-0">
                 <span className="block text-[14px] truncate">{m.name}</span>
                 <span className="block text-[12px] text-muted truncate">{m.sub}</span>
@@ -424,10 +480,19 @@ export const OverviewBentoPage: React.FC = () => {
 
       {/* ── Distribution ── */}
       <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-4">
-        <CardHeader title={t('Task Distribution', 'Распределение задач', 'Розподіл завдань')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
+        <CardHeader
+          title={t('Task Distribution', 'Распределение задач', 'Розподіл завдань')}
+          action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
+        />
         <div className="flex flex-col gap-3.5">
           {distribution.every((r) => r.count === 0) ? (
-            <p className="text-sm text-muted py-6 text-center">{t('No tasks in this period yet.', 'В этом периоде задач пока нет.', 'У цьому періоді завдань ще немає.')}</p>
+            <p className="text-sm text-muted py-6 text-center">
+              {t(
+                'No tasks in this period yet.',
+                'В этом периоде задач пока нет.',
+                'У цьому періоді завдань ще немає.'
+              )}
+            </p>
           ) : (
             distribution.map((r, i) => (
               <div key={r.name} className="grid grid-cols-[96px_1fr_32px] items-center gap-3">
@@ -460,7 +525,9 @@ export const OverviewBentoPage: React.FC = () => {
                 <span className="text-muted">/{fmtMoney(budget.limit, 0)}</span>
               </>
             ) : (
-              <span className="text-muted">{t('Set limits in Settings', 'Задайте лимиты', 'Задайте ліміти')}</span>
+              <span className="text-muted">
+                {t('Set limits in Settings', 'Задайте лимиты', 'Задайте ліміти')}
+              </span>
             )
           }
           pct={budget.pct}
@@ -483,7 +550,10 @@ export const OverviewBentoPage: React.FC = () => {
 
       {/* ── Performance ── */}
       <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 md:p-6 flex flex-col gap-5">
-        <CardHeader title={t('Task Performance', 'Эффективность', 'Ефективність')} action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />} />
+        <CardHeader
+          title={t('Task Performance', 'Эффективность', 'Ефективність')}
+          action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
+        />
         <div className="flex items-end justify-between gap-4">
           <div className="flex items-baseline gap-2">
             <span className="text-[34px] leading-none tabular">{completionRate}%</span>
@@ -494,21 +564,30 @@ export const OverviewBentoPage: React.FC = () => {
             <div className="text-[15px] tabular">{totalPeriod}</div>
           </div>
         </div>
-        <div className="flex h-7 gap-1 rounded-lg overflow-hidden" role="img" aria-label={segments.map((s) => `${s.label} ${s.count}`).join(', ')}>
+        <div
+          className="flex h-7 gap-1 rounded-lg overflow-hidden"
+          role="img"
+          aria-label={segments.map((s) => `${s.label} ${s.count}`).join(', ')}
+        >
           {totalPeriod === 0 ? (
             <div className="flex-1 bento-hatch rounded-lg" />
           ) : (
-            segments.filter((s) => s.count > 0).map((s, i) => (
-              <motion.div
-                key={s.key}
-                initial={{ flexGrow: 0 }}
-                animate={{ flexGrow: s.count }}
-                transition={{ duration: 0.7, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full min-w-[6px] rounded-md"
-                style={{ flexBasis: 0, backgroundImage: `repeating-linear-gradient(-45deg, transparent 0 4px, ${s.color} 4px 6.5px)` }}
-                title={`${s.label}: ${s.count}`}
-              />
-            ))
+            segments
+              .filter((s) => s.count > 0)
+              .map((s, i) => (
+                <motion.div
+                  key={s.key}
+                  initial={{ flexGrow: 0 }}
+                  animate={{ flexGrow: s.count }}
+                  transition={{ duration: 0.7, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-full min-w-[6px] rounded-md"
+                  style={{
+                    flexBasis: 0,
+                    backgroundImage: `repeating-linear-gradient(-45deg, transparent 0 4px, ${s.color} 4px 6.5px)`,
+                  }}
+                  title={`${s.label}: ${s.count}`}
+                />
+              ))
           )}
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -519,7 +598,10 @@ export const OverviewBentoPage: React.FC = () => {
                 {s.label}
               </div>
               <div className="text-[13px] mt-0.5 tabular">
-                {s.count} <span className="text-muted">· {totalPeriod ? Math.round((s.count / totalPeriod) * 100) : 0}%</span>
+                {s.count}{' '}
+                <span className="text-muted">
+                  · {totalPeriod ? Math.round((s.count / totalPeriod) * 100) : 0}%
+                </span>
               </div>
             </div>
           ))}
@@ -537,10 +619,7 @@ export const OverviewBentoPage: React.FC = () => {
 
       {/* ── Notifications (Messenger & Mail inbox) ── */}
       <WidgetErrorBoundary className="col-span-2 md:col-span-3 xl:col-span-4">
-        <NotificationsCard
-          busy={busy}
-          onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)}
-        />
+        <NotificationsCard busy={busy} onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)} />
       </WidgetErrorBoundary>
 
       {/* ── Recent notes (compact 4 cols on xl) ── */}
@@ -554,24 +633,35 @@ export const OverviewBentoPage: React.FC = () => {
           }
         />
         {notes.length === 0 ? (
-          <p className="text-sm text-muted py-6 text-center">{t('No notes yet.', 'Заметок пока нет.', 'Нотаток ще немає.')}</p>
+          <p className="text-sm text-muted py-6 text-center">
+            {t('No notes yet.', 'Заметок пока нет.', 'Нотаток ще немає.')}
+          </p>
         ) : (
           <ul className="divide-y divide-line">
             {notes.slice(0, 4).map((n) => (
               <li key={n.id}>
                 <button
                   type="button"
-                  onClick={() => { setActiveNoteId(n.id); navigate('notes'); }}
+                  onClick={() => {
+                    setActiveNoteId(n.id);
+                    navigate('notes');
+                  }}
                   className="bento-row -mx-2 px-2 py-2.5 w-[calc(100%+16px)] flex items-center gap-3 text-left"
                 >
                   <span className="w-9 h-9 rounded-xl bg-inset flex items-center justify-center text-muted shrink-0">
                     <FileText className="w-4 h-4" strokeWidth={1.6} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] truncate">{n.title || t('Untitled', 'Без названия', 'Без назви')}</span>
-                    <span className="block text-[12px] text-muted truncate">{n.content.replace(/\s+/g, ' ').slice(0, 80) || n.notebook}</span>
+                    <span className="block text-[14px] truncate">
+                      {n.title || t('Untitled', 'Без названия', 'Без назви')}
+                    </span>
+                    <span className="block text-[12px] text-muted truncate">
+                      {n.content.replace(/\s+/g, ' ').slice(0, 80) || n.notebook}
+                    </span>
                   </span>
-                  <span className="text-[12px] text-faint shrink-0">{format(new Date(n.updated_at), 'dd MMM', { locale: dfLocale })}</span>
+                  <span className="text-[12px] text-faint shrink-0">
+                    {format(new Date(n.updated_at), 'dd MMM', { locale: dfLocale })}
+                  </span>
                 </button>
               </li>
             ))}
@@ -579,7 +669,12 @@ export const OverviewBentoPage: React.FC = () => {
         )}
       </BentoCard>
 
-      <TaskComposerDialog open={composerOpen} locale={locale} onClose={() => setComposerOpen(false)} onSave={createTask} />
+      <TaskComposerDialog
+        open={composerOpen}
+        locale={locale}
+        onClose={() => setComposerOpen(false)}
+        onSave={createTask}
+      />
     </div>
   );
 };

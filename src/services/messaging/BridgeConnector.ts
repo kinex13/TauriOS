@@ -79,16 +79,20 @@ function assertDesktopBridge(bridgeUrl: string): string {
   return base;
 }
 
-function parseGenericMessages(rawText: string, prefix: 'wa' | 'tg' | 'signal', fallbackSender: string): RawBridgeMessage[] {
+function parseGenericMessages(
+  rawText: string,
+  prefix: 'wa' | 'tg' | 'signal',
+  fallbackSender: string
+): RawBridgeMessage[] {
   const parsed = JSON.parse(rawText) as unknown;
   const list = Array.isArray(parsed)
     ? parsed
     : parsed && typeof parsed === 'object'
-    ? ((parsed as { messages?: unknown[]; data?: unknown[]; results?: unknown[] }).messages ??
+      ? ((parsed as { messages?: unknown[]; data?: unknown[]; results?: unknown[] }).messages ??
         (parsed as { data?: unknown[] }).data ??
         (parsed as { results?: unknown[] }).results ??
         [])
-    : [];
+      : [];
   if (!Array.isArray(list)) return [];
 
   const items: RawBridgeMessage[] = [];
@@ -174,7 +178,12 @@ export class WhatsAppBridgeConnector implements LocalBridgeConnector {
     const json = JSON.parse(res.payload) as Record<string, unknown>;
     return {
       sessionId: String(json.sessionId ?? json.id ?? 'default'),
-      qrImageUrl: typeof json.qrImageUrl === 'string' ? json.qrImageUrl : typeof json.data === 'string' && json.data.startsWith('data:image/') ? json.data : undefined,
+      qrImageUrl:
+        typeof json.qrImageUrl === 'string'
+          ? json.qrImageUrl
+          : typeof json.data === 'string' && json.data.startsWith('data:image/')
+            ? json.data
+            : undefined,
       qrText: String(json.qrText ?? json.qr ?? json.value ?? json.code ?? ''),
       expiresAt: Date.now() + 90_000,
     };
@@ -306,8 +315,8 @@ export class SignalBridgeConnector implements LocalBridgeConnector {
     const list = Array.isArray(parsed)
       ? parsed
       : parsed && typeof parsed === 'object' && Array.isArray((parsed as { accounts?: unknown[] }).accounts)
-      ? (parsed as { accounts: unknown[] }).accounts
-      : [];
+        ? (parsed as { accounts: unknown[] }).accounts
+        : [];
     const first = list[0];
     if (typeof first === 'string' && first.trim()) {
       return { status: 'connected', accountLabel: first.trim() };
@@ -441,7 +450,8 @@ export class TelegramAuthConnector implements LocalBridgeConnector {
     if (json.needPassword || json.status === 'awaiting_2fa') {
       return { status: 'awaiting_2fa' };
     }
-    const accountLabel = json.accountLabel || (json.username ? `@${json.username.replace(/^@/, '')}` : phoneNumber.trim());
+    const accountLabel =
+      json.accountLabel || (json.username ? `@${json.username.replace(/^@/, '')}` : phoneNumber.trim());
     return {
       status: 'connected',
       accountLabel,
@@ -494,7 +504,8 @@ export class TelegramAuthConnector implements LocalBridgeConnector {
     if (json.status === 'connected') {
       return {
         status: 'connected',
-        accountLabel: json.accountLabel || (json.username ? `@${json.username.replace(/^@/, '')}` : 'Telegram'),
+        accountLabel:
+          json.accountLabel || (json.username ? `@${json.username.replace(/^@/, '')}` : 'Telegram'),
         sessionToken: json.sessionToken ?? json.token,
       };
     }

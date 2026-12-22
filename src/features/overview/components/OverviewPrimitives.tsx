@@ -6,23 +6,21 @@ import { SoftSelect } from '../../../components/ui/SoftSelect';
 
 export type Period = '7d' | '4w';
 
-export const PeriodSelect: React.FC<{ value: Period; onChange: (p: Period) => void; locale: Locale }> = memo(({
-  value,
-  onChange,
-  locale,
-}) => (
-  <SoftSelect<Period>
-    variant="pill"
-    value={value}
-    onChange={onChange}
-    ariaLabel={tr(locale, 'Period', 'Период', 'Період')}
-    menuMinWidth={164}
-    options={[
-      { value: '7d', label: tr(locale, 'Last 7 Days', 'Последние 7 дней', 'Останні 7 днів') },
-      { value: '4w', label: tr(locale, 'Last 4 Weeks', 'Последние 4 недели', 'Останні 4 тижні') },
-    ]}
-  />
-));
+export const PeriodSelect: React.FC<{ value: Period; onChange: (p: Period) => void; locale: Locale }> = memo(
+  ({ value, onChange, locale }) => (
+    <SoftSelect<Period>
+      variant="pill"
+      value={value}
+      onChange={onChange}
+      ariaLabel={tr(locale, 'Period', 'Период', 'Період')}
+      menuMinWidth={164}
+      options={[
+        { value: '7d', label: tr(locale, 'Last 7 Days', 'Последние 7 дней', 'Останні 7 днів') },
+        { value: '4w', label: tr(locale, 'Last 4 Weeks', 'Последние 4 недели', 'Останні 4 тижні') },
+      ]}
+    />
+  )
+);
 PeriodSelect.displayName = 'PeriodSelect';
 
 export const StatCard: React.FC<{

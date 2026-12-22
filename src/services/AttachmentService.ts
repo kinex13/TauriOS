@@ -57,10 +57,7 @@ export class AttachmentService {
     return attachmentRepository.findById(id);
   }
 
-  async attachFromDialog(
-    entityType: AttachmentEntityType,
-    entityId: string
-  ): Promise<Attachment[]> {
+  async attachFromDialog(entityType: AttachmentEntityType, entityId: string): Promise<Attachment[]> {
     assertTauriRuntime();
     const selected = await open({
       multiple: true,
@@ -164,11 +161,7 @@ export class AttachmentService {
     return record;
   }
 
-  async attachFromFile(
-    entityType: AttachmentEntityType,
-    entityId: string,
-    file: File
-  ): Promise<Attachment> {
+  async attachFromFile(entityType: AttachmentEntityType, entityId: string, file: File): Promise<Attachment> {
     assertFileSizeWithinLimit(file.size);
     const buffer = await file.arrayBuffer();
     return this.attachFromBytes(

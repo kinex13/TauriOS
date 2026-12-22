@@ -4,7 +4,11 @@ export type NoteDraft = Pick<NoteItem, 'title' | 'content' | 'tags'>;
 type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type DraftEntry = { draft: NoteDraft; saved: NoteDraft; source: NoteDraft; pending?: Promise<NoteDraft> };
 
-const copy = (draft: NoteDraft): NoteDraft => ({ title: draft.title, content: draft.content, tags: [...draft.tags] });
+const copy = (draft: NoteDraft): NoteDraft => ({
+  title: draft.title,
+  content: draft.content,
+  tags: [...draft.tags],
+});
 const equal = (a: NoteDraft, b: NoteDraft) => JSON.stringify(a) === JSON.stringify(b);
 const key = (id: string) => `lifeos.note-draft.v1.${id}`;
 
@@ -14,7 +18,7 @@ export class NoteDraftStore {
 
   constructor(
     private write: (id: string, draft: NoteDraft) => Promise<void>,
-    private storage?: () => DraftStorage,
+    private storage?: () => DraftStorage
   ) {}
 
   get(note: NoteItem): NoteDraft {
@@ -24,12 +28,22 @@ export class NoteDraftStore {
       try {
         const raw = this.storage?.().getItem(key(note.id));
         const value: unknown = raw ? JSON.parse(raw) : null;
-        if (value && typeof value === 'object' && 'title' in value && 'content' in value && 'tags' in value &&
-          typeof value.title === 'string' && typeof value.content === 'string' &&
-          Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')) {
+        if (
+          value &&
+          typeof value === 'object' &&
+          'title' in value &&
+          'content' in value &&
+          'tags' in value &&
+          typeof value.title === 'string' &&
+          typeof value.content === 'string' &&
+          Array.isArray(value.tags) &&
+          value.tags.every((tag) => typeof tag === 'string')
+        ) {
           recovered = copy(value as NoteDraft);
         }
-      } catch { /* A blocked browser storage must not prevent editing. */ }
+      } catch {
+        /* A blocked browser storage must not prevent editing. */
+      }
       const incoming = copy(note);
       entry = { saved: copy(incoming), draft: recovered ?? copy(incoming), source: incoming };
       this.entries.set(note.id, entry);
@@ -78,19 +92,27 @@ export class NoteDraftStore {
       }
       return copy(entry.draft);
     })();
-    entry.pending = operation.finally(() => { entry.pending = undefined; });
+    entry.pending = operation.finally(() => {
+      entry.pending = undefined;
+    });
     return entry.pending;
   }
 
   forget(id: string): void {
     this.entries.delete(id);
-    try { this.storage?.().removeItem(key(id)); } catch { /* Best effort cache cleanup. */ }
+    try {
+      this.storage?.().removeItem(key(id));
+    } catch {
+      /* Best effort cache cleanup. */
+    }
   }
 
   private backup(id: string, entry: DraftEntry): void {
     try {
       if (equal(entry.draft, entry.saved)) this.storage?.().removeItem(key(id));
       else this.storage?.().setItem(key(id), JSON.stringify(entry.draft));
-    } catch { /* The in-memory draft remains available if local storage is full. */ }
+    } catch {
+      /* The in-memory draft remains available if local storage is full. */
+    }
   }
 }

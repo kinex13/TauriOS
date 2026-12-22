@@ -211,15 +211,16 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
     >
       <div className="space-y-4">
         {error && (
-          <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+          <div
+            role="alert"
+            className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
             {error}
           </div>
         )}
 
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted">
-            {t('Title', 'Название', 'Назва')}
-          </label>
+          <label className="text-[11px] font-medium text-muted">{t('Title', 'Название', 'Назва')}</label>
           <input
             type="text"
             value={title}
@@ -237,16 +238,18 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
             rows={4}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={t('Details, links, acceptance criteria...', 'Детали, ссылки, критерии...', 'Деталі, посилання, критерії...')}
+            placeholder={t(
+              'Details, links, acceptance criteria...',
+              'Детали, ссылки, критерии...',
+              'Деталі, посилання, критерії...'
+            )}
             className="w-full rounded-xl bg-inset border border-line px-3 py-2 text-xs leading-5 text-ink outline-none focus:border-accent-ink/60 resize-none"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted">
-              {t('Status', 'Статус', 'Статус')}
-            </label>
+            <label className="text-[11px] font-medium text-muted">{t('Status', 'Статус', 'Статус')}</label>
             <SoftSelect<TaskStatus>
               value={status}
               onChange={setStatus}
@@ -277,9 +280,7 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted">
-              {t('Date', 'Дата', 'Дата')}
-            </label>
+            <label className="text-[11px] font-medium text-muted">{t('Date', 'Дата', 'Дата')}</label>
             <input
               type="date"
               value={scheduledDate}
@@ -288,21 +289,14 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted">
-              {t('Time', 'Время', 'Час')}
-            </label>
-            <SoftTimeSelect
-              value={scheduledTime}
-              onChange={setScheduledTime}
-            />
+            <label className="text-[11px] font-medium text-muted">{t('Time', 'Время', 'Час')}</label>
+            <SoftTimeSelect value={scheduledTime} onChange={setScheduledTime} />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted">
-              {t('Repeat', 'Повтор', 'Повтор')}
-            </label>
+            <label className="text-[11px] font-medium text-muted">{t('Repeat', 'Повтор', 'Повтор')}</label>
             <SoftSelect<RecurrenceRule>
               value={recurrenceRule}
               onChange={setRecurrenceRule}
@@ -332,9 +326,7 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
 
         {/* Tags */}
         <div className="space-y-2 pt-1 border-t border-line/60">
-          <label className="text-[11px] font-medium text-muted block">
-            {t('Tags', 'Теги', 'Теги')}
-          </label>
+          <label className="text-[11px] font-medium text-muted block">{t('Tags', 'Теги', 'Теги')}</label>
           <div className="flex flex-wrap gap-1.5">
             {tagsList.map((tg) => {
               const active = selectedTagIds.includes(tg.id);
@@ -349,8 +341,7 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
                       : 'bg-inset border-line text-muted hover:text-ink'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: tg.color }} />
-                  #{tg.name}
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: tg.color }} />#{tg.name}
                 </button>
               );
             })}
@@ -399,8 +390,8 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
                     {r.offset_unit === 'minutes'
                       ? t('min before', 'мин. до', 'хв. до')
                       : r.offset_unit === 'hours'
-                      ? t('h before', 'ч. до', 'год. до')
-                      : t('d before', 'дн. до', 'дн. до')}{' '}
+                        ? t('h before', 'ч. до', 'год. до')
+                        : t('d before', 'дн. до', 'дн. до')}{' '}
                     <span className="text-muted">· {format(new Date(r.trigger_at), 'dd MMM HH:mm')}</span>
                   </span>
                   <button

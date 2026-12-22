@@ -44,8 +44,8 @@ pub fn is_encrypted_payload(data: &[u8]) -> bool {
 }
 
 pub fn encrypt_bytes_with_key(plaintext: &[u8], key: &[u8; KEY_LEN]) -> Result<Vec<u8>, String> {
-    let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|e| format!("AES-256-GCM init error: {}", e))?;
+    let cipher =
+        Aes256Gcm::new_from_slice(key).map_err(|e| format!("AES-256-GCM init error: {}", e))?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rand::thread_rng().fill_bytes(&mut nonce_bytes);
@@ -85,8 +85,8 @@ pub fn decrypt_bytes_with_key(payload: &[u8], key: &[u8; KEY_LEN]) -> Result<Vec
     }
 
     let (nonce_bytes, ciphertext) = combined.split_at(NONCE_LEN);
-    let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|e| format!("AES-256-GCM init error: {}", e))?;
+    let cipher =
+        Aes256Gcm::new_from_slice(key).map_err(|e| format!("AES-256-GCM init error: {}", e))?;
     let nonce = Nonce::from_slice(nonce_bytes);
 
     cipher
@@ -148,8 +148,8 @@ pub(crate) fn set_passphrase_in_dir(
         key_b64: base64::engine::general_purpose::STANDARD.encode(key),
         salt_b64: base64::engine::general_purpose::STANDARD.encode(salt),
     };
-    let serialized =
-        serde_json::to_string(&cfg).map_err(|e| format!("Serialize encryption config error: {}", e))?;
+    let serialized = serde_json::to_string(&cfg)
+        .map_err(|e| format!("Serialize encryption config error: {}", e))?;
     set_secret_in_dir(dir, DRIVE_ENCRYPTION_SECRET_KEY, &serialized)?;
 
     Ok(DriveEncryptionStatus {
@@ -213,8 +213,9 @@ pub(crate) fn decrypt_bytes_if_needed_in_dir(
     if !is_encrypted_payload(data) {
         return Ok(data.to_vec());
     }
-    let stored = load_stored_config_in_dir(dir)?
-        .ok_or_else(|| "Encrypted payload requires a configured decryption passphrase".to_string())?;
+    let stored = load_stored_config_in_dir(dir)?.ok_or_else(|| {
+        "Encrypted payload requires a configured decryption passphrase".to_string()
+    })?;
     let key = decode_key_from_config(&stored)?;
     decrypt_bytes_with_key(data, &key)
 }

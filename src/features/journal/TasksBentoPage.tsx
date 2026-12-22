@@ -84,7 +84,13 @@ export const TasksBentoPage: React.FC = () => {
       setTags(allTags);
     } catch {
       if (request === loadVersion.current) {
-        setError(t('Could not load tasks. Please try again.', 'Не удалось загрузить задачи.', 'Не вдалося завантажити завдання.'));
+        setError(
+          t(
+            'Could not load tasks. Please try again.',
+            'Не удалось загрузить задачи.',
+            'Не вдалося завантажити завдання.'
+          )
+        );
       }
     } finally {
       if (request === loadVersion.current) setLoading(false);
@@ -143,7 +149,13 @@ export const TasksBentoPage: React.FC = () => {
         await loadData();
         bumpRevision();
       } catch {
-        setError(t('Could not complete this action. Please try again.', 'Не удалось выполнить действие.', 'Не вдалося виконати дію.'));
+        setError(
+          t(
+            'Could not complete this action. Please try again.',
+            'Не удалось выполнить действие.',
+            'Не вдалося виконати дію.'
+          )
+        );
       } finally {
         actionRef.current = false;
         setPendingAction(null);
@@ -259,7 +271,9 @@ export const TasksBentoPage: React.FC = () => {
 
   const periodTasks = period === 'today' ? tasks : period === 'week' ? weekTasks : monthTasks;
   const periodDone = periodTasks.filter((task) => task.status === 'done').length;
-  const periodPending = periodTasks.filter((task) => task.status === 'todo' || task.status === 'in_progress').length;
+  const periodPending = periodTasks.filter(
+    (task) => task.status === 'todo' || task.status === 'in_progress'
+  ).length;
   const trendPoints = useMemo(() => {
     const days = period === 'today' ? 1 : period === 'week' ? 7 : 30;
     return Array.from({ length: days }, (_, index) => {
@@ -281,10 +295,7 @@ export const TasksBentoPage: React.FC = () => {
     });
   }, [tags, weekTasks]);
 
-  const handleToggleDoneFilter = useCallback(
-    () => setFilter((f) => (f === 'done' ? 'all' : 'done')),
-    []
-  );
+  const handleToggleDoneFilter = useCallback(() => setFilter((f) => (f === 'done' ? 'all' : 'done')), []);
   const handleResetFilter = useCallback(() => setFilter('all'), []);
   const handleToggleSearch = useCallback(() => setShowSearch((s) => !s), []);
   const handleOpenCalendar = useCallback(() => setShowCalendarModal(true), []);
@@ -292,7 +303,10 @@ export const TasksBentoPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {error && (
-        <div role="alert" className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3">
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3"
+        >
           <span>{error}</span>
           <button
             type="button"
@@ -381,7 +395,9 @@ export const TasksBentoPage: React.FC = () => {
           <BentoCard className="p-4 space-y-4 shrink-0">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-sm font-medium text-ink">{t('Task Productivity', 'Продуктивность', 'Продуктивність')}</h3>
+                <h3 className="text-sm font-medium text-ink">
+                  {t('Task Productivity', 'Продуктивность', 'Продуктивність')}
+                </h3>
                 <div className="text-3xl font-semibold text-ink tracking-tight tabular-nums mt-1">
                   {productivityPct}%
                 </div>
@@ -397,7 +413,9 @@ export const TasksBentoPage: React.FC = () => {
           <BentoCard className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col justify-between space-y-3">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-ink">{t('Projects Overview', 'Проекты и теги', 'Проєкти та теги')}</h3>
+                <h3 className="text-sm font-medium text-ink">
+                  {t('Projects Overview', 'Проекты и теги', 'Проєкти та теги')}
+                </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-inset border border-line text-muted">
                   {weekTasks.length} {t('Items', 'Задач', 'Завдань')}
                 </span>
@@ -406,7 +424,11 @@ export const TasksBentoPage: React.FC = () => {
               <div className="space-y-2">
                 {projectsSummary.length === 0 ? (
                   <div className="bento-inner p-3 text-xs text-muted">
-                    {t('Add tags to group tasks by project.', 'Добавьте теги для группировки задач.', 'Додайте теги для групування завдань.')}
+                    {t(
+                      'Add tags to group tasks by project.',
+                      'Добавьте теги для группировки задач.',
+                      'Додайте теги для групування завдань.'
+                    )}
                   </div>
                 ) : (
                   projectsSummary.map(({ tag, count }) => {
@@ -426,7 +448,10 @@ export const TasksBentoPage: React.FC = () => {
                             {count} {t('tasks this week', 'задач за неделю', 'завдань за тиждень')}
                           </div>
                         </div>
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: tag.color }}
+                        />
                       </button>
                     );
                   })
@@ -456,7 +481,11 @@ export const TasksBentoPage: React.FC = () => {
           void loadData();
           bumpRevision();
         }}
-        title={t('Long-Term Calendar & Windows Reminders', 'Долгосрочный календарь и напоминания', 'Довгостроковий календар і нагадування')}
+        title={t(
+          'Long-Term Calendar & Windows Reminders',
+          'Долгосрочный календарь и напоминания',
+          'Довгостроковий календар і нагадування'
+        )}
         maxWidthClass="max-w-6xl"
       >
         <CalendarPage />

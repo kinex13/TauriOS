@@ -1,15 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import {
-  Keyboard,
-  Landmark,
-  LoaderCircle,
-  RefreshCw,
-  RotateCcw,
-  Tag,
-  User,
-  X,
-} from 'lucide-react';
+import { Keyboard, Landmark, LoaderCircle, RefreshCw, RotateCcw, Tag, User, X } from 'lucide-react';
 import { useIntegrations, usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { tr } from '../../app/i18n';
 import { SoftModal } from '../../components/ui/SoftModal';
@@ -193,11 +184,7 @@ export const SettingsPage: React.FC = () => {
       displayCurrency,
       categorySumUah
     );
-    const spentInDisplay = currencyService.convert(
-      summary?.totalExpense ?? 0,
-      'UAH',
-      displayCurrency
-    );
+    const spentInDisplay = currencyService.convert(summary?.totalExpense ?? 0, 'UAH', displayCurrency);
     return {
       ...resolved,
       spentInDisplay,
@@ -207,7 +194,8 @@ export const SettingsPage: React.FC = () => {
   const connectedBanksCount =
     (monobank.connected ? 1 : 0) + (privatbank.connected ? 1 : 0) + customBanksCount;
   const enabledMessengersCount = Object.values(messengersState.channels).filter((ch) => ch.enabled).length;
-  const connectedSyncCount = enabledMessengersCount + (googleConnected && !messengersState.channels.gmail.enabled ? 1 : 0);
+  const connectedSyncCount =
+    enabledMessengersCount + (googleConnected && !messengersState.channels.gmail.enabled ? 1 : 0);
 
   const tabs: { id: SettingsTab; icon: typeof User; label: string; badge?: string }[] = [
     { id: 'profile', icon: User, label: t('Profile & Appearance', 'Профиль и фон', 'Профіль і фон') },
@@ -258,9 +246,7 @@ export const SettingsPage: React.FC = () => {
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-ink text-canvas shadow-sm'
-                    : 'text-muted hover:text-ink hover:bg-inset/70'
+                  active ? 'bg-ink text-canvas shadow-sm' : 'text-muted hover:text-ink hover:bg-inset/70'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -285,10 +271,10 @@ export const SettingsPage: React.FC = () => {
             {loading
               ? t('Loading…', 'Загрузка…', 'Завантаження…')
               : driveSyncing
-              ? t('Syncing Drive…', 'Синхронизация Drive…', 'Синхронізація Drive…')
-              : syncingBanks
-              ? t('Syncing bank…', 'Синхронизация банка…', 'Синхронізація банку…')
-              : t('Saving…', 'Сохранение…', 'Збереження…')}
+                ? t('Syncing Drive…', 'Синхронизация Drive…', 'Синхронізація Drive…')
+                : syncingBanks
+                  ? t('Syncing bank…', 'Синхронизация банка…', 'Синхронізація банку…')
+                  : t('Saving…', 'Сохранение…', 'Збереження…')}
           </p>
         )}
       </div>
@@ -310,7 +296,11 @@ export const SettingsPage: React.FC = () => {
           className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger flex items-center justify-between gap-2 break-words"
         >
           <span>{actionError}</span>
-          <button type="button" onClick={() => handleError(null)} className="shrink-0 opacity-70 hover:opacity-100">
+          <button
+            type="button"
+            onClick={() => handleError(null)}
+            className="shrink-0 opacity-70 hover:opacity-100"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -318,7 +308,11 @@ export const SettingsPage: React.FC = () => {
       {loadError && (
         <div role="alert" className="rounded-xl border border-danger/40 p-4 space-y-3">
           <p className="text-sm text-ink">
-            {t('Could not load settings.', 'Не удалось загрузить настройки.', 'Не вдалося завантажити налаштування.')}
+            {t(
+              'Could not load settings.',
+              'Не удалось загрузить настройки.',
+              'Не вдалося завантажити налаштування.'
+            )}
           </p>
           <p className="text-xs text-muted break-words">{loadError}</p>
           <button
@@ -365,16 +359,8 @@ export const SettingsPage: React.FC = () => {
 
       {activeTab === 'sync' && (
         <div className="space-y-4">
-          <GoogleDriveSettings
-            onNotify={notify}
-            onError={handleError}
-            onClearStatus={clearStatus}
-          />
-          <MessengerSettings
-            onNotify={notify}
-            onError={handleError}
-            onClearStatus={clearStatus}
-          />
+          <GoogleDriveSettings onNotify={notify} onError={handleError} onClearStatus={clearStatus} />
+          <MessengerSettings onNotify={notify} onError={handleError} onClearStatus={clearStatus} />
         </div>
       )}
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tauri OS",
+  "productName": "TauriOS",
   "version": "0.4.0",
   "identifier": "com.lifeos.organizer",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Tauri OS — Органайзер жизни и финансов",
+        "title": "TauriOS — Органайзер жизни и финансов",
         "width": 1440,
         "height": 880,
         "minWidth": 1024,

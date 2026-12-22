@@ -68,8 +68,7 @@ const GlobalHotkeyListener: React.FC = () => {
       if (isRecordingHotkey || hasOpenSoftModal()) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       const b = hotkeys.bindings;
       if (matchesCombo(e, b.focus_search)) {
         e.preventDefault();
@@ -149,8 +148,9 @@ export const App: React.FC = () => {
       return 'system';
     }
   });
-  const [systemDark, setSystemDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+  const [systemDark, setSystemDark] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)
   );
   const theme: 'light' | 'dark' = themeMode === 'system' ? (systemDark ? 'dark' : 'light') : themeMode;
   const [ready, setReady] = useState(false);
@@ -203,9 +203,9 @@ export const App: React.FC = () => {
         setBootError(
           tr(
             loadStoredLocale(),
-            'Your data stays on this device. Open Tauri OS on Windows to use your tasks, notes and finances.',
-            'Ваши данные хранятся на этом устройстве. Откройте Tauri OS на Windows для работы с задачами и финансами.',
-            'Ваші дані зберігаються на цьому пристрої. Відкрийте Tauri OS у Windows для роботи із завданнями та фінансами.'
+            'Your data stays on this device. Open TauriOS on Windows to use your tasks, notes and finances.',
+            'Ваши данные хранятся на этом устройстве. Откройте TauriOS на Windows для работы с задачами и финансами.',
+            'Ваші дані зберігаються на цьому пристрої. Відкрийте TauriOS у Windows для роботи із завданнями та фінансами.'
           )
         );
         setReady(true);
@@ -243,12 +243,7 @@ export const App: React.FC = () => {
         dataReady={ready && !bootError}
       >
         <GlobalHotkeyListener />
-        <Layout
-          activeSection={section}
-          onNavigate={setSection}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        >
+        <Layout activeSection={section} onNavigate={setSection} theme={theme} onToggleTheme={toggleTheme}>
           {!ready ? (
             <LoadingState
               message={tr(
@@ -259,17 +254,24 @@ export const App: React.FC = () => {
               )}
             />
           ) : bootError ? (
-            <section
-              role="alert"
-              className="mx-auto my-12 max-w-lg bento-card p-8 text-center"
-            >
+            <section role="alert" className="mx-auto my-12 max-w-lg bento-card p-8 text-center">
               <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-info/10 text-info">
                 {isTauriRuntime() ? <AlertCircle size={26} /> : <Monitor size={26} />}
               </div>
               <h2 className="text-lg font-semibold text-ink">
                 {isTauriRuntime()
-                  ? tr(bootLocale, 'Unable to open your data', 'Не удалось открыть базу данных', 'Не вдалося відкрити базу даних')
-                  : tr(bootLocale, 'Open Tauri OS on Windows', 'Откройте Tauri OS на Windows', 'Відкрийте Tauri OS у Windows')}
+                  ? tr(
+                      bootLocale,
+                      'Unable to open your data',
+                      'Не удалось открыть базу данных',
+                      'Не вдалося відкрити базу даних'
+                    )
+                  : tr(
+                      bootLocale,
+                      'Open TauriOS on Windows',
+                      'Откройте TauriOS на Windows',
+                      'Відкрийте TauriOS у Windows'
+                    )}
               </h2>
               <p className="mt-3 text-xs leading-relaxed text-muted">{bootError}</p>
               {isTauriRuntime() && (

@@ -11,11 +11,7 @@ import { dbClient } from '../../db/client';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
-import {
-  analyticsService,
-  SpendingTrendRange,
-  SpendingTrendResult,
-} from '../../services/AnalyticsService';
+import { analyticsService, SpendingTrendRange, SpendingTrendResult } from '../../services/AnalyticsService';
 import { categorizationService } from '../../services/CategorizationService';
 import { currencyService } from '../../services/CurrencyService';
 import { useUIStore } from '../../stores';
@@ -29,11 +25,7 @@ import {
 } from '../../types/finance';
 import { AccountsLimitsCard } from './components/AccountsLimitsCard';
 import { CategoryBreakdownCard } from './components/CategoryBreakdownCard';
-import {
-  DeleteAccountModal,
-  NewAccountModal,
-  QuickTransactionModal,
-} from './components/FinanceModals';
+import { DeleteAccountModal, NewAccountModal, QuickTransactionModal } from './components/FinanceModals';
 import { TransactionsFeedCard } from './components/TransactionsFeedCard';
 import { WalletsListCard } from './components/WalletsListCard';
 import { MonthlyBudgetModal } from './MonthlyBudgetModal';
@@ -65,11 +57,7 @@ function localizeFinanceError(
     );
   }
   if (lower.includes('active account')) {
-    return t(
-      'Choose an active account.',
-      'Выберите активный счёт.',
-      'Оберіть активний рахунок.'
-    );
+    return t('Choose an active account.', 'Выберите активный счёт.', 'Оберіть активний рахунок.');
   }
   if (lower.includes('currency must match')) {
     return t(
@@ -101,13 +89,8 @@ export const BankingBentoPage: React.FC = () => {
   const setBankingSearchPreset = useUIStore((s) => s.setBankingSearchPreset);
   const targetTransactionId = useUIStore((s) => s.targetTransactionId);
   const setTargetTransactionId = useUIStore((s) => s.setTargetTransactionId);
-  const {
-    bumpRevision,
-    revision,
-    openOrCreateTransactionNote,
-    pendingIntent,
-    consumeIntent,
-  } = useWorkspace();
+  const { bumpRevision, revision, openOrCreateTransactionNote, pendingIntent, consumeIntent } =
+    useWorkspace();
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -197,11 +180,26 @@ export const BankingBentoPage: React.FC = () => {
         setError(
           cause instanceof Error
             ? localizeFinanceError(cause.message, t)
-            : t('Could not load banking data.', 'Не удалось загрузить финансовые данные.', 'Не вдалося завантажити фінансові дані.')
+            : t(
+                'Could not load banking data.',
+                'Не удалось загрузить финансовые данные.',
+                'Не вдалося завантажити фінансові дані.'
+              )
         );
       }
     }
-  }, [currentMonth, search, txTypeFilter, uncategorizedOnly, selectedCategoryId, pageLimit, displayCurrency, range, locale, t]);
+  }, [
+    currentMonth,
+    search,
+    txTypeFilter,
+    uncategorizedOnly,
+    selectedCategoryId,
+    pageLimit,
+    displayCurrency,
+    range,
+    locale,
+    t,
+  ]);
 
   useEffect(() => {
     void loadAll();
@@ -291,9 +289,7 @@ export const BankingBentoPage: React.FC = () => {
 
   const budgetStatus = summary?.overallBudgetStatus ?? 'none';
 
-  const overLimitCount =
-    summary?.budgetProgress.filter((b) => b.limitStatus === 'exceeded').length ?? 0;
-
+  const overLimitCount = summary?.budgetProgress.filter((b) => b.limitStatus === 'exceeded').length ?? 0;
 
   const handleAddTx = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,7 +340,8 @@ export const BankingBentoPage: React.FC = () => {
           : t('Manual entry', 'Ручная операция', 'Ручна операція'));
 
       if (txType === 'transfer' && destAccount && destAccount.currency !== activeAccount.currency) {
-        const converted = Math.round(currencyService.convert(num, activeAccount.currency, destAccount.currency) * 100) / 100;
+        const converted =
+          Math.round(currencyService.convert(num, activeAccount.currency, destAccount.currency) * 100) / 100;
         await dbClient.withWriteLock(async () => {
           await transactionRepository.create({
             account_id: activeAccount.id,
@@ -386,7 +383,11 @@ export const BankingBentoPage: React.FC = () => {
       setFormError(
         cause instanceof Error
           ? localizeFinanceError(cause.message, t)
-          : t('Could not save the transaction.', 'Не удалось сохранить операцию.', 'Не вдалося зберегти операцію.')
+          : t(
+              'Could not save the transaction.',
+              'Не удалось сохранить операцию.',
+              'Не вдалося зберегти операцію.'
+            )
       );
     } finally {
       setSaving(false);
@@ -398,7 +399,9 @@ export const BankingBentoPage: React.FC = () => {
     if (!accName.trim() || saving) return;
     setFormError(null);
     if (!Number.isFinite(Number(accInitial))) {
-      setFormError(t('Enter a valid initial balance.', 'Введите корректный баланс.', 'Введіть коректний баланс.'));
+      setFormError(
+        t('Enter a valid initial balance.', 'Введите корректный баланс.', 'Введіть коректний баланс.')
+      );
       return;
     }
     setSaving(true);
@@ -479,7 +482,11 @@ export const BankingBentoPage: React.FC = () => {
           setError(
             cause instanceof Error
               ? localizeFinanceError(cause.message, t)
-              : t('Could not delete transaction.', 'Не удалось удалить операцию.', 'Не вдалося видалити операцію.')
+              : t(
+                  'Could not delete transaction.',
+                  'Не удалось удалить операцию.',
+                  'Не вдалося видалити операцію.'
+                )
           );
         }
       })();
@@ -531,13 +538,11 @@ export const BankingBentoPage: React.FC = () => {
   );
 
   const handleCategoryCreated = useCallback((cat: Category) => {
-    setCategories((prev) =>
-      [...prev, cat].sort((a, b) => a.name.localeCompare(b.name))
-    );
+    setCategories((prev) => [...prev, cat].sort((a, b) => a.name.localeCompare(b.name)));
   }, []);
 
   const selectedCategoryObj = useMemo(
-    () => (selectedCategoryId ? categories.find((c) => c.id === selectedCategoryId) ?? null : null),
+    () => (selectedCategoryId ? (categories.find((c) => c.id === selectedCategoryId) ?? null) : null),
     [categories, selectedCategoryId]
   );
 
@@ -575,7 +580,9 @@ export const BankingBentoPage: React.FC = () => {
   if (error && !summary) {
     return (
       <BentoCard className="p-5 text-sm text-muted">
-        <p role="alert" className="text-danger">{error}</p>
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
         <button type="button" onClick={() => void loadAll()} className="mt-3 text-info">
           {t('Retry', 'Повторить', 'Повторити')}
         </button>
@@ -585,7 +592,11 @@ export const BankingBentoPage: React.FC = () => {
 
   return (
     <>
-      {error && <p role="alert" className="text-sm text-danger mb-3">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger mb-3">
+          {error}
+        </p>
+      )}
       {undoBanner && (
         <div
           role="status"
@@ -602,280 +613,298 @@ export const BankingBentoPage: React.FC = () => {
         </div>
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
-      {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
-      <div className="lg:col-span-4 flex flex-col gap-4 min-h-0">
-        <WidgetErrorBoundary>
-          <AccountsLimitsCard
-            accounts={accounts}
-            activeAccount={activeAccount}
-            convertedTotalBalance={convertedTotalBalance}
-            summary={summary}
-            onCycleAccount={handleCycleAccount}
-            onOpenNewAccount={handleOpenNewAccount}
-            onOpenAddExpense={handleOpenAddExpense}
-            onOpenBudgetModal={() => setShowBudgetModal(true)}
+        {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
+        <div className="lg:col-span-4 flex flex-col gap-4 min-h-0">
+          <WidgetErrorBoundary>
+            <AccountsLimitsCard
+              accounts={accounts}
+              activeAccount={activeAccount}
+              convertedTotalBalance={convertedTotalBalance}
+              summary={summary}
+              onCycleAccount={handleCycleAccount}
+              onOpenNewAccount={handleOpenNewAccount}
+              onOpenAddExpense={handleOpenAddExpense}
+              onOpenBudgetModal={() => setShowBudgetModal(true)}
+            />
+          </WidgetErrorBoundary>
+
+          {/* Spending vs Budget Trend */}
+          <BentoCard className="p-4 flex-1 min-h-0 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium text-ink">
+                {t(
+                  `Spending · ${displayCurrency}`,
+                  `Расходы · ${displayCurrency}`,
+                  `Витрати · ${displayCurrency}`
+                )}{' '}
+                <span
+                  className={`text-xs ml-1.5 ${(summary?.expenseChangePercent ?? 0) > 0 ? 'text-danger' : 'text-accent-ink'}`}
+                >
+                  {summary?.expenseChangePercent !== null && summary?.expenseChangePercent !== undefined
+                    ? `${summary.expenseChangePercent > 0 ? '+' : ''}${summary.expenseChangePercent}%`
+                    : t(
+                        'No prior-month comparison',
+                        'Нет сравнения с прошлым мес.',
+                        'Немає порівняння з мин. міс.'
+                      )}
+                </span>
+              </h3>
+            </div>
+
+            <div className="flex items-center gap-1 rounded-full bg-inset/80 border border-line/60 p-1 text-[11.5px]">
+              {(
+                [
+                  ['day', t('Day', 'День', 'День')],
+                  ['week', t('Week', 'Неделя', 'Тиждень')],
+                  ['two_week', t('2 Wks', '2 нед.', '2 тижні')],
+                  ['month', t('Month', 'Месяц', 'Місяць')],
+                  ['year', t('Year', 'Год', 'Рік')],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setRange(id)}
+                  className={`flex-1 py-1 px-1.5 rounded-full text-center whitespace-nowrap transition-colors ${
+                    range === id ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-accent/20 text-accent-ink border border-accent/60">
+                  {t('Income', 'Доход', 'Дохід')} +
+                  {(trend?.totalIncome ?? summary?.totalIncome ?? 0).toLocaleString(intlLoc, {
+                    maximumFractionDigits: 0,
+                  })}{' '}
+                  {displayCurrency}
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-danger/10 text-danger border border-danger/40">
+                  {t('Over limit', 'Лимит превышен', 'Ліміт перевищено')}: {overLimitCount}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSearch((s) => !s)}
+                  aria-label={t('Search transactions', 'Поиск операций', 'Пошук операцій')}
+                  aria-pressed={showSearch}
+                  className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
+                    showSearch
+                      ? 'bg-ink text-canvas border-ink'
+                      : 'bg-inset border-line text-muted hover:text-ink'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    if (accounts.length) setShowImport(true);
+                    else setShowAccountModal(true);
+                  }}
+                  aria-label={t(
+                    'Import CSV/XLSX Statement',
+                    'Импорт выписки CSV/XLSX',
+                    'Імпорт виписки CSV/XLSX'
+                  )}
+                  title={t('Import CSV/XLSX Statement', 'Импорт выписки CSV/XLSX', 'Імпорт виписки CSV/XLSX')}
+                  className="w-7 h-7 rounded-full bg-inset border border-line flex items-center justify-center text-muted hover:text-accent-ink"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {(trend?.totalExpense ?? 0) > 0 && trend ? (
+              <WidgetErrorBoundary>
+                <TrendAreaChart data={trend.points} height={138} />
+              </WidgetErrorBoundary>
+            ) : (
+              <div className="h-[138px] flex items-center justify-center text-xs text-muted">
+                {t(
+                  `No expenses in ${displayCurrency} for selected period`,
+                  `Нет расходов за выбранный период (${displayCurrency})`,
+                  `Немає витрат за обраний період (${displayCurrency})`
+                )}
+              </div>
+            )}
+          </BentoCard>
+        </div>
+
+        {/* CENTER COLUMN: Live Transactions */}
+        <WidgetErrorBoundary className="lg:col-span-4">
+          <TransactionsFeedCard
+            transactions={filteredTransactions}
+            txTypeFilter={txTypeFilter}
+            onChangeTypeFilter={setTxTypeFilter}
+            uncategorizedOnly={uncategorizedOnly}
+            onToggleUncategorized={handleToggleUncategorized}
+            uncategorizedCount={uncategorizedCount}
+            selectedCategory={selectedCategoryObj}
+            onClearCategoryFilter={() => setSelectedCategoryId(null)}
+            showSearch={showSearch}
+            search={search}
+            onChangeSearch={setSearch}
+            selectedTxId={selectedTxId}
+            onSelectTx={handleSelectTx}
+            onDeleteTx={handleDeleteTx}
+            hasMore={hasMore}
+            onLoadMore={() => setPageLimit((p) => p + 60)}
           />
         </WidgetErrorBoundary>
 
-        {/* Spending vs Budget Trend */}
-        <BentoCard className="p-4 flex-1 min-h-0 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-ink">
-              {t(`Spending · ${displayCurrency}`, `Расходы · ${displayCurrency}`, `Витрати · ${displayCurrency}`)}{' '}
-              <span className={`text-xs ml-1.5 ${(summary?.expenseChangePercent ?? 0) > 0 ? 'text-danger' : 'text-accent-ink'}`}>
-                {summary?.expenseChangePercent !== null && summary?.expenseChangePercent !== undefined
-                  ? `${summary.expenseChangePercent > 0 ? '+' : ''}${summary.expenseChangePercent}%`
-                  : t('No prior-month comparison', 'Нет сравнения с прошлым мес.', 'Немає порівняння з мин. міс.')}
-              </span>
-            </h3>
-          </div>
+        {/* RIGHT COLUMN: Category Spending Breakdown + Accounts Overview */}
+        <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4 min-h-0">
+          <CategoryBreakdownCard
+            summary={summary}
+            budgetUsedPct={budgetUsedPct}
+            budgetStatus={budgetStatus}
+            onOpenBudget={() => setShowBudgetModal(true)}
+            onSelectCategory={handleSelectCategoryFromBreakdown}
+          />
 
-          <div className="flex items-center gap-1 rounded-full bg-inset/80 border border-line/60 p-1 text-[11.5px]">
-            {(
-              [
-                ['day', t('Day', 'День', 'День')],
-                ['week', t('Week', 'Неделя', 'Тиждень')],
-                ['two_week', t('2 Wks', '2 нед.', '2 тижні')],
-                ['month', t('Month', 'Месяц', 'Місяць')],
-                ['year', t('Year', 'Год', 'Рік')],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRange(id)}
-                className={`flex-1 py-1 px-1.5 rounded-full text-center whitespace-nowrap transition-colors ${
-                  range === id ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-accent/20 text-accent-ink border border-accent/60">
-                {t('Income', 'Доход', 'Дохід')} +{(trend?.totalIncome ?? summary?.totalIncome ?? 0).toLocaleString(intlLoc, { maximumFractionDigits: 0 })} {displayCurrency}
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-danger/10 text-danger border border-danger/40">
-                {t('Over limit', 'Лимит превышен', 'Ліміт перевищено')}: {overLimitCount}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowSearch((s) => !s)}
-                aria-label={t('Search transactions', 'Поиск операций', 'Пошук операцій')}
-                aria-pressed={showSearch}
-                className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
-                  showSearch
-                    ? 'bg-ink text-canvas border-ink'
-                    : 'bg-inset border-line text-muted hover:text-ink'
-                }`}
-              >
-                <Search className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  if (accounts.length) setShowImport(true);
-                  else setShowAccountModal(true);
-                }}
-                aria-label={t('Import CSV/XLSX Statement', 'Импорт выписки CSV/XLSX', 'Імпорт виписки CSV/XLSX')}
-                title={t('Import CSV/XLSX Statement', 'Импорт выписки CSV/XLSX', 'Імпорт виписки CSV/XLSX')}
-                className="w-7 h-7 rounded-full bg-inset border border-line flex items-center justify-center text-muted hover:text-accent-ink"
-              >
-                <Upload className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {(trend?.totalExpense ?? 0) > 0 && trend ? (
-            <WidgetErrorBoundary>
-              <TrendAreaChart data={trend.points} height={138} />
-            </WidgetErrorBoundary>
-          ) : (
-            <div className="h-[138px] flex items-center justify-center text-xs text-muted">
-              {t(
-                `No expenses in ${displayCurrency} for selected period`,
-                `Нет расходов за выбранный период (${displayCurrency})`,
-                `Немає витрат за обраний період (${displayCurrency})`
-              )}
-            </div>
-          )}
-        </BentoCard>
-      </div>
-
-      {/* CENTER COLUMN: Live Transactions */}
-      <WidgetErrorBoundary className="lg:col-span-4">
-        <TransactionsFeedCard
-          transactions={filteredTransactions}
-          txTypeFilter={txTypeFilter}
-          onChangeTypeFilter={setTxTypeFilter}
-          uncategorizedOnly={uncategorizedOnly}
-          onToggleUncategorized={handleToggleUncategorized}
-          uncategorizedCount={uncategorizedCount}
-          selectedCategory={selectedCategoryObj}
-          onClearCategoryFilter={() => setSelectedCategoryId(null)}
-          showSearch={showSearch}
-          search={search}
-          onChangeSearch={setSearch}
-          selectedTxId={selectedTxId}
-          onSelectTx={handleSelectTx}
-          onDeleteTx={handleDeleteTx}
-          hasMore={hasMore}
-          onLoadMore={() => setPageLimit((p) => p + 60)}
-        />
-      </WidgetErrorBoundary>
-
-      {/* RIGHT COLUMN: Category Spending Breakdown + Accounts Overview */}
-      <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4 min-h-0">
-        <CategoryBreakdownCard
-          summary={summary}
-          budgetUsedPct={budgetUsedPct}
-          budgetStatus={budgetStatus}
-          onOpenBudget={() => setShowBudgetModal(true)}
-          onSelectCategory={handleSelectCategoryFromBreakdown}
-        />
-
-        <WalletsListCard
-          accounts={accounts}
-          activeAccountId={activeAccount?.id ?? null}
-          onSelectAccount={setActiveAccountIdx}
-          onOpenNewAccount={() => {
-            setEditingAccountId(null);
-            setAccName('');
-            setAccType('card');
-            setAccCurrency('UAH');
-            setAccInitial('0');
-            setFormError(null);
-            setShowAccountModal(true);
-          }}
-          onEditAccount={(acc) => {
-            setEditingAccountId(acc.id);
-            setAccName(acc.name);
-            setAccType(acc.type);
-            setAccCurrency(acc.currency);
-            setAccInitial(String(acc.initial_balance));
-            setFormError(null);
-            setShowAccountModal(true);
-          }}
-          onRequestDeleteAccount={handleRequestDeleteAccount}
-        />
-      </div>
-
-      {/* CSV/XLSX Bank Statement Import Modal */}
-      {showImport && (
-        <Suspense
-          fallback={
-            <SoftModal open onClose={() => setShowImport(false)} maxWidthClass="max-w-sm">
-              <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted">
-                <LoaderCircle className="w-4 h-4 animate-spin" />
-                {t('Loading statement importer…', 'Загрузка импорта…', 'Завантаження імпорту…')}
-              </div>
-            </SoftModal>
-          }
-        >
-          <StatementImportModal
+          <WalletsListCard
             accounts={accounts}
-            categories={categories}
-            onClose={() => setShowImport(false)}
-            onImported={async () => {
-              await loadAll();
-              bumpRevision();
+            activeAccountId={activeAccount?.id ?? null}
+            onSelectAccount={setActiveAccountIdx}
+            onOpenNewAccount={() => {
+              setEditingAccountId(null);
+              setAccName('');
+              setAccType('card');
+              setAccCurrency('UAH');
+              setAccInitial('0');
+              setFormError(null);
+              setShowAccountModal(true);
             }}
+            onEditAccount={(acc) => {
+              setEditingAccountId(acc.id);
+              setAccName(acc.name);
+              setAccType(acc.type);
+              setAccCurrency(acc.currency);
+              setAccInitial(String(acc.initial_balance));
+              setFormError(null);
+              setShowAccountModal(true);
+            }}
+            onRequestDeleteAccount={handleRequestDeleteAccount}
           />
-        </Suspense>
-      )}
+        </div>
 
-      <QuickTransactionModal
-        open={showTxModal}
-        onClose={() => setShowTxModal(false)}
-        activeAccount={activeAccount}
-        transferTargets={transferTargets}
-        categories={categories}
-        txType={txType}
-        onChangeTxType={(typeId) => {
-          setTxType(typeId);
-          setTxCategoryId('');
-          setTxToAccountId(typeId === 'transfer' ? transferTargets[0]?.id ?? '' : '');
-          setFormError(null);
-        }}
-        txAmount={txAmount}
-        onChangeTxAmount={setTxAmount}
-        txDesc={txDesc}
-        onChangeTxDesc={(v) => void handleDescAutoCategorize(v)}
-        txCategoryId={txCategoryId}
-        onChangeTxCategoryId={setTxCategoryId}
-        txToAccountId={txToAccountId}
-        onChangeTxToAccountId={setTxToAccountId}
-        txDate={txDate}
-        onChangeTxDate={setTxDate}
-        formError={formError}
-        saving={saving}
-        onSubmit={handleAddTx}
-      />
+        {/* CSV/XLSX Bank Statement Import Modal */}
+        {showImport && (
+          <Suspense
+            fallback={
+              <SoftModal open onClose={() => setShowImport(false)} maxWidthClass="max-w-sm">
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted">
+                  <LoaderCircle className="w-4 h-4 animate-spin" />
+                  {t('Loading statement importer…', 'Загрузка импорта…', 'Завантаження імпорту…')}
+                </div>
+              </SoftModal>
+            }
+          >
+            <StatementImportModal
+              accounts={accounts}
+              categories={categories}
+              onClose={() => setShowImport(false)}
+              onImported={async () => {
+                await loadAll();
+                bumpRevision();
+              }}
+            />
+          </Suspense>
+        )}
 
-      <NewAccountModal
-        open={showAccountModal}
-        editing={editingAccountId !== null}
-        onClose={() => {
-          setShowAccountModal(false);
-          setEditingAccountId(null);
-        }}
-        accName={accName}
-        onChangeAccName={setAccName}
-        accType={accType}
-        onChangeAccType={setAccType}
-        accCurrency={accCurrency}
-        onChangeAccCurrency={setAccCurrency}
-        accInitial={accInitial}
-        onChangeAccInitial={setAccInitial}
-        formError={formError}
-        saving={saving}
-        onSubmit={handleCreateAccount}
-      />
+        <QuickTransactionModal
+          open={showTxModal}
+          onClose={() => setShowTxModal(false)}
+          activeAccount={activeAccount}
+          transferTargets={transferTargets}
+          categories={categories}
+          txType={txType}
+          onChangeTxType={(typeId) => {
+            setTxType(typeId);
+            setTxCategoryId('');
+            setTxToAccountId(typeId === 'transfer' ? (transferTargets[0]?.id ?? '') : '');
+            setFormError(null);
+          }}
+          txAmount={txAmount}
+          onChangeTxAmount={setTxAmount}
+          txDesc={txDesc}
+          onChangeTxDesc={(v) => void handleDescAutoCategorize(v)}
+          txCategoryId={txCategoryId}
+          onChangeTxCategoryId={setTxCategoryId}
+          txToAccountId={txToAccountId}
+          onChangeTxToAccountId={setTxToAccountId}
+          txDate={txDate}
+          onChangeTxDate={setTxDate}
+          formError={formError}
+          saving={saving}
+          onSubmit={handleAddTx}
+        />
 
-      <MonthlyBudgetModal
-        open={showBudgetModal}
-        month={currentMonth}
-        onClose={() => setShowBudgetModal(false)}
-        onSaved={loadAll}
-      />
+        <NewAccountModal
+          open={showAccountModal}
+          editing={editingAccountId !== null}
+          onClose={() => {
+            setShowAccountModal(false);
+            setEditingAccountId(null);
+          }}
+          accName={accName}
+          onChangeAccName={setAccName}
+          accType={accType}
+          onChangeAccType={setAccType}
+          accCurrency={accCurrency}
+          onChangeAccCurrency={setAccCurrency}
+          accInitial={accInitial}
+          onChangeAccInitial={setAccInitial}
+          formError={formError}
+          saving={saving}
+          onSubmit={handleCreateAccount}
+        />
 
-      <DeleteAccountModal
-        target={deleteAccountTarget}
-        deleting={deletingAccount}
-        onClose={() => setDeleteAccountTarget(null)}
-        onConfirm={() => void handleConfirmDeleteAccount()}
-      />
+        <MonthlyBudgetModal
+          open={showBudgetModal}
+          month={currentMonth}
+          onClose={() => setShowBudgetModal(false)}
+          onSaved={loadAll}
+        />
 
-      {selectedTx && (
-        <Suspense fallback={null}>
-          <TransactionDetailsSheet
-            tx={selectedTx}
-            categories={categories}
-            canPrev={selectedIdx > 0}
-            canNext={selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1}
-            onPrev={() => {
-              if (selectedIdx > 0) setSelectedTxId(filteredTransactions[selectedIdx - 1].id);
-            }}
-            onNext={() => {
-              if (selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1) {
-                setSelectedTxId(filteredTransactions[selectedIdx + 1].id);
-              }
-            }}
-            onClose={() => setSelectedTxId(null)}
-            onSaved={handleTxSaved}
-            onDelete={handleDeleteTx}
-            onOpenInNotes={handleOpenNote}
-            onCategoryCreated={handleCategoryCreated}
-          />
-        </Suspense>
-      )}
-    </div>
+        <DeleteAccountModal
+          target={deleteAccountTarget}
+          deleting={deletingAccount}
+          onClose={() => setDeleteAccountTarget(null)}
+          onConfirm={() => void handleConfirmDeleteAccount()}
+        />
+
+        {selectedTx && (
+          <Suspense fallback={null}>
+            <TransactionDetailsSheet
+              tx={selectedTx}
+              categories={categories}
+              canPrev={selectedIdx > 0}
+              canNext={selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1}
+              onPrev={() => {
+                if (selectedIdx > 0) setSelectedTxId(filteredTransactions[selectedIdx - 1].id);
+              }}
+              onNext={() => {
+                if (selectedIdx >= 0 && selectedIdx < filteredTransactions.length - 1) {
+                  setSelectedTxId(filteredTransactions[selectedIdx + 1].id);
+                }
+              }}
+              onClose={() => setSelectedTxId(null)}
+              onSaved={handleTxSaved}
+              onDelete={handleDeleteTx}
+              onOpenInNotes={handleOpenNote}
+              onCategoryCreated={handleCategoryCreated}
+            />
+          </Suspense>
+        )}
+      </div>
     </>
   );
 };

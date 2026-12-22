@@ -33,14 +33,8 @@ import { currencyService, SUPPORTED_DISPLAY_CURRENCIES } from '../../services/Cu
 import { MonthlySummary } from '../../types/analytics';
 
 export const AnalyticsPage: React.FC = () => {
-  const {
-    locale,
-    displayCurrency,
-    setDisplayCurrency,
-    fxRates,
-    fxLoading,
-    refreshFxRates,
-  } = usePreferences();
+  const { locale, displayCurrency, setDisplayCurrency, fxRates, fxLoading, refreshFxRates } =
+    usePreferences();
   const { revision } = useWorkspace();
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
@@ -67,7 +61,11 @@ export const AnalyticsPage: React.FC = () => {
         setError(
           cause instanceof Error
             ? cause.message
-            : t('Could not load analytics.', 'Не удалось загрузить аналитику.', 'Не вдалося завантажити аналітику.')
+            : t(
+                'Could not load analytics.',
+                'Не удалось загрузить аналитику.',
+                'Не вдалося завантажити аналітику.'
+              )
         );
       }
     }
@@ -98,7 +96,8 @@ export const AnalyticsPage: React.FC = () => {
           </div>
           {displayCurrency !== 'UAH' && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-inset border border-line text-[11px] text-muted tabular-nums">
-              1 {displayCurrency} = {currencyService.getRate(displayCurrency, 'UAH').toFixed(2)} UAH · {fxRates.source}
+              1 {displayCurrency} = {currencyService.getRate(displayCurrency, 'UAH').toFixed(2)} UAH ·{' '}
+              {fxRates.source}
               <button
                 type="button"
                 disabled={fxLoading}
@@ -219,7 +218,11 @@ export const AnalyticsPage: React.FC = () => {
               </h2>
               {summary.byCategory.length === 0 ? (
                 <div className="h-56 flex items-center justify-center text-xs text-muted">
-                  {t('No expenses this month', 'Нет расходов за выбранный месяц', 'Немає витрат за обраний місяць')}
+                  {t(
+                    'No expenses this month',
+                    'Нет расходов за выбранный месяц',
+                    'Немає витрат за обраний місяць'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -287,12 +290,29 @@ export const AnalyticsPage: React.FC = () => {
               <div className="h-64">
                 <WidgetErrorBoundary>
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={summary.dailySeries.filter((point) => point.date <= format(new Date(), 'yyyy-MM-dd'))}>
+                    <LineChart
+                      data={summary.dailySeries.filter(
+                        (point) => point.date <= format(new Date(), 'yyyy-MM-dd')
+                      )}
+                    >
                       <CartesianGrid stroke="rgb(var(--line))" vertical={false} />
-                      <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }} width={46} axisLine={false} tickLine={false} />
+                      <XAxis
+                        dataKey="day"
+                        tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }}
+                        width={46}
+                        axisLine={false}
+                        tickLine={false}
+                      />
                       <Tooltip
-                        formatter={(value: number) => [formatMoney(Number(value)), t('Expense', 'Расход', 'Витрата')]}
+                        formatter={(value: number) => [
+                          formatMoney(Number(value)),
+                          t('Expense', 'Расход', 'Витрата'),
+                        ]}
                         labelFormatter={(day) => `${t('Day', 'День', 'День')} ${day}`}
                         contentStyle={{
                           backgroundColor: 'rgb(var(--card))',
@@ -309,7 +329,12 @@ export const AnalyticsPage: React.FC = () => {
                         strokeWidth={2}
                         dot={false}
                         isAnimationActive={false}
-                        activeDot={{ r: 4, fill: 'rgb(var(--accent))', stroke: 'rgb(var(--card))', strokeWidth: 2 }}
+                        activeDot={{
+                          r: 4,
+                          fill: 'rgb(var(--accent))',
+                          stroke: 'rgb(var(--card))',
+                          strokeWidth: 2,
+                        }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -345,7 +370,8 @@ export const AnalyticsPage: React.FC = () => {
                       <span className="font-medium text-ink truncate">
                         {t('Overall Monthly Budget', 'Общий бюджет месяца', 'Загальний бюджет місяця')}
                       </span>
-                      {(summary.overallBudgetStatus === 'exceeded' || summary.overallBudgetStatus === 'warning') && (
+                      {(summary.overallBudgetStatus === 'exceeded' ||
+                        summary.overallBudgetStatus === 'warning') && (
                         <AlertTriangle
                           className={`w-3.5 h-3.5 shrink-0 ${
                             summary.overallBudgetStatus === 'exceeded' ? 'text-danger' : 'text-warn'
@@ -357,8 +383,8 @@ export const AnalyticsPage: React.FC = () => {
                       {summary.overallBudgetSource === 'month_override'
                         ? t('For this month', 'На этот месяц', 'На цей місяць')
                         : summary.overallBudgetSource === 'default'
-                        ? t('Monthly default', 'По умолчанию', 'За замовч.')
-                        : t('Sum of categories', 'Сумма категорий', 'Сума категорій')}
+                          ? t('Monthly default', 'По умолчанию', 'За замовч.')
+                          : t('Sum of categories', 'Сумма категорий', 'Сума категорій')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] tabular-nums">
@@ -370,8 +396,8 @@ export const AnalyticsPage: React.FC = () => {
                         summary.overallBudgetStatus === 'exceeded'
                           ? 'text-danger'
                           : summary.overallBudgetStatus === 'warning'
-                          ? 'text-warn'
-                          : 'text-accent-ink'
+                            ? 'text-warn'
+                            : 'text-accent-ink'
                       }`}
                     >
                       {summary.overallBudgetUsagePercent ?? 0}%
@@ -383,8 +409,8 @@ export const AnalyticsPage: React.FC = () => {
                         summary.overallBudgetStatus === 'exceeded'
                           ? 'bg-danger'
                           : summary.overallBudgetStatus === 'warning'
-                          ? 'bg-warn'
-                          : 'bg-accent'
+                            ? 'bg-warn'
+                            : 'bg-accent'
                       }`}
                       style={{ width: `${Math.min(100, summary.overallBudgetUsagePercent ?? 0)}%` }}
                     />
@@ -420,8 +446,8 @@ export const AnalyticsPage: React.FC = () => {
                       item.limitStatus === 'exceeded'
                         ? 'bg-danger'
                         : item.limitStatus === 'warning'
-                        ? 'bg-warn'
-                        : 'bg-accent';
+                          ? 'bg-warn'
+                          : 'bg-accent';
 
                     return (
                       <div key={item.categoryId} className="space-y-1.5">
@@ -431,9 +457,7 @@ export const AnalyticsPage: React.FC = () => {
                               className="w-2 h-2 rounded-full shrink-0"
                               style={{ backgroundColor: item.color }}
                             />
-                            <span className="truncate font-medium text-ink">
-                              {item.categoryName}
-                            </span>
+                            <span className="truncate font-medium text-ink">{item.categoryName}</span>
                             {item.limitStatus === 'exceeded' && (
                               <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
                             )}

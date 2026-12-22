@@ -1,18 +1,5 @@
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  addYears,
-  format,
-  isAfter,
-  isBefore,
-  parseISO,
-} from 'date-fns';
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from '@tauri-apps/plugin-notification';
+import { addDays, addMonths, addWeeks, addYears, format, isAfter, isBefore, parseISO } from 'date-fns';
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { isTauriRuntime } from '../db/client';
 import { Locale } from '../app/navigation';
 import { tr } from '../app/i18n';
@@ -121,9 +108,9 @@ class TaskService {
     sendNotification({
       title: tr(
         locale,
-        'Tauri OS — Notifications active',
-        'Tauri OS — Уведомления активны',
-        'Tauri OS — Сповіщення активні'
+        'TauriOS — Notifications active',
+        'TauriOS — Уведомления активны',
+        'TauriOS — Сповіщення активні'
       ),
       body: tr(
         locale,

@@ -38,7 +38,14 @@ export const BANK_QUICK_TEMPLATES: BankQuickTemplate[] = [
   { id: 'sense', name: 'Sense Bank', currency: 'UAH', mode: 'manual' },
   { id: 'raiffeisen', name: 'Raiffeisen Bank', currency: 'UAH', mode: 'manual' },
   { id: 'revolut', name: 'Revolut', currency: 'EUR', mode: 'rest_api', authHeader: 'Authorization' },
-  { id: 'wise', name: 'Wise', currency: 'USD', mode: 'rest_api', apiUrl: 'https://api.wise.com/v1/profiles', authHeader: 'Authorization' },
+  {
+    id: 'wise',
+    name: 'Wise',
+    currency: 'USD',
+    mode: 'rest_api',
+    apiUrl: 'https://api.wise.com/v1/profiles',
+    authHeader: 'Authorization',
+  },
 ];
 
 function readList(): CustomBankEntry[] {

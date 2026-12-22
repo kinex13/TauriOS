@@ -25,10 +25,14 @@ function parseFlexibleDate(raw: string): string | null {
   if (!trimmed) return null;
 
   // Handle DD.MM.YYYY or DD/MM/YYYY with optional time
-  const dmyMatch = trimmed.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const dmyMatch = trimmed.match(
+    /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+  );
   if (dmyMatch) {
     const [, dd, mm, yyyy, hh = '12', min = '00', ss = '00'] = dmyMatch;
-    const d = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(ss)));
+    const d = new Date(
+      Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(ss))
+    );
     if (!Number.isNaN(d.getTime())) return d.toISOString();
   }
 

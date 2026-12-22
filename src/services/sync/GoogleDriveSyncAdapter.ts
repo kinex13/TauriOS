@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { dbClient, isTauriRuntime } from '../../db/client';
+import { isTauriRuntime } from '../../db/client';
 import { attachmentRepository } from '../../repositories/AttachmentRepository';
 import { BaseEntity, generateUuid, nowUtcIso } from '../../types/common';
 import {
@@ -10,15 +10,9 @@ import {
   GoogleOAuthStatus,
   SyncStateRecord,
 } from '../../types/sync';
-import {
-  SYNCABLE_TABLES,
-  SyncAdapter,
-  SyncPullResult,
-  SyncPushPayload,
-  SyncableTable,
-} from './SyncAdapter';
+import { SYNCABLE_TABLES, SyncAdapter, SyncPullResult, SyncPushPayload, SyncableTable } from './SyncAdapter';
 
-const SYNC_STATE_ID = 'google_drive';
+import { syncRepository, parseIsoTime, isRemoteNewer } from '../../repositories/SyncRepository';
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface DriveStructure {
@@ -36,38 +30,21 @@ interface DriveTableSnapshot {
   records: Record<string, unknown>[];
 }
 
-interface TableColumnInfo {
-  name: string;
-}
-
 function sanitizeFileName(name: string): string {
   const cleaned = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
   return cleaned || 'attachment';
 }
 
-function parseIsoTime(value: unknown): number {
-  if (typeof value !== 'string' || !value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function isRemoteNewer(remoteUpdatedAt: unknown, localUpdatedAt: unknown): boolean {
-  const remoteMs = parseIsoTime(remoteUpdatedAt);
-  const localMs = parseIsoTime(localUpdatedAt);
-  if (remoteMs !== localMs) {
-    return remoteMs > localMs;
-  }
-  return String(remoteUpdatedAt ?? '') > String(localUpdatedAt ?? '');
-}
-
 function parseSnapshotRecords(rawJson: string): Record<string, unknown>[] {
   const parsed: unknown = JSON.parse(rawJson);
   if (Array.isArray(parsed)) {
-    return parsed.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+    return parsed.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
+    );
   }
   if (parsed && typeof parsed === 'object' && Array.isArray((parsed as DriveTableSnapshot).records)) {
-    return (parsed as DriveTableSnapshot).records.filter(
-      (item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')
+    return (parsed as DriveTableSnapshot).records.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
     );
   }
   return [];
@@ -88,10 +65,10 @@ function sanitizeRecordForUpload(
 export class GoogleDriveSyncAdapter implements SyncAdapter {
   readonly providerName = 'google_drive';
 
+  getSyncState = syncRepository.getSyncState.bind(syncRepository);
+  updateSyncState = syncRepository.updateSyncState.bind(syncRepository);
+  ensureSyncStateTable = syncRepository.ensureSyncStateTable.bind(syncRepository);
   private configured = false;
-  private syncStateEnsured = false;
-  private tableColumnsCache = new Map<SyncableTable, string[]>();
-
   isConfigured(): boolean {
     return this.configured;
   }
@@ -118,120 +95,6 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       return { enabled: false, hasKeyStored: false };
     }
     return invoke<DriveEncryptionStatus>('drive_encryption_status');
-  }
-
-  async ensureSyncStateTable(): Promise<void> {
-    if (this.syncStateEnsured) return;
-    await dbClient.execute(`
-      CREATE TABLE IF NOT EXISTS sync_state (
-        id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        last_push_at TEXT,
-        last_pull_at TEXT,
-        last_backup_at TEXT,
-        last_error TEXT,
-        device_id TEXT NOT NULL,
-        encryption_enabled INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
-      )
-    `);
-    this.syncStateEnsured = true;
-  }
-
-  async getSyncState(): Promise<SyncStateRecord> {
-    await this.ensureSyncStateTable();
-    const rows = await dbClient.select<SyncStateRecord>(
-      `SELECT * FROM sync_state WHERE id = $1 LIMIT 1`,
-      [SYNC_STATE_ID]
-    );
-    if (rows[0]) return rows[0];
-
-    const now = nowUtcIso();
-    const initial: SyncStateRecord = {
-      id: SYNC_STATE_ID,
-      provider: this.providerName,
-      last_push_at: null,
-      last_pull_at: null,
-      last_backup_at: null,
-      last_error: null,
-      device_id: generateUuid(),
-      encryption_enabled: 0,
-      updated_at: now,
-    };
-
-    await dbClient.execute(
-      `INSERT OR IGNORE INTO sync_state (
-        id, provider, last_push_at, last_pull_at, last_backup_at,
-        last_error, device_id, encryption_enabled, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [
-        initial.id,
-        initial.provider,
-        initial.last_push_at,
-        initial.last_pull_at,
-        initial.last_backup_at,
-        initial.last_error,
-        initial.device_id,
-        initial.encryption_enabled,
-        initial.updated_at,
-      ]
-    );
-
-    const created = await dbClient.select<SyncStateRecord>(
-      `SELECT * FROM sync_state WHERE id = $1 LIMIT 1`,
-      [SYNC_STATE_ID]
-    );
-    return created[0] ?? initial;
-  }
-
-  async updateSyncState(
-    patch: Partial<
-      Pick<
-        SyncStateRecord,
-        'last_push_at' | 'last_pull_at' | 'last_backup_at' | 'last_error' | 'encryption_enabled'
-      >
-    >
-  ): Promise<SyncStateRecord> {
-    const current = await this.getSyncState();
-    const next: SyncStateRecord = {
-      ...current,
-      ...patch,
-      updated_at: nowUtcIso(),
-    };
-
-    await dbClient.execute(
-      `UPDATE sync_state
-       SET last_push_at = $1,
-           last_pull_at = $2,
-           last_backup_at = $3,
-           last_error = $4,
-           encryption_enabled = $5,
-           updated_at = $6
-       WHERE id = $7`,
-      [
-        next.last_push_at,
-        next.last_pull_at,
-        next.last_backup_at,
-        next.last_error,
-        next.encryption_enabled,
-        next.updated_at,
-        SYNC_STATE_ID,
-      ]
-    );
-
-    return next;
-  }
-
-  private async getTableColumns(table: SyncableTable): Promise<string[]> {
-    const cached = this.tableColumnsCache.get(table);
-    if (cached) return cached;
-
-    const info = await dbClient.select<TableColumnInfo>(`PRAGMA table_info(${table})`);
-    const cols = info.map((col) => col.name);
-    if (cols.length > 0) {
-      this.tableColumnsCache.set(table, cols);
-    }
-    return cols;
   }
 
   private findSyncFileForTable(
@@ -295,9 +158,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       }
 
       // Include all local rows (including tombstones) so the table snapshot stays complete.
-      const localRows = await dbClient.select<Record<string, unknown>>(
-        `SELECT * FROM ${item.table}`
-      );
+      const localRows = await syncRepository.snapshot(item.table);
       for (const localRow of localRows) {
         const id = typeof localRow.id === 'string' ? localRow.id : '';
         if (!id) continue;
@@ -333,14 +194,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       });
 
       const pushedIds = item.records.map((r) => r.id);
-      if (pushedIds.length > 0) {
-        const placeholders = pushedIds.map((_, idx) => `$${idx + 1}`).join(', ');
-        await dbClient.execute(
-          `UPDATE ${item.table} SET sync_status = 'synced' WHERE id IN (${placeholders})`,
-          pushedIds
-        );
-      }
-
+      await syncRepository.acknowledge(item.table, item.records);
       syncedIdsByTable[item.table] = pushedIds;
     }
 
@@ -382,97 +236,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
     return results;
   }
 
-  private async mergeTableRecords(
-    table: SyncableTable,
-    remoteRecords: Record<string, unknown>[],
-    errors: string[]
-  ): Promise<number> {
-    if (remoteRecords.length === 0) return 0;
-
-    const validColumns = await this.getTableColumns(table);
-    if (validColumns.length === 0) return 0;
-
-    // Sort by created_at ASC so self-referencing parent rows (e.g. tasks) insert before children.
-    const sorted = [...remoteRecords].sort((a, b) =>
-      String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))
-    );
-
-    const existingRows = await dbClient.select<{
-      id: string;
-      updated_at: string;
-      local_path?: string | null;
-    }>(
-      table === 'attachments'
-        ? `SELECT id, updated_at, local_path FROM attachments`
-        : `SELECT id, updated_at FROM ${table}`
-    );
-    const localMap = new Map(existingRows.map((row) => [row.id, row]));
-
-    let applied = 0;
-
-    await dbClient.withWriteLock(async () => {
-      for (const remote of sorted) {
-        const id = typeof remote.id === 'string' ? remote.id : '';
-        if (!id) continue;
-
-        const local = localMap.get(id);
-        if (local && !isRemoteNewer(remote.updated_at, local.updated_at)) {
-          continue;
-        }
-
-        const recordToWrite: Record<string, unknown> = {};
-        for (const col of validColumns) {
-          if (col === 'sync_status') {
-            recordToWrite[col] = 'synced';
-          } else if (table === 'attachments' && col === 'local_path') {
-            recordToWrite[col] = local ? (local.local_path ?? null) : null;
-          } else if (col in remote) {
-            recordToWrite[col] = remote[col];
-          }
-        }
-
-        try {
-          if (!local) {
-            const cols = Object.keys(recordToWrite);
-            const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
-            const values = cols.map((c) => recordToWrite[c]);
-            await dbClient.execute(
-              `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`,
-              values
-            );
-          } else {
-            const cols = Object.keys(recordToWrite).filter((c) => c !== 'id');
-            if (cols.length === 0) continue;
-            const setClause = cols.map((c, idx) => `${c} = $${idx + 1}`).join(', ');
-            const values = [...cols.map((c) => recordToWrite[c]), id];
-            await dbClient.execute(
-              `UPDATE ${table} SET ${setClause} WHERE id = $${cols.length + 1}`,
-              values
-            );
-          }
-          localMap.set(id, {
-            id,
-            updated_at: String(recordToWrite.updated_at ?? nowUtcIso()),
-            local_path:
-              table === 'attachments'
-                ? ((recordToWrite.local_path as string | null) ?? null)
-                : undefined,
-          });
-          applied += 1;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`Merge ${table}[${id}]: ${msg}`);
-        }
-      }
-    });
-
-    return applied;
-  }
-
-  private async uploadPendingAttachments(
-    encrypt: boolean,
-    errors: string[]
-  ): Promise<number> {
+  private async uploadPendingAttachments(encrypt: boolean, errors: string[]): Promise<number> {
     const pending = await attachmentRepository.findPendingUpload();
     let uploadedCount = 0;
 
@@ -576,7 +340,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       // 1. Pull remote table snapshots and merge via LWW (preserving deleted_at tombstones)
       const pullResults = await this.pull(null);
       for (const result of pullResults) {
-        const merged = await this.mergeTableRecords(
+        const merged = await syncRepository.mergeTableRecords(
           result.table,
           result.records as unknown as Record<string, unknown>[],
           summary.errors
@@ -586,17 +350,12 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       const pulledAt = nowUtcIso();
 
       // 2. Upload pending local attachments before pushing the attachments table
-      summary.attachmentsUploaded = await this.uploadPendingAttachments(
-        encStatus.enabled,
-        summary.errors
-      );
+      summary.attachmentsUploaded = await this.uploadPendingAttachments(encStatus.enabled, summary.errors);
 
       // 3. Collect pending local changes per table and push to Drive
       const pushPayloads: SyncPushPayload[] = [];
       for (const table of SYNCABLE_TABLES) {
-        const pendingRows = await dbClient.select<BaseEntity>(
-          `SELECT * FROM ${table} WHERE sync_status = 'pending' ORDER BY updated_at ASC`
-        );
+        const pendingRows = await syncRepository.pending(table);
         if (pendingRows.length > 0) {
           pushPayloads.push({ table, records: pendingRows });
         }
@@ -635,7 +394,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 
       await this.updateSyncState({
         last_pull_at: pulledAt,
-        last_push_at: pushPayloads.length > 0 ? pushedAt : state.last_push_at ?? pushedAt,
+        last_push_at: pushPayloads.length > 0 ? pushedAt : (state.last_push_at ?? pushedAt),
         last_backup_at: nextBackupAt,
         last_error: summary.errors.length > 0 ? summary.errors.join(' | ') : null,
         encryption_enabled: encStatus.enabled ? 1 : 0,

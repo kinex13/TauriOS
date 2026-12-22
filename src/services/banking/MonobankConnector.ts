@@ -98,7 +98,10 @@ export class MonobankConnector implements BankConnector {
     clientName: string;
     accounts: ExternalBankAccount[];
   }> {
-    const info = await monobankGet<RawMonobankClientInfo>('/personal/client-info', token?.trim() || undefined);
+    const info = await monobankGet<RawMonobankClientInfo>(
+      '/personal/client-info',
+      token?.trim() || undefined
+    );
     const accounts: ExternalBankAccount[] = (info.accounts ?? []).map((acc) => ({
       externalId: acc.id,
       name: formatCardName(acc),

@@ -201,10 +201,7 @@ export function loadBackdropSettings(): BackdropSettings {
         typeof parsed.railTransparency === 'number'
           ? clamp(parsed.railTransparency, 0, 80)
           : fallbackGlass.railTransparency,
-      cardBlur:
-        typeof parsed.cardBlur === 'number'
-          ? clamp(parsed.cardBlur, 0, 28)
-          : fallbackGlass.cardBlur,
+      cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 28) : fallbackGlass.cardBlur,
       autoHideRail: typeof parsed.autoHideRail === 'boolean' ? parsed.autoHideRail : true,
     };
   } catch {

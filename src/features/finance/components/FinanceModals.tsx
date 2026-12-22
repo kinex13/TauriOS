@@ -97,7 +97,11 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        {formError && <p role="alert" className="text-xs text-danger">{formError}</p>}
+        {formError && (
+          <p role="alert" className="text-xs text-danger">
+            {formError}
+          </p>
+        )}
         {txType === 'transfer' && transferTargets.length === 0 && (
           <p className="text-xs text-warn">
             {t(
@@ -131,7 +135,11 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
           />
           <input
             type="text"
-            placeholder={t('Description (e.g. ATB, Silpo, Coffee)...', 'Описание (напр. АТБ, Сильпо, Кофе)...', 'Опис (напр. АТБ, Сільпо, Кава)...')}
+            placeholder={t(
+              'Description (e.g. ATB, Silpo, Coffee)...',
+              'Описание (напр. АТБ, Сильпо, Кофе)...',
+              'Опис (напр. АТБ, Сільпо, Кава)...'
+            )}
             value={txDesc}
             onChange={(e) => onChangeTxDesc(e.target.value)}
             className="w-full h-10 rounded-xl bg-inset border border-line px-3.5 text-sm text-ink outline-none focus:border-accent-ink/60"
@@ -185,7 +193,9 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
             disabled={saving || (txType === 'transfer' && transferTargets.length === 0)}
             className="px-4 py-2 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-40"
           >
-            {saving ? t('Saving…', 'Сохранение…', 'Збереження…') : t('Save Transaction', 'Сохранить', 'Зберегти')}
+            {saving
+              ? t('Saving…', 'Сохранение…', 'Збереження…')
+              : t('Save Transaction', 'Сохранить', 'Зберегти')}
           </button>
         </div>
       </form>
@@ -244,13 +254,21 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
       maxWidthClass="max-w-sm"
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        {formError && <p role="alert" className="text-xs text-danger">{formError}</p>}
+        {formError && (
+          <p role="alert" className="text-xs text-danger">
+            {formError}
+          </p>
+        )}
         <div className="space-y-3">
           <input
             type="text"
             required
             autoFocus
-            placeholder={t('Account name (e.g. Monobank Black)', 'Название счёта (напр. Monobank Black)', 'Назва рахунку (напр. Monobank Black)')}
+            placeholder={t(
+              'Account name (e.g. Monobank Black)',
+              'Название счёта (напр. Monobank Black)',
+              'Назва рахунку (напр. Monobank Black)'
+            )}
             value={accName}
             onChange={(e) => onChangeAccName(e.target.value)}
             className="w-full h-10 rounded-xl bg-inset border border-line px-3.5 text-sm text-ink outline-none focus:border-accent-ink/60"
@@ -288,11 +306,7 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
           />
         </div>
         <div className="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 text-xs text-muted hover:text-ink"
-          >
+          <button type="button" onClick={onClose} className="px-3.5 py-1.5 text-xs text-muted hover:text-ink">
             {t('Cancel', 'Отмена', 'Скасувати')}
           </button>
           <button
@@ -300,7 +314,9 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
             disabled={saving}
             className="px-4 py-1.5 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-40"
           >
-            {saving ? t('Creating…', 'Создание…', 'Створення…') : t('Create Account', 'Создать счёт', 'Створити рахунок')}
+            {saving
+              ? t('Creating…', 'Создание…', 'Створення…')
+              : t('Create Account', 'Создать счёт', 'Створити рахунок')}
           </button>
         </div>
       </form>
@@ -332,7 +348,9 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
     <SoftModal
       open={Boolean(target)}
       onClose={() => !deleting && onClose()}
-      title={target ? `${t('Delete account', 'Удалить счёт', 'Видалити рахунок')} «${target.account.name}»?` : ''}
+      title={
+        target ? `${t('Delete account', 'Удалить счёт', 'Видалити рахунок')} «${target.account.name}»?` : ''
+      }
       maxWidthClass="max-w-sm"
     >
       {target && (

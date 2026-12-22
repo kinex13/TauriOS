@@ -23,7 +23,7 @@ interface LayoutProps {
 
 const SUBTITLES: Record<NavSection, { en: string; ru: string; uk: string }> = {
   overview: {
-    en: "Here's what's happening in your Tauri OS today.",
+    en: "Here's what's happening in your TauriOS today.",
     ru: 'Сводка дня, задач и финансов.',
     uk: 'Зведення дня, завдань та фінансів.',
   },
@@ -56,12 +56,20 @@ const SUBTITLES: Record<NavSection, { en: string; ru: string; uk: string }> = {
 
 const greeting = (locale: Locale) => {
   const h = new Date().getHours();
-  if (locale === 'ru') return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-  if (locale === 'uk') return h < 5 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
+  if (locale === 'ru')
+    return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+  if (locale === 'uk')
+    return h < 5 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
   return h < 5 ? 'Good Night' : h < 12 ? 'Good Morning' : h < 18 ? 'Good Afternoon' : 'Good Evening';
 };
 
-export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme, onToggleTheme, children }) => {
+export const Layout: React.FC<LayoutProps> = ({
+  activeSection,
+  onNavigate,
+  theme,
+  onToggleTheme,
+  children,
+}) => {
   const locale = useUIStore((s) => s.locale);
   const rawUserName = useUIStore((s) => s.userName);
   const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
@@ -91,16 +99,17 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
       : label(activeItem.id);
   const subtitle = SUBTITLES[activeSection][locale];
 
-  const anySyncing = monobank.syncing || privatbank.syncing || messengersSyncing || globalSyncStatus === 'syncing';
+  const anySyncing =
+    monobank.syncing || privatbank.syncing || messengersSyncing || globalSyncStatus === 'syncing';
   const hasSyncError = !anySyncing && (globalSyncStatus === 'error' || bankSyncStatus === 'error');
   const latestSyncIso = bankLastSyncAt || lastGlobalSyncAt;
   const syncStatusTooltip = anySyncing
     ? tr(locale, 'Background sync running…', 'Идёт фоновая синхронизация…', 'Триває фонова синхронізація…')
     : hasSyncError
-    ? `${tr(locale, 'Sync issue (check Settings):', 'Ошибка фоновой синхронизации:', 'Помилка фонової синхронізації:')} ${bankSyncError || globalSyncError || ''}`
-    : latestSyncIso
-    ? `${tr(locale, 'Last auto-sync:', 'Последняя автосинхронизация:', 'Остання автосинхронізація:')} ${format(new Date(latestSyncIso), 'dd.MM HH:mm')}`
-    : tr(locale, 'Local SQLite database', 'Локальная база SQLite', 'Локальна база SQLite');
+      ? `${tr(locale, 'Sync issue (check Settings):', 'Ошибка фоновой синхронизации:', 'Помилка фонової синхронізації:')} ${bankSyncError || globalSyncError || ''}`
+      : latestSyncIso
+        ? `${tr(locale, 'Last auto-sync:', 'Последняя автосинхронизация:', 'Остання автосинхронізація:')} ${format(new Date(latestSyncIso), 'dd.MM HH:mm')}`
+        : tr(locale, 'Local SQLite database', 'Локальная база SQLite', 'Локальна база SQLite');
 
   const win = (action: 'minimize' | 'toggleMaximize' | 'close') => {
     if (isTauriRuntime()) void getCurrentWindow()[action]();
@@ -110,10 +119,10 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
     monobank.connected && privatbank.connected
       ? tr(locale, 'SQLite + Banks', 'SQLite + Банки', 'SQLite + Банки')
       : monobank.connected
-      ? 'SQLite + Monobank'
-      : privatbank.connected
-      ? 'SQLite + PrivatBank'
-      : tr(locale, 'SQLite Local', 'SQLite локально', 'SQLite локально');
+        ? 'SQLite + Monobank'
+        : privatbank.connected
+          ? 'SQLite + PrivatBank'
+          : tr(locale, 'SQLite Local', 'SQLite локально', 'SQLite локально');
 
   return (
     <div className="lifeos-shell relative h-screen w-screen overflow-hidden bg-canvas text-ink flex">
@@ -190,16 +199,14 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
                       <LoaderCircle className="w-3 h-3 text-accent-ink animate-spin" />
                     ) : (
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          hasSyncError ? 'bg-warn' : 'bg-accent-ink'
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full ${hasSyncError ? 'bg-warn' : 'bg-accent-ink'}`}
                       />
                     )}
                     {anySyncing
                       ? tr(locale, 'Syncing…', 'Обновление…', 'Оновлення…')
                       : hasSyncError
-                      ? `${statusBadgeText} · ${tr(locale, 'Error', 'Ошибка', 'Помилка')}`
-                      : statusBadgeText}
+                        ? `${statusBadgeText} · ${tr(locale, 'Error', 'Ошибка', 'Помилка')}`
+                        : statusBadgeText}
                   </button>
                 </div>
                 <p className="hidden xl:block text-[12px] text-muted truncate mt-0.5">{subtitle}</p>
@@ -215,13 +222,20 @@ export const Layout: React.FC<LayoutProps> = ({ activeSection, onNavigate, theme
                 <button
                   type="button"
                   onClick={() => onNavigate('settings')}
-                  aria-label={tr(locale, 'Profile & settings', 'Профиль и настройки', 'Профіль і налаштування')}
+                  aria-label={tr(
+                    locale,
+                    'Profile & settings',
+                    'Профиль и настройки',
+                    'Профіль і налаштування'
+                  )}
                   className="glass-bar hidden sm:flex items-center gap-2 h-10 pl-1.5 pr-3.5 rounded-2xl border hover:border-line transition-colors"
                 >
                   <span className="w-7 h-7 rounded-xl bg-accent/40 text-accent-ink flex items-center justify-center text-xs font-semibold">
                     {(userName || 'T').slice(0, 1).toUpperCase()}
                   </span>
-                  <span className="text-[13px]">{userName || tr(locale, 'Profile', 'Профиль', 'Профіль')}</span>
+                  <span className="text-[13px]">
+                    {userName || tr(locale, 'Profile', 'Профиль', 'Профіль')}
+                  </span>
                 </button>
               </div>
             </header>
