@@ -692,16 +692,48 @@ async fn runtime_probe(app: AppHandle, profile: String, phase: String) -> Result
     Ok(())
 }
 
+// SQLx fingerprints the bytes of each script. Older Windows checkouts embedded CRLF.
+// Select only exact historical variants and leave the migration ledger untouched.
+async fn profile_migrations(path: &Path) -> Result<Vec<Migration>, sqlx::Error> {
+    use sha2::{Digest, Sha384};
+    use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
+    let mut scripts = migrations_list();
+    if !path.try_exists()? {
+        return Ok(scripts);
+    }
+    let options = SqliteConnectOptions::new().filename(path).read_only(true);
+    let mut connection = SqliteConnection::connect_with(&options).await?;
+    if sqlx::query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'")
+        .fetch_optional(&mut connection)
+        .await?
+        .is_some()
+    {
+        let applied = sqlx::query_as::<_, (i64, Vec<u8>)>(
+            "SELECT version,checksum FROM _sqlx_migrations WHERE success=1",
+        )
+        .fetch_all(&mut connection)
+        .await?;
+        for migration in &mut scripts {
+            let Some((_, sum)) = applied.iter().find(|(v, _)| *v == migration.version) else {
+                continue;
+            };
+            if Sha384::digest(migration.sql).to_vec() == *sum {
+                continue;
+            }
+            let crlf = migration.sql.replace("\r\n", "\n").replace('\n', "\r\n");
+            if Sha384::digest(&crlf).to_vec() == *sum {
+                // The plugin requires static strings. Allocate once per historical script at startup.
+                migration.sql = Box::leak(crlf.into_boxed_str());
+            }
+        }
+    }
+    connection.close().await?;
+    Ok(scripts)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let migrations = migrations_list();
-
     tauri::Builder::default()
-        .plugin(
-            tauri_plugin_sql::Builder::default()
-                .add_migrations(DB_NAME, migrations)
-                .build(),
-        )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -749,6 +781,14 @@ pub fn run() {
             attachments::attachment_delete_local
         ])
         .setup(|app| {
+            let path = app.path().app_config_dir()?.join("life_organizer.db");
+            let migrations = tauri::async_runtime::block_on(profile_migrations(&path))?;
+            app.handle().plugin(
+                tauri_plugin_sql::Builder::default()
+                    .add_migrations(DB_NAME, migrations)
+                    .build(),
+            )?;
+
             // System tray setup so reminders continue firing in the background
             let show_item = MenuItem::with_id(app, "show", "Открыть TauriOS", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
@@ -811,6 +851,46 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_profile_selects_exact_crlf_only_and_preserves_the_ledger() {
+        use sha2::{Digest, Sha384};
+        tauri::async_runtime::block_on(async {
+            let path = std::env::temp_dir().join(format!("migration-{}.db", rand::random::<u64>()));
+            let pool = sqlx::SqlitePool::connect_with(
+                sqlx::sqlite::SqliteConnectOptions::new()
+                    .filename(&path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+            let scripts = migrations_list();
+            let windows = scripts[0].sql.replace("\n", "\r\n");
+            sqlx::query(
+                "CREATE TABLE _sqlx_migrations(version INTEGER,checksum BLOB,success INTEGER)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO _sqlx_migrations VALUES(1,?,1),(2,?,1)")
+                .bind(Sha384::digest(&windows).to_vec())
+                .bind(vec![1u8])
+                .execute(&pool)
+                .await
+                .unwrap();
+            let selected = profile_migrations(&path).await.unwrap();
+            assert_eq!(selected[0].sql, windows);
+            assert_eq!(selected[1].sql, scripts[1].sql);
+            let sums: Vec<Vec<u8>> =
+                sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations ORDER BY version")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(sums, vec![Sha384::digest(&windows).to_vec(), vec![1u8]]);
+            pool.close().await;
+            std::fs::remove_file(path).unwrap();
+        });
+    }
 
     #[test]
     fn monobank_path_whitelist_allows_valid_and_rejects_ssrf() {
