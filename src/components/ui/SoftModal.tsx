@@ -173,9 +173,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
             )}
             <div className="px-5 py-4 overflow-y-auto flex-1 min-h-0">{children}</div>
             {footer && (
-              <div className="px-5 py-3.5 border-t border-line/70 shrink-0 bg-card/40">
-                {footer}
-              </div>
+              <div className="px-5 py-3.5 border-t border-line/70 shrink-0 bg-card/40">{footer}</div>
             )}
           </motion.div>
         </motion.div>

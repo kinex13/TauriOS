@@ -23,9 +23,7 @@ export function customBankSecretKey(id: string): string {
 
 class SecureSecretStore {
   private isOfflineFallbackError(err: unknown): boolean {
-    return Boolean(
-      err && typeof err === 'object' && (err as { message?: unknown }).message === 'offline'
-    );
+    return Boolean(err && typeof err === 'object' && (err as { message?: unknown }).message === 'offline');
   }
 
   async set(key: string, value: string): Promise<void> {

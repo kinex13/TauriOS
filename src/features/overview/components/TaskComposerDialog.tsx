@@ -12,12 +12,7 @@ interface TaskComposerDialogProps {
   onSave: (title: string, priority: TaskPriority, time: string) => Promise<void>;
 }
 
-export const TaskComposerDialog: React.FC<TaskComposerDialogProps> = ({
-  open,
-  locale,
-  onClose,
-  onSave,
-}) => {
+export const TaskComposerDialog: React.FC<TaskComposerDialogProps> = ({ open, locale, onClose, onSave }) => {
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [time, setTime] = useState('');
@@ -86,9 +81,17 @@ export const TaskComposerDialog: React.FC<TaskComposerDialogProps> = ({
             className="ml-auto h-9 w-32"
           />
         </div>
-        {err && <p role="alert" className="text-[12.5px] text-danger">{err}</p>}
+        {err && (
+          <p role="alert" className="text-[12.5px] text-danger">
+            {err}
+          </p>
+        )}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="px-4 h-10 rounded-xl text-sm text-muted hover:text-ink">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 h-10 rounded-xl text-sm text-muted hover:text-ink"
+          >
             {t('Cancel', 'Отмена', 'Скасувати')}
           </button>
           <button

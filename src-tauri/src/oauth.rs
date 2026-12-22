@@ -255,9 +255,10 @@ fn load_google_bundle_in_dir(dir: &Path) -> Result<Option<StoredGoogleOAuthBundl
 fn compute_oauth_status(bundle: Option<&StoredGoogleOAuthBundle>) -> GoogleOAuthStatus {
     match bundle {
         Some(b) => {
-            let drive_enabled = b.scopes.iter().any(|s| {
-                s == SCOPE_DRIVE_FILE || s == "https://www.googleapis.com/auth/drive"
-            });
+            let drive_enabled = b
+                .scopes
+                .iter()
+                .any(|s| s == SCOPE_DRIVE_FILE || s == "https://www.googleapis.com/auth/drive");
             let gmail_enabled = b.scopes.iter().any(|s| s == SCOPE_GMAIL_READONLY);
             GoogleOAuthStatus {
                 connected: true,
@@ -477,7 +478,11 @@ pub async fn google_oauth_start(
         .await
     {
         if resp.status().is_success() {
-            email = resp.json::<UserInfoResponse>().await.ok().and_then(|u| u.email);
+            email = resp
+                .json::<UserInfoResponse>()
+                .await
+                .ok()
+                .and_then(|u| u.email);
         }
     }
     if email.is_none() {
@@ -723,7 +728,10 @@ mod tests {
             params.get("client_id").map(String::as_str),
             Some("123.apps.googleusercontent.com")
         );
-        assert_eq!(params.get("response_type").map(String::as_str), Some("code"));
+        assert_eq!(
+            params.get("response_type").map(String::as_str),
+            Some("code")
+        );
         assert_eq!(
             params.get("code_challenge_method").map(String::as_str),
             Some("S256")
@@ -733,7 +741,10 @@ mod tests {
             params.get("code_challenge").map(String::as_str),
             Some("challenge-xyz")
         );
-        assert_eq!(params.get("access_type").map(String::as_str), Some("offline"));
+        assert_eq!(
+            params.get("access_type").map(String::as_str),
+            Some("offline")
+        );
         assert_eq!(params.get("prompt").map(String::as_str), Some("consent"));
 
         let scopes = params.get("scope").expect("scope param missing");
@@ -741,7 +752,9 @@ mod tests {
         assert!(scopes.contains(SCOPE_GMAIL_READONLY));
         assert!(scopes.contains(SCOPE_USERINFO_EMAIL));
 
-        assert!(build_google_auth_url("   ", "http://127.0.0.1:1/oauth/callback", "s", "c").is_err());
+        assert!(
+            build_google_auth_url("   ", "http://127.0.0.1:1/oauth/callback", "s", "c").is_err()
+        );
     }
 
     #[test]

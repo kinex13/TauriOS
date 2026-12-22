@@ -100,7 +100,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       ...base,
       account_id: input.account_id,
       to_account_id: input.type === 'transfer' ? input.to_account_id! : null,
-      category_id: input.type === 'transfer' ? null : input.category_id ?? null,
+      category_id: input.type === 'transfer' ? null : (input.category_id ?? null),
       type: input.type,
       amount: input.amount,
       currency,
@@ -111,7 +111,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       source: input.source ?? 'manual',
       mcc: input.mcc ?? null,
       category_source:
-        input.type === 'transfer' || !input.category_id ? null : input.category_source ?? 'manual',
+        input.type === 'transfer' || !input.category_id ? null : (input.category_source ?? 'manual'),
     };
 
     await dbClient.execute(
@@ -179,7 +179,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
       fields.push(`category_id = $${idx++}`);
       values.push(patch.category_id);
       const source: CategorySource | null =
-        patch.category_id === null ? null : patch.category_source ?? 'manual';
+        patch.category_id === null ? null : (patch.category_source ?? 'manual');
       fields.push(`category_source = $${idx++}`);
       values.push(source);
     }
@@ -226,8 +226,7 @@ class TransactionRepository extends BaseRepository<Transaction> {
     for (let i = 0; i < ids.length; i += chunkSize) {
       const chunk = ids.slice(i, i + chunkSize);
       const placeholders = chunk.map((_, n) => `$${n + 4}`).join(', ');
-      const typeGuard =
-        categoryId === null ? '' : `AND type = (SELECT type FROM categories WHERE id = $1)`;
+      const typeGuard = categoryId === null ? '' : `AND type = (SELECT type FROM categories WHERE id = $1)`;
       const res = await dbClient.execute(
         `UPDATE transactions
          SET category_id = $1, category_source = $2, updated_at = $3, sync_status = 'pending'

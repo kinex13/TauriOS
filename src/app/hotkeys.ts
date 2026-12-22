@@ -50,67 +50,115 @@ export const HOTKEY_META: HotkeyMeta[] = [
     id: 'nav_overview',
     group: 'navigation',
     label: { en: 'Open Overview', ru: 'Открыть «Обзор»', uk: 'Відкрити «Огляд»' },
-    description: { en: 'Switch to dashboard summary', ru: 'Переход на главный дашборд', uk: 'Перехід на головний дашборд' },
+    description: {
+      en: 'Switch to dashboard summary',
+      ru: 'Переход на главный дашборд',
+      uk: 'Перехід на головний дашборд',
+    },
   },
   {
     id: 'nav_tasks',
     group: 'navigation',
     label: { en: 'Open Tasks', ru: 'Открыть «Задачи»', uk: 'Відкрити «Завдання»' },
-    description: { en: 'Daily task board & calendar', ru: 'Дневник задач и календарь', uk: 'Щоденник завдань і календар' },
+    description: {
+      en: 'Daily task board & calendar',
+      ru: 'Дневник задач и календарь',
+      uk: 'Щоденник завдань і календар',
+    },
   },
   {
     id: 'nav_banking',
     group: 'navigation',
     label: { en: 'Open Banking', ru: 'Открыть «Финансы»', uk: 'Відкрити «Фінанси»' },
-    description: { en: 'Accounts, transactions & limits', ru: 'Счета, операции и лимиты', uk: 'Рахунки, операції та ліміти' },
+    description: {
+      en: 'Accounts, transactions & limits',
+      ru: 'Счета, операции и лимиты',
+      uk: 'Рахунки, операції та ліміти',
+    },
   },
   {
     id: 'nav_notes',
     group: 'navigation',
     label: { en: 'Open Notes', ru: 'Открыть «Заметки»', uk: 'Відкрити «Нотатки»' },
-    description: { en: 'Notebooks and linked notes', ru: 'Блокноты и связанные заметки', uk: 'Нотатники та пов’язані нотатки' },
+    description: {
+      en: 'Notebooks and linked notes',
+      ru: 'Блокноты и связанные заметки',
+      uk: 'Нотатники та пов’язані нотатки',
+    },
   },
   {
     id: 'nav_analytics',
     group: 'navigation',
     label: { en: 'Open Analytics', ru: 'Открыть «Аналитику»', uk: 'Відкрити «Аналітику»' },
-    description: { en: 'Monthly reports and budgets', ru: 'Отчёты за месяц и бюджеты', uk: 'Звіти за місяць і бюджети' },
+    description: {
+      en: 'Monthly reports and budgets',
+      ru: 'Отчёты за месяц и бюджеты',
+      uk: 'Звіти за місяць і бюджети',
+    },
   },
   {
     id: 'nav_settings',
     group: 'navigation',
     label: { en: 'Open Settings', ru: 'Открыть «Настройки»', uk: 'Відкрити «Налаштування»' },
-    description: { en: 'Profile, banks, categories & shortcuts', ru: 'Профиль, банки, категории и клавиши', uk: 'Профіль, банки, категорії та клавіші' },
+    description: {
+      en: 'Profile, banks, categories & shortcuts',
+      ru: 'Профиль, банки, категории и клавиши',
+      uk: 'Профіль, банки, категорії та клавіші',
+    },
   },
   {
     id: 'focus_search',
     group: 'actions',
     label: { en: 'Focus Global Search', ru: 'Фокус на глобальный поиск', uk: 'Фокус на глобальний пошук' },
-    description: { en: 'Search tasks and notes anywhere', ru: 'Быстрый поиск задач и заметок', uk: 'Швидкий пошук завдань і нотаток' },
+    description: {
+      en: 'Search tasks and notes anywhere',
+      ru: 'Быстрый поиск задач и заметок',
+      uk: 'Швидкий пошук завдань і нотаток',
+    },
   },
   {
     id: 'toggle_theme',
     group: 'actions',
-    label: { en: 'Toggle Light / Dark Theme', ru: 'Переключить светлую / тёмную тему', uk: 'Перемкнути світлу / темну тему' },
-    description: { en: 'Smoothly switch appearance mode', ru: 'Мгновенное переключение темы', uk: 'Миттєве перемикання теми' },
+    label: {
+      en: 'Toggle Light / Dark Theme',
+      ru: 'Переключить светлую / тёмную тему',
+      uk: 'Перемкнути світлу / темну тему',
+    },
+    description: {
+      en: 'Smoothly switch appearance mode',
+      ru: 'Мгновенное переключение темы',
+      uk: 'Миттєве перемикання теми',
+    },
   },
   {
     id: 'quick_expense',
     group: 'actions',
     label: { en: 'Quick Add Expense', ru: 'Быстро добавить расход', uk: 'Швидко додати витрату' },
-    description: { en: 'Jump to Banking and open transaction modal', ru: 'Открыть окно новой операции в Финансах', uk: 'Відкрити вікно нової операції у Фінансах' },
+    description: {
+      en: 'Jump to Banking and open transaction modal',
+      ru: 'Открыть окно новой операции в Финансах',
+      uk: 'Відкрити вікно нової операції у Фінансах',
+    },
   },
   {
     id: 'sync_banks',
     group: 'actions',
     label: { en: 'Sync Connected Banks', ru: 'Синхронизировать банки', uk: 'Синхронізувати банки' },
-    description: { en: 'Run Monobank / PrivatBank sync', ru: 'Запустить синхронизацию Monobank / PrivatBank', uk: 'Запустити синхронізацію Monobank / PrivatBank' },
+    description: {
+      en: 'Run Monobank / PrivatBank sync',
+      ru: 'Запустить синхронизацию Monobank / PrivatBank',
+      uk: 'Запустити синхронізацію Monobank / PrivatBank',
+    },
   },
   {
     id: 'new_task',
     group: 'actions',
     label: { en: 'New Task', ru: 'Новая задача', uk: 'Нове завдання' },
-    description: { en: 'Jump to Tasks and focus quick add', ru: 'Перейти в Задачи и открыть ввод', uk: 'Перейти в Завдання і відкрити ввід' },
+    description: {
+      en: 'Jump to Tasks and focus quick add',
+      ru: 'Перейти в Задачи и открыть ввод',
+      uk: 'Перейти в Завдання і відкрити ввід',
+    },
   },
   {
     id: 'new_note',
@@ -122,7 +170,11 @@ export const HOTKEY_META: HotkeyMeta[] = [
     id: 'open_calendar',
     group: 'actions',
     label: { en: 'Open Calendar', ru: 'Открыть календарь', uk: 'Відкрити календар' },
-    description: { en: 'Open long-term schedule & reminders', ru: 'Открыть долгосрочный календарь', uk: 'Відкрити довгостроковий календар' },
+    description: {
+      en: 'Open long-term schedule & reminders',
+      ru: 'Открыть долгосрочный календарь',
+      uk: 'Відкрити довгостроковий календар',
+    },
   },
 ];
 
@@ -221,7 +273,10 @@ export function eventToCombo(e: KeyboardEvent): string | null {
 
 export function matchesCombo(e: KeyboardEvent, combo: string): boolean {
   if (!combo.trim()) return false;
-  const parts = combo.split('+').map((p) => p.trim()).filter(Boolean);
+  const parts = combo
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (parts.length === 0) return false;
 
   const wantCtrl = parts.some((p) => p.toLowerCase() === 'ctrl' || p.toLowerCase() === 'cmd');

@@ -55,10 +55,7 @@ export const NotesBentoPage: React.FC = () => {
     const request = ++loadVersion.current;
     setLoading(true);
     try {
-      const [list, trashed] = await Promise.all([
-        noteRepository.findAll(),
-        noteRepository.findDeleted(),
-      ]);
+      const [list, trashed] = await Promise.all([noteRepository.findAll(), noteRepository.findDeleted()]);
       if (request !== loadVersion.current) return;
       setNotes(list);
       setDeletedNotes(trashed);
@@ -67,7 +64,13 @@ export const NotesBentoPage: React.FC = () => {
       }
     } catch {
       if (request === loadVersion.current) {
-        setError(t('Could not load notes. Your drafts are kept here.', 'Не удалось загрузить заметки.', 'Не вдалося завантажити нотатки.'));
+        setError(
+          t(
+            'Could not load notes. Your drafts are kept here.',
+            'Не удалось загрузить заметки.',
+            'Не вдалося завантажити нотатки.'
+          )
+        );
       }
     } finally {
       if (request === loadVersion.current) setLoading(false);
@@ -84,10 +87,7 @@ export const NotesBentoPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [deletedUndo]);
 
-  const activeNote = useMemo(
-    () => notes.find((n) => n.id === activeNoteId) ?? null,
-    [notes, activeNoteId]
-  );
+  const activeNote = useMemo(() => notes.find((n) => n.id === activeNoteId) ?? null, [notes, activeNoteId]);
 
   const draft = activeNote ? drafts.get(activeNote) : { title: '', content: '', tags: [] };
   const { title: draftTitle, content: draftContent, tags: draftTags } = draft;
@@ -201,10 +201,7 @@ export const NotesBentoPage: React.FC = () => {
     });
   }, [deletedNotes, search]);
 
-  const taggedCount = useMemo(
-    () => notes.filter((note) => note.tags.length > 0).length,
-    [notes]
-  );
+  const taggedCount = useMemo(() => notes.filter((note) => note.tags.length > 0).length, [notes]);
 
   const runAction = useCallback(
     async (action: () => Promise<void>): Promise<boolean> => {
@@ -286,9 +283,7 @@ export const NotesBentoPage: React.FC = () => {
       if (!activeNote || nextNotebook === activeNote.notebook) return;
       void runAction(async () => {
         await noteRepository.update(activeNote.id, { notebook: nextNotebook });
-        setNotes((list) =>
-          list.map((n) => (n.id === activeNote.id ? { ...n, notebook: nextNotebook } : n))
-        );
+        setNotes((list) => list.map((n) => (n.id === activeNote.id ? { ...n, notebook: nextNotebook } : n)));
         setSavedToast(t('Moved to notebook', 'Перенесено в блокнот', 'Перенесено до нотатника'));
         bumpRevision();
       });
@@ -312,7 +307,9 @@ export const NotesBentoPage: React.FC = () => {
           setActiveNoteId(remainingFiltered[0]?.id ?? remainingAll[0]?.id ?? null);
         }
         setDeletedUndo(removed);
-        setSavedToast(t('Note moved to trash', 'Заметка перемещена в корзину', 'Нотатку переміщено до кошика'));
+        setSavedToast(
+          t('Note moved to trash', 'Заметка перемещена в корзину', 'Нотатку переміщено до кошика')
+        );
         bumpRevision();
       });
     },
@@ -364,7 +361,9 @@ export const NotesBentoPage: React.FC = () => {
         await navigator.clipboard.writeText(`${draftTitle}\n\n${draftContent}`);
         setSavedToast(t('Copied to clipboard', 'Скопировано в буфер', 'Скопійовано в буфер'));
       } catch {
-        setError(t('Could not copy the note.', 'Не удалось скопировать заметку.', 'Не вдалося скопіювати нотатку.'));
+        setError(
+          t('Could not copy the note.', 'Не удалось скопировать заметку.', 'Не вдалося скопіювати нотатку.')
+        );
       }
     })();
   }, [draftTitle, draftContent, t]);
@@ -401,7 +400,13 @@ export const NotesBentoPage: React.FC = () => {
       await noteRepository.deleteNotebook(name, fallback);
       setNotes((list) => list.map((n) => (n.notebook === name ? { ...n, notebook: fallback } : n)));
       if (selectedNotebook === name) setSelectedNotebook('');
-      setSavedToast(t('Notebook removed; notes moved.', 'Блокнот удалён, заметки перенесены.', 'Нотатник видалено, нотатки перенесено.'));
+      setSavedToast(
+        t(
+          'Notebook removed; notes moved.',
+          'Блокнот удалён, заметки перенесены.',
+          'Нотатник видалено, нотатки перенесено.'
+        )
+      );
       bumpRevision();
     });
   };
@@ -426,7 +431,10 @@ export const NotesBentoPage: React.FC = () => {
   return (
     <div className="flex flex-col gap-3">
       {error && (
-        <div role="alert" className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3">
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3"
+        >
           <span>{error}</span>
           <button
             type="button"
@@ -505,9 +513,7 @@ export const NotesBentoPage: React.FC = () => {
         <BentoCard className="md:col-span-2 lg:col-span-3 p-4 flex flex-col gap-3 min-h-0">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <h3 className="text-sm font-medium text-ink truncate">
-              {showTrash
-                ? t('Trash', 'Корзина', 'Кошик')
-                : t('Notes', 'Заметки', 'Нотатки')}
+              {showTrash ? t('Trash', 'Корзина', 'Кошик') : t('Notes', 'Заметки', 'Нотатки')}
             </h3>
             <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-inset border border-line text-muted shrink-0 tabular-nums">
               {showTrash
@@ -533,7 +539,8 @@ export const NotesBentoPage: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-[11px] text-muted truncate">
-                      {item.content.replace(/\s+/g, ' ').slice(0, 60) || t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
+                      {item.content.replace(/\s+/g, ' ').slice(0, 60) ||
+                        t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
                     </p>
                     <div className="flex items-center gap-2 pt-0.5">
                       <button
@@ -563,7 +570,11 @@ export const NotesBentoPage: React.FC = () => {
                 {!loading && filteredSnippets.length === 0 && (
                   <p className="py-6 text-xs text-muted text-center">
                     {notes.length
-                      ? t('No notes match these filters.', 'Нет заметок по фильтру.', 'Немає нотаток за фільтром.')
+                      ? t(
+                          'No notes match these filters.',
+                          'Нет заметок по фильтру.',
+                          'Немає нотаток за фільтром.'
+                        )
                       : t('No notes yet.', 'Заметок пока нет.', 'Нотаток ще немає.')}
                   </p>
                 )}
@@ -589,10 +600,13 @@ export const NotesBentoPage: React.FC = () => {
                             )}
                             <span className="truncate">{item.title}</span>
                           </span>
-                          <span className="text-[10px] text-muted shrink-0">{item.updated_at.slice(5, 10)}</span>
+                          <span className="text-[10px] text-muted shrink-0">
+                            {item.updated_at.slice(5, 10)}
+                          </span>
                         </div>
                         <p className="text-[11px] text-muted truncate mt-0.5">
-                          {item.content.replace(/\s+/g, ' ').slice(0, 56) || t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
+                          {item.content.replace(/\s+/g, ' ').slice(0, 56) ||
+                            t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
                         </p>
                       </button>
                       <button
@@ -632,7 +646,11 @@ export const NotesBentoPage: React.FC = () => {
             autoFocus
             value={newNotebookName}
             onChange={(e) => setNewNotebookName(e.target.value)}
-            placeholder={t('e.g. Architecture, Finance, Health...', 'Например: Финансы, Идеи, Здоровье...', 'Наприклад: Фінанси, Ідеї, Здоров’я...')}
+            placeholder={t(
+              'e.g. Architecture, Finance, Health...',
+              'Например: Финансы, Идеи, Здоровье...',
+              'Наприклад: Фінанси, Ідеї, Здоров’я...'
+            )}
             className="w-full rounded-xl bg-inset border border-line px-3.5 py-2.5 text-sm text-ink outline-none focus:border-accent-ink/60"
           />
           <div className="flex justify-end gap-2">

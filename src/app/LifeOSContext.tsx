@@ -5,10 +5,7 @@ import { dbClient, isTauriRuntime } from '../db/client';
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
 import { SyncDaysOption } from '../services/banking/MonobankSyncService';
-import {
-  MessengerChannel,
-  MessengerSyncState,
-} from '../services/messaging/MessengerSyncService';
+import { MessengerChannel, MessengerSyncState } from '../services/messaging/MessengerSyncService';
 import {
   LiveSnapshot,
   MonobankContextState,
@@ -26,13 +23,7 @@ import { HotkeyActionId, HotkeyConfig } from './hotkeys';
 import { useAutoSync } from './hooks/useAutoSync';
 import { Locale, NavSection } from './navigation';
 
-export type {
-  LiveSnapshot,
-  MonobankContextState,
-  PendingIntent,
-  PrivatBankContextState,
-  ThemeMode,
-};
+export type { LiveSnapshot, MonobankContextState, PendingIntent, PrivatBankContextState, ThemeMode };
 
 export interface PreferencesContextValue {
   locale: Locale;
@@ -117,9 +108,7 @@ export interface WorkspaceContextValue {
   openOrCreateTransactionNote: (tx: TransactionWithMeta) => Promise<void>;
 }
 
-export type LifeOSContextValue = PreferencesContextValue &
-  IntegrationsContextValue &
-  WorkspaceContextValue;
+export type LifeOSContextValue = PreferencesContextValue & IntegrationsContextValue & WorkspaceContextValue;
 
 /**
  * Lightweight Zustand store synchronizer (no React Context Provider tree re-renders).
@@ -134,16 +123,7 @@ export const LifeOSProvider: React.FC<{
   onToggleTheme: () => void;
   dataReady: boolean;
   children: React.ReactNode;
-}> = ({
-  section,
-  onNavigate,
-  theme,
-  themeMode,
-  onChangeThemeMode,
-  onToggleTheme,
-  dataReady,
-  children,
-}) => {
+}> = ({ section, onNavigate, theme, themeMode, onChangeThemeMode, onToggleTheme, dataReady, children }) => {
   const revision = useUIStore((s) => s.revision);
   const pollIntervalMin = useUIStore((s) => s.messengersState.pollIntervalMin);
   const anyMessengerEnabled = useUIStore((s) =>
@@ -155,9 +135,7 @@ export const LifeOSProvider: React.FC<{
   }, [section, onNavigate]);
 
   useEffect(() => {
-    useUIStore
-      .getState()
-      ._syncThemeFromApp(theme, themeMode, onChangeThemeMode, onToggleTheme);
+    useUIStore.getState()._syncThemeFromApp(theme, themeMode, onChangeThemeMode, onToggleTheme);
   }, [theme, themeMode, onChangeThemeMode, onToggleTheme]);
 
   useEffect(() => {
@@ -177,9 +155,7 @@ export const LifeOSProvider: React.FC<{
   useEffect(() => {
     if (!dataReady || !isTauriRuntime()) return;
     const currentLocale = useUIStore.getState().locale;
-    void dbClient
-      .withWriteLock(() => settingsRepository.set('app_locale', currentLocale))
-      .catch(() => {});
+    void dbClient.withWriteLock(() => settingsRepository.set('app_locale', currentLocale)).catch(() => {});
   }, [dataReady]);
 
   useAutoSync(dataReady);

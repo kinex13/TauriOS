@@ -179,9 +179,13 @@ class BackupService {
     for (const table of RESTORE_TABLES) {
       const list = tablesRaw[table];
       if (!Array.isArray(list)) continue;
-      const validRows = list.filter(
-        (item): item is Record<string, unknown> =>
-          Boolean(item && typeof item === 'object' && !Array.isArray(item) && typeof (item as Record<string, unknown>).id === 'string')
+      const validRows = list.filter((item): item is Record<string, unknown> =>
+        Boolean(
+          item &&
+          typeof item === 'object' &&
+          !Array.isArray(item) &&
+          typeof (item as Record<string, unknown>).id === 'string'
+        )
       );
       if (validRows.length > 0) {
         normalized[table] = validRows;

@@ -5,13 +5,7 @@ import {
   loadBackdropSettings,
   saveBackdropSettings,
 } from '../app/backdrop';
-import {
-  DEFAULT_HOTKEYS,
-  HotkeyActionId,
-  HotkeyConfig,
-  loadHotkeys,
-  saveHotkeys,
-} from '../app/hotkeys';
+import { DEFAULT_HOTKEYS, HotkeyActionId, HotkeyConfig, loadHotkeys, saveHotkeys } from '../app/hotkeys';
 import { loadStoredLocale, tr } from '../app/i18n';
 import { Locale, NavSection } from '../app/navigation';
 import { dbClient, isTauriRuntime } from '../db/client';
@@ -26,11 +20,7 @@ import type { GlobalSyncStatus } from './useFinanceStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type PendingIntent =
-  | 'add-expense'
-  | 'open-monobank-settings'
-  | 'open-banks-settings'
-  | 'open-sync-settings'
-  | null;
+  'add-expense' | 'open-monobank-settings' | 'open-banks-settings' | 'open-sync-settings' | null;
 
 const DISPLAY_CURRENCY_KEY = 'lifeos_display_currency';
 

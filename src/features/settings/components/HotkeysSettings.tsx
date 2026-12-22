@@ -17,14 +17,8 @@ interface HotkeysSettingsProps {
 }
 
 export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) => {
-  const {
-    locale,
-    hotkeys,
-    setHotkeysEnabled,
-    updateHotkey,
-    resetHotkeys,
-    setIsRecordingHotkey,
-  } = usePreferences();
+  const { locale, hotkeys, setHotkeysEnabled, updateHotkey, resetHotkeys, setIsRecordingHotkey } =
+    usePreferences();
 
   const [recordingId, setRecordingId] = useState<HotkeyActionId | null>(null);
 
@@ -64,9 +58,7 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
       }
       updateHotkey(recordingId, combo);
       setRecordingId(null);
-      onNotify(
-        `${t('Shortcut updated:', 'Клавиша обновлена:', 'Клавішу оновлено:')} ${formatCombo(combo)}`
-      );
+      onNotify(`${t('Shortcut updated:', 'Клавиша обновлена:', 'Клавішу оновлено:')} ${formatCombo(combo)}`);
     };
 
     window.addEventListener('keydown', onKeyDown, true);
@@ -104,7 +96,9 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
             onClick={() => {
               setRecordingId(null);
               resetHotkeys();
-              onNotify(t('Shortcuts reset to defaults.', 'Горячие клавиши сброшены.', 'Гарячі клавіші скинуто.'));
+              onNotify(
+                t('Shortcuts reset to defaults.', 'Горячие клавиши сброшены.', 'Гарячі клавіші скинуто.')
+              );
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-inset border border-line text-xs text-muted hover:text-ink transition-colors"
           >
@@ -115,7 +109,11 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
             type="button"
             role="switch"
             aria-checked={hotkeys.enabled}
-            aria-label={t('Enable keyboard shortcuts', 'Включить горячие клавиши', 'Увімкнути гарячі клавіші')}
+            aria-label={t(
+              'Enable keyboard shortcuts',
+              'Включить горячие клавиши',
+              'Увімкнути гарячі клавіші'
+            )}
             onClick={() => setHotkeysEnabled(!hotkeys.enabled)}
             className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
               hotkeys.enabled ? 'bg-accent-ink' : 'bg-line'
@@ -144,7 +142,10 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
                 const isRec = recordingId === meta.id;
                 const combo = hotkeys.bindings[meta.id] ?? DEFAULT_HOTKEYS[meta.id];
                 return (
-                  <div key={meta.id} className="bento-row px-2 py-2.5 flex items-center justify-between gap-3">
+                  <div
+                    key={meta.id}
+                    className="bento-row px-2 py-2.5 flex items-center justify-between gap-3"
+                  >
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-ink">{meta.label[locale]}</div>
                       <div className="text-[11px] text-muted truncate">{meta.description[locale]}</div>
@@ -154,8 +155,8 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
                         {isRec
                           ? t('Press keys…', 'Нажмите…', 'Натисніть…')
                           : combo
-                          ? formatCombo(combo)
-                          : t('Unbound', 'Не задано', 'Не задано')}
+                            ? formatCombo(combo)
+                            : t('Unbound', 'Не задано', 'Не задано')}
                       </kbd>
                       {combo && !isRec && (
                         <button
@@ -179,9 +180,7 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
                             : 'bg-inset border-line text-muted hover:text-ink'
                         }`}
                       >
-                        {isRec
-                          ? t('Cancel', 'Отмена', 'Скасувати')
-                          : t('Change', 'Изменить', 'Змінити')}
+                        {isRec ? t('Cancel', 'Отмена', 'Скасувати') : t('Change', 'Изменить', 'Змінити')}
                       </button>
                     </div>
                   </div>

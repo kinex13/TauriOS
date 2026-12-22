@@ -187,9 +187,10 @@ function readState(): MessengerSyncState {
       pollIntervalMin,
       messages: Array.isArray(parsed.messages)
         ? parsed.messages
-            .filter(
-              (m): m is MessengerMessage =>
-                Boolean(m && typeof m.id === 'string' && typeof m.channel === 'string' && typeof m.text === 'string')
+            .filter((m): m is MessengerMessage =>
+              Boolean(
+                m && typeof m.id === 'string' && typeof m.channel === 'string' && typeof m.text === 'string'
+              )
             )
             .slice(0, MAX_MESSAGES)
         : [],
@@ -211,7 +212,10 @@ function saveState(state: MessengerSyncState): void {
   }
 }
 
-function mergeMessages(existing: MessengerMessage[], incoming: MessengerMessage[]): {
+function mergeMessages(
+  existing: MessengerMessage[],
+  incoming: MessengerMessage[]
+): {
   merged: MessengerMessage[];
   addedCount: number;
 } {
@@ -232,7 +236,12 @@ function mergeMessages(existing: MessengerMessage[], incoming: MessengerMessage[
   return { merged, addedCount };
 }
 
-function formatBridgeError(err: unknown, channel: MessengerChannel, bridgeUrl: string, locale: Locale): string {
+function formatBridgeError(
+  err: unknown,
+  channel: MessengerChannel,
+  bridgeUrl: string,
+  locale: Locale
+): string {
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err);
   if (raw === 'BRIDGE_REQUIRES_TAURI') {
     return tr(
@@ -250,13 +259,17 @@ function formatBridgeError(err: unknown, channel: MessengerChannel, bridgeUrl: s
       'Вкажіть URL локального мосту.'
     );
   }
-  if (raw.includes('Network error') || raw.includes('tcp connect error') || raw.includes('Connection refused')) {
+  if (
+    raw.includes('Network error') ||
+    raw.includes('tcp connect error') ||
+    raw.includes('Connection refused')
+  ) {
     const hint =
       channel === 'whatsapp'
         ? 'WAHA / WhatsApp bridge'
         : channel === 'signal'
-        ? 'signal-cli-rest-api'
-        : 'Telegram bridge';
+          ? 'signal-cli-rest-api'
+          : 'Telegram bridge';
     return tr(
       locale,
       `Local ${hint} is not responding at ${bridgeUrl}. Start the bridge daemon and try again.`,
@@ -536,8 +549,8 @@ class MessengerSyncService {
           channel === 'telegram'
             ? SECRET_KEYS.telegramSession
             : channel === 'whatsapp'
-            ? SECRET_KEYS.whatsappSession
-            : SECRET_KEYS.signalSession;
+              ? SECRET_KEYS.whatsappSession
+              : SECRET_KEYS.signalSession;
         if (res.sessionToken) {
           await secureSecretStore.set(secretKey, res.sessionToken);
         }
@@ -551,7 +564,9 @@ class MessengerSyncService {
       } else if (res.status === 'expired' || res.status === 'error') {
         this.updateChannelConfig(channel, {
           authStatus: 'error',
-          lastError: res.message || tr(locale, 'QR session expired.', 'Срок действия QR истёк.', 'Термін дії QR минув.'),
+          lastError:
+            res.message ||
+            tr(locale, 'QR session expired.', 'Срок действия QR истёк.', 'Термін дії QR минув.'),
         });
       }
       return res;
@@ -578,11 +593,17 @@ class MessengerSyncService {
     if (channel === 'telegram') {
       await telegramAuthConnector.disconnect(state.channels.telegram.bridgeUrl);
       await secureSecretStore.delete(SECRET_KEYS.telegramSession);
-      state.channels.telegram = { ...defaults.channels.telegram, bridgeUrl: state.channels.telegram.bridgeUrl };
+      state.channels.telegram = {
+        ...defaults.channels.telegram,
+        bridgeUrl: state.channels.telegram.bridgeUrl,
+      };
     } else if (channel === 'whatsapp') {
       await whatsappBridgeConnector.disconnect(state.channels.whatsapp.bridgeUrl);
       await secureSecretStore.delete(SECRET_KEYS.whatsappSession);
-      state.channels.whatsapp = { ...defaults.channels.whatsapp, bridgeUrl: state.channels.whatsapp.bridgeUrl };
+      state.channels.whatsapp = {
+        ...defaults.channels.whatsapp,
+        bridgeUrl: state.channels.whatsapp.bridgeUrl,
+      };
     } else if (channel === 'signal') {
       await signalBridgeConnector.disconnect();
       await secureSecretStore.delete(SECRET_KEYS.signalSession);
@@ -660,7 +681,12 @@ class MessengerSyncService {
       },
       gmail: {
         sender: 'Billing · Gmail',
-        subject: tr(locale, 'Monthly invoice ready', 'Счёт за месяц сформирован', 'Рахунок за місяць сформовано'),
+        subject: tr(
+          locale,
+          'Monthly invoice ready',
+          'Счёт за месяц сформирован',
+          'Рахунок за місяць сформовано'
+        ),
         text: tr(
           locale,
           'Your cloud hosting statement for this period is available.',
@@ -766,7 +792,14 @@ class MessengerSyncService {
       if (channel === 'telegram') {
         const cfg = initialState.channels.telegram;
         if (cfg.authStatus !== 'connected') {
-          throw new Error(tr(locale, 'Connect Telegram first.', 'Сначала подключите Telegram.', 'Спочатку підключіть Telegram.'));
+          throw new Error(
+            tr(
+              locale,
+              'Connect Telegram first.',
+              'Сначала подключите Telegram.',
+              'Спочатку підключіть Telegram.'
+            )
+          );
         }
         const raw = await telegramAuthConnector.fetchMessages(cfg.bridgeUrl);
         const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'telegram', read: false }));
@@ -782,9 +815,19 @@ class MessengerSyncService {
       if (channel === 'signal') {
         const cfg = initialState.channels.signal;
         if (cfg.authStatus !== 'connected') {
-          throw new Error(tr(locale, 'Link Signal device first.', 'Сначала привяжите Signal по QR-коду.', 'Спочатку прив’яжіть Signal за QR-кодом.'));
+          throw new Error(
+            tr(
+              locale,
+              'Link Signal device first.',
+              'Сначала привяжите Signal по QR-коду.',
+              'Спочатку прив’яжіть Signal за QR-кодом.'
+            )
+          );
         }
-        const raw = await signalBridgeConnector.fetchMessages(cfg.bridgeUrl, cfg.phoneNumber || cfg.accountLabel || '');
+        const raw = await signalBridgeConnector.fetchMessages(
+          cfg.bridgeUrl,
+          cfg.phoneNumber || cfg.accountLabel || ''
+        );
         const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'signal', read: false }));
         const state = readState();
         const { merged, addedCount } = mergeMessages(state.messages, incoming);
@@ -798,7 +841,14 @@ class MessengerSyncService {
       // WhatsApp
       const wa = initialState.channels.whatsapp;
       if (wa.authStatus !== 'connected') {
-        throw new Error(tr(locale, 'Link WhatsApp device first.', 'Сначала привяжите WhatsApp по QR-коду.', 'Спочатку прив’яжіть WhatsApp за QR-кодом.'));
+        throw new Error(
+          tr(
+            locale,
+            'Link WhatsApp device first.',
+            'Сначала привяжите WhatsApp по QR-коду.',
+            'Спочатку прив’яжіть WhatsApp за QR-кодом.'
+          )
+        );
       }
       const raw = await whatsappBridgeConnector.fetchMessages(wa.bridgeUrl);
       const incoming: MessengerMessage[] = raw.map((m) => ({ ...m, channel: 'whatsapp', read: false }));
@@ -810,8 +860,7 @@ class MessengerSyncService {
       saveState(state);
       return { ok: true, addedCount, message: `WhatsApp: +${addedCount}` };
     } catch (cause) {
-      const bridgeUrl =
-        channel === 'gmail' ? '' : initialState.channels[channel].bridgeUrl;
+      const bridgeUrl = channel === 'gmail' ? '' : initialState.channels[channel].bridgeUrl;
       const errText = formatBridgeError(cause, channel, bridgeUrl, locale);
       const state = readState();
       state.channels[channel].lastError = errText;

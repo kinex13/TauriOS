@@ -25,82 +25,81 @@ interface RuleRowProps {
   onDelete: (rule: CategorizationRule) => void;
 }
 
-const RuleRow: React.FC<RuleRowProps> = memo(({
-  rule,
-  categoryName,
-  categoryColor,
-  disabled,
-  toggleLabel,
-  editLabel,
-  deleteLabel,
-  onToggle,
-  onEdit,
-  onDelete,
-}) => {
-  const isActive = rule.is_active !== 0;
-  return (
-    <div
-      className={`bento-row px-2.5 py-2.5 flex items-center justify-between text-xs gap-2 ${
-        isActive ? '' : 'opacity-55'
-      }`}
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="font-mono text-ink truncate">&ldquo;{rule.keyword}&rdquo;</span>
-        {rule.match_type !== 'contains' && (
-          <span className="px-1.5 py-0.5 rounded bg-inset border border-line/70 text-[10px] text-muted shrink-0">
-            {rule.match_type}
+const RuleRow: React.FC<RuleRowProps> = memo(
+  ({
+    rule,
+    categoryName,
+    categoryColor,
+    disabled,
+    toggleLabel,
+    editLabel,
+    deleteLabel,
+    onToggle,
+    onEdit,
+    onDelete,
+  }) => {
+    const isActive = rule.is_active !== 0;
+    return (
+      <div
+        className={`bento-row px-2.5 py-2.5 flex items-center justify-between text-xs gap-2 ${
+          isActive ? '' : 'opacity-55'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-ink truncate">&ldquo;{rule.keyword}&rdquo;</span>
+          {rule.match_type !== 'contains' && (
+            <span className="px-1.5 py-0.5 rounded bg-inset border border-line/70 text-[10px] text-muted shrink-0">
+              {rule.match_type}
+            </span>
+          )}
+          <span className="text-faint shrink-0">→</span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: categoryColor }} />
+            <span className="truncate text-ink">{categoryName}</span>
           </span>
-        )}
-        <span className="text-faint shrink-0">→</span>
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ backgroundColor: categoryColor }}
-          />
-          <span className="truncate text-ink">{categoryName}</span>
-        </span>
-      </div>
+        </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isActive}
-          aria-label={`${toggleLabel} ${rule.keyword}`}
-          disabled={disabled}
-          onClick={() => onToggle(rule)}
-          className={`relative w-8 h-[18px] rounded-full transition-colors ${
-            isActive ? 'bg-accent-ink' : 'bg-line'
-          }`}
-        >
-          <span
-            className={`block w-3.5 h-3.5 rounded-full bg-canvas shadow transition-transform ${
-              isActive ? 'translate-x-[15px]' : 'translate-x-[2px]'
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isActive}
+            aria-label={`${toggleLabel} ${rule.keyword}`}
+            disabled={disabled}
+            onClick={() => onToggle(rule)}
+            className={`relative w-8 h-[18px] rounded-full transition-colors ${
+              isActive ? 'bg-accent-ink' : 'bg-line'
             }`}
-          />
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={`${editLabel} ${rule.keyword}`}
-          onClick={() => onEdit(rule)}
-          className="p-1 text-muted hover:text-ink transition-colors"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={`${deleteLabel} ${rule.keyword}`}
-          onClick={() => onDelete(rule)}
-          className="p-1 text-muted hover:text-danger transition-colors"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+          >
+            <span
+              className={`block w-3.5 h-3.5 rounded-full bg-canvas shadow transition-transform ${
+                isActive ? 'translate-x-[15px]' : 'translate-x-[2px]'
+              }`}
+            />
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={`${editLabel} ${rule.keyword}`}
+            onClick={() => onEdit(rule)}
+            className="p-1 text-muted hover:text-ink transition-colors"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={`${deleteLabel} ${rule.keyword}`}
+            onClick={() => onDelete(rule)}
+            className="p-1 text-muted hover:text-danger transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }
+);
 RuleRow.displayName = 'RuleRow';
 
 interface RulesSettingsProps {
@@ -149,7 +148,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
 
   useEffect(() => {
     setRuleCategoryId((selected) =>
-      categories.some((cat) => cat.id === selected) ? selected : categories[0]?.id ?? ''
+      categories.some((cat) => cat.id === selected) ? selected : (categories[0]?.id ?? '')
     );
   }, [categories]);
 
@@ -226,7 +225,11 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
         onNotify(
           applied > 0
             ? `${t('Categorized transactions:', 'Присвоена категория операциям:', 'Присвоєно категорію операціям:')} ${applied}`
-            : t('No matching uncategorized transactions found.', 'Подходящих операций без категории не найдено.', 'Відповідних операцій без категорії не знайдено.')
+            : t(
+                'No matching uncategorized transactions found.',
+                'Подходящих операций без категории не найдено.',
+                'Відповідних операцій без категорії не знайдено.'
+              )
         );
       });
     } finally {
@@ -308,7 +311,9 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-ink">
             <Sparkles className="w-4 h-4 text-warn" />
-            <h2>{t('Auto-Categorization Rules', 'Правила автокатегоризации', 'Правила автокатегоризації')}</h2>
+            <h2>
+              {t('Auto-Categorization Rules', 'Правила автокатегоризации', 'Правила автокатегоризації')}
+            </h2>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -318,7 +323,9 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-accent/15 border border-accent/50 text-[10.5px] font-medium text-accent-ink hover:bg-accent/25 disabled:opacity-50"
             >
               <Sparkles className="w-3 h-3" />
-              {applyingRules ? '…' : t('Apply to uncategorized', 'Применить к без категории', 'Застосувати до без категорії')}
+              {applyingRules
+                ? '…'
+                : t('Apply to uncategorized', 'Применить к без категории', 'Застосувати до без категорії')}
             </button>
             <span className="px-2 py-0.5 rounded-full bg-inset border border-line text-[11px] text-muted tabular-nums">
               {rules.length}

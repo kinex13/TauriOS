@@ -21,12 +21,7 @@ interface MonthlyBudgetModalProps {
 
 type BudgetScope = 'default' | 'month';
 
-export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
-  open,
-  month,
-  onClose,
-  onSaved,
-}) => {
+export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({ open, month, onClose, onSaved }) => {
   const { locale, displayCurrency } = usePreferences();
   const { bumpRevision } = useWorkspace();
 
@@ -66,7 +61,7 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
 
   const applyScopeValues = useCallback(
     (nextScope: BudgetScope, cfg: MonthlyBudgetConfig) => {
-      const target = nextScope === 'month' ? cfg.monthOverrides[month] ?? null : cfg.defaultLimit;
+      const target = nextScope === 'month' ? (cfg.monthOverrides[month] ?? null) : cfg.defaultLimit;
       if (target && target.amount > 0) {
         setOverallInput(String(target.amount));
         setOverallCurrency(target.currency);
@@ -117,7 +112,11 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
         setError(
           cause instanceof Error
             ? cause.message
-            : t('Could not load budget settings.', 'Не удалось загрузить настройки бюджета.', 'Не вдалося завантажити налаштування бюджету.')
+            : t(
+                'Could not load budget settings.',
+                'Не удалось загрузить настройки бюджета.',
+                'Не вдалося завантажити налаштування бюджету.'
+              )
         );
       })
       .finally(() => {
@@ -162,7 +161,8 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
   // Preview effective budget in displayCurrency
   const previewBudgetInfo = useMemo(() => {
     const parsedInput = Number(overallInput);
-    const hasExplicitInput = overallInput.trim().length > 0 && Number.isFinite(parsedInput) && parsedInput > 0;
+    const hasExplicitInput =
+      overallInput.trim().length > 0 && Number.isFinite(parsedInput) && parsedInput > 0;
 
     let effectiveInDisplay: number | null = null;
     if (hasExplicitInput) {
@@ -179,14 +179,10 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
 
     const spent = summary?.totalExpense ?? 0;
     const pct =
-      effectiveInDisplay && effectiveInDisplay > 0
-        ? Math.round((spent / effectiveInDisplay) * 100)
-        : null;
+      effectiveInDisplay && effectiveInDisplay > 0 ? Math.round((spent / effectiveInDisplay) * 100) : null;
 
     const categoryExceedsOverall =
-      hasExplicitInput &&
-      effectiveInDisplay !== null &&
-      liveCategorySumInDisplay > effectiveInDisplay + 0.01;
+      hasExplicitInput && effectiveInDisplay !== null && liveCategorySumInDisplay > effectiveInDisplay + 0.01;
 
     return {
       effectiveInDisplay,
@@ -194,7 +190,15 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
       pct,
       categoryExceedsOverall,
     };
-  }, [overallInput, overallCurrency, displayCurrency, scope, config.defaultLimit, liveCategorySumInDisplay, summary]);
+  }, [
+    overallInput,
+    overallCurrency,
+    displayCurrency,
+    scope,
+    config.defaultLimit,
+    liveCategorySumInDisplay,
+    summary,
+  ]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,7 +251,11 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
       setError(
         cause instanceof Error
           ? cause.message
-          : t('Could not save budget limits.', 'Не удалось сохранить лимиты бюджета.', 'Не вдалося зберегти ліміти бюджету.')
+          : t(
+              'Could not save budget limits.',
+              'Не удалось сохранить лимиты бюджета.',
+              'Не вдалося зберегти ліміти бюджету.'
+            )
       );
     } finally {
       setSaving(false);
@@ -268,10 +276,10 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
     previewBudgetInfo.pct === null
       ? 'bg-accent'
       : previewBudgetInfo.pct >= 100
-      ? 'bg-danger'
-      : previewBudgetInfo.pct >= 80
-      ? 'bg-warn'
-      : 'bg-accent';
+        ? 'bg-danger'
+        : previewBudgetInfo.pct >= 80
+          ? 'bg-warn'
+          : 'bg-accent';
 
   return (
     <SoftModal
@@ -298,7 +306,10 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
       ) : (
         <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
           {error && (
-            <p role="alert" className="text-xs text-danger bg-danger/10 border border-danger/30 rounded-xl px-3 py-2">
+            <p
+              role="alert"
+              className="text-xs text-danger bg-danger/10 border border-danger/30 rounded-xl px-3 py-2"
+            >
               {error}
             </p>
           )}
@@ -342,8 +353,16 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
               </span>
               <span className="text-[11px] text-muted">
                 {scope === 'month'
-                  ? t('Overrides default for this month', 'Переопределяет базовый для этого месяца', 'Перевизначає базовий для цього місяця')
-                  : t('Used when no month override is set', 'Действует, если не задан лимит на конкретный месяц', 'Діє, якщо не задано ліміт на конкретний місяць')}
+                  ? t(
+                      'Overrides default for this month',
+                      'Переопределяет базовый для этого месяца',
+                      'Перевизначає базовий для цього місяця'
+                    )
+                  : t(
+                      'Used when no month override is set',
+                      'Действует, если не задан лимит на конкретный месяц',
+                      'Діє, якщо не задано ліміт на конкретний місяць'
+                    )}
               </span>
             </div>
 
@@ -383,9 +402,9 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
                   }}
                   className="px-2.5 py-1 rounded-full bg-card border border-line text-[11px] text-ink hover:border-accent/60 transition-colors tabular-nums"
                 >
-                  ={' '}
-                  {t('Sum of categories', 'Сумма категорий', 'Сума категорій')} (
-                  {liveCategorySumInDisplay.toLocaleString(intlLoc, { maximumFractionDigits: 0 })} {displayCurrency})
+                  = {t('Sum of categories', 'Сумма категорий', 'Сума категорій')} (
+                  {liveCategorySumInDisplay.toLocaleString(intlLoc, { maximumFractionDigits: 0 })}{' '}
+                  {displayCurrency})
                 </button>
               )}
               {overallInput.trim().length > 0 && (
@@ -419,8 +438,8 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
                       (previewBudgetInfo.pct ?? 0) >= 100
                         ? 'text-danger'
                         : (previewBudgetInfo.pct ?? 0) >= 80
-                        ? 'text-warn'
-                        : 'text-accent-ink'
+                          ? 'text-warn'
+                          : 'text-accent-ink'
                     }`}
                   >
                     {previewBudgetInfo.pct ?? 0}%
@@ -444,7 +463,8 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
               </span>
               <span className="text-[11px] text-muted tabular-nums">
                 {t('Total:', 'Сумма:', 'Сума:')}{' '}
-                {liveCategorySumInDisplay.toLocaleString(intlLoc, { maximumFractionDigits: 0 })} {displayCurrency}
+                {liveCategorySumInDisplay.toLocaleString(intlLoc, { maximumFractionDigits: 0 })}{' '}
+                {displayCurrency}
               </span>
             </div>
 
@@ -529,7 +549,9 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({
               disabled={saving}
               className="px-4 py-2 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? t('Saving…', 'Сохранение…', 'Збереження…') : t('Save Limits', 'Сохранить лимиты', 'Зберегти ліміти')}
+              {saving
+                ? t('Saving…', 'Сохранение…', 'Збереження…')
+                : t('Save Limits', 'Сохранить лимиты', 'Зберегти ліміти')}
             </button>
           </div>
         </form>

@@ -1,18 +1,5 @@
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  addYears,
-  format,
-  isAfter,
-  isBefore,
-  parseISO,
-} from 'date-fns';
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from '@tauri-apps/plugin-notification';
+import { addDays, addMonths, addWeeks, addYears, format, isAfter, isBefore, parseISO } from 'date-fns';
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { isTauriRuntime } from '../db/client';
 import { Locale } from '../app/navigation';
 import { tr } from '../app/i18n';

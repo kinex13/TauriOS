@@ -42,7 +42,10 @@ class DbClient {
       release = resolve;
     });
     const prev = this.writeChain;
-    this.writeChain = prev.then(() => gate, () => gate);
+    this.writeChain = prev.then(
+      () => gate,
+      () => gate
+    );
     await prev;
     try {
       return await task();

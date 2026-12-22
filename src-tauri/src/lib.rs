@@ -79,7 +79,10 @@ pub fn validate_telegram_request(token: &str, method: &str, query: &str) -> Resu
     }
     let q = query.trim();
     if q.is_empty() {
-        Ok(format!("https://api.telegram.org/bot{}/{}", trimmed, method))
+        Ok(format!(
+            "https://api.telegram.org/bot{}/{}",
+            trimmed, method
+        ))
     } else {
         Ok(format!(
             "https://api.telegram.org/bot{}/{}?{}",
@@ -160,8 +163,7 @@ pub async fn vacuum_sqlite_backup_to(db_file: &Path, destination: &Path) -> Resu
     if !db_file.exists() {
         return Err("Файл базы данных еще не создан".into());
     }
-    let canonical_db = std::fs::canonicalize(db_file)
-        .unwrap_or_else(|_| db_file.to_path_buf());
+    let canonical_db = std::fs::canonicalize(db_file).unwrap_or_else(|_| db_file.to_path_buf());
     let canonical_dest = if destination.exists() {
         std::fs::canonicalize(destination).unwrap_or_else(|_| destination.to_path_buf())
     } else if let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) {
@@ -384,7 +386,10 @@ async fn fetch_exchange_rates() -> Result<String, String> {
         .await
         .map_err(|e| format!("FX read error: {}", e))?;
 
-    Ok(format!("{{\"source\":\"PrivatBank\",\"data\":{}}}", body.trim()))
+    Ok(format!(
+        "{{\"source\":\"PrivatBank\",\"data\":{}}}",
+        body.trim()
+    ))
 }
 
 #[tauri::command]
@@ -511,9 +516,7 @@ async fn messenger_http_request(
         if let Some(ref sk) = secret_key {
             if let Ok(dir) = secure_store::app_vault_dir(&app) {
                 if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
-                    val = if hdr.eq_ignore_ascii_case("Authorization")
-                        && !stored.contains(' ')
-                    {
+                    val = if hdr.eq_ignore_ascii_case("Authorization") && !stored.contains(' ') {
                         format!("Bearer {}", stored)
                     } else {
                         stored
@@ -527,9 +530,7 @@ async fn messenger_http_request(
     }
 
     if let Some(payload) = body {
-        req = req
-            .header("Content-Type", "application/json")
-            .body(payload);
+        req = req.header("Content-Type", "application/json").body(payload);
     }
 
     let resp = req
@@ -580,9 +581,7 @@ async fn messenger_fetch_qr(
         if let Some(ref sk) = secret_key {
             if let Ok(dir) = secure_store::app_vault_dir(&app) {
                 if let Ok(Some(stored)) = secure_store::get_secret_in_dir(&dir, sk) {
-                    val = if hdr.eq_ignore_ascii_case("Authorization")
-                        && !stored.contains(' ')
-                    {
+                    val = if hdr.eq_ignore_ascii_case("Authorization") && !stored.contains(' ') {
                         format!("Bearer {}", stored)
                     } else {
                         stored
@@ -855,10 +854,7 @@ mod tests {
 
     #[test]
     fn backup_file_to_validates_missing_source_and_copies_bytes() {
-        let dir = std::env::temp_dir().join(format!(
-            "tauri_os_backup_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("tauri_os_backup_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -971,7 +967,7 @@ mod tests {
 
             sqlx::query(
                 "INSERT INTO sync_state (id, provider, device_id, encryption_enabled, updated_at)
-                 VALUES ('default', 'google_drive', 'dev-1', 0, ?1)"
+                 VALUES ('default', 'google_drive', 'dev-1', 0, ?1)",
             )
             .bind(ts)
             .execute(&pool)
@@ -1014,7 +1010,10 @@ mod tests {
                 .connect_with(opts)
                 .await
                 .unwrap();
-            sqlx::query("PRAGMA journal_mode = WAL;").execute(&pool).await.unwrap();
+            sqlx::query("PRAGMA journal_mode = WAL;")
+                .execute(&pool)
+                .await
+                .unwrap();
             sqlx::query("CREATE TABLE items (id TEXT PRIMARY KEY, val TEXT);")
                 .execute(&pool)
                 .await
@@ -1028,7 +1027,10 @@ mod tests {
             assert_eq!(out, dest.to_string_lossy());
 
             let self_overwrite = vacuum_sqlite_backup_to(&src, &src).await;
-            assert!(self_overwrite.is_err(), "Must reject overwriting active DB file");
+            assert!(
+                self_overwrite.is_err(),
+                "Must reject overwriting active DB file"
+            );
 
             let dest_opts = notifications::build_sqlite_connect_options(&format!(
                 "sqlite:{}",

@@ -14,12 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ThemeMode, usePreferences } from '../../../app/LifeOSContext';
-import {
-  BACKDROP_PRESETS,
-  compressImageToDataUrl,
-  GLASS_PRESETS,
-  GlassLevel,
-} from '../../../app/backdrop';
+import { BACKDROP_PRESETS, compressImageToDataUrl, GLASS_PRESETS, GlassLevel } from '../../../app/backdrop';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { SUPPORTED_DISPLAY_CURRENCIES } from '../../../services/CurrencyService';
@@ -30,11 +25,7 @@ interface GeneralSettingsProps {
   backupSlot?: React.ReactNode;
 }
 
-export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
-  onNotify,
-  onError,
-  backupSlot,
-}) => {
+export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onError, backupSlot }) => {
   const {
     locale,
     setLocale,
@@ -66,7 +57,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
     try {
       const dataUrl = await compressImageToDataUrl(file);
       updateBackdrop({ preset: 'custom', customImage: dataUrl });
-      onNotify(t('Custom backdrop updated.', 'Фоновое изображение обновлено.', 'Фонове зображення оновлено.'));
+      onNotify(
+        t('Custom backdrop updated.', 'Фоновое изображение обновлено.', 'Фонове зображення оновлено.')
+      );
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }
@@ -128,7 +121,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2">
               <Globe className="w-3.5 h-3.5 text-muted" />
-              <span className="text-xs font-medium text-ink">{t('Language', 'Язык интерфейса', 'Мова інтерфейсу')}</span>
+              <span className="text-xs font-medium text-ink">
+                {t('Language', 'Язык интерфейса', 'Мова інтерфейсу')}
+              </span>
             </div>
             <div
               role="group"
@@ -166,7 +161,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                   {t('Display currency', 'Валюта отчётов', 'Валюта звітів')}
                 </span>
               </div>
-              <div role="group" aria-label={t('Display currency', 'Валюта отчётов', 'Валюта звітів')} className="inline-flex rounded-full bg-inset border border-line p-1 text-xs">
+              <div
+                role="group"
+                aria-label={t('Display currency', 'Валюта отчётов', 'Валюта звітів')}
+                className="inline-flex rounded-full bg-inset border border-line p-1 text-xs"
+              >
                 {SUPPORTED_DISPLAY_CURRENCIES.map((curr) => (
                   <button
                     key={curr}
@@ -184,7 +183,8 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
               <span className="tabular-nums truncate">
-                1 USD = {(fxRates.ratesToUah.USD ?? 41.5).toFixed(2)} ₴ · 1 EUR = {(fxRates.ratesToUah.EUR ?? 44.8).toFixed(2)} ₴
+                1 USD = {(fxRates.ratesToUah.USD ?? 41.5).toFixed(2)} ₴ · 1 EUR ={' '}
+                {(fxRates.ratesToUah.EUR ?? 44.8).toFixed(2)} ₴
               </span>
               <button
                 type="button"
@@ -242,9 +242,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                   <div
                     className="h-14 w-full rounded-xl border border-line/50 overflow-hidden relative"
                     style={
-                      preset.id === 'solid'
-                        ? { background: preset.swatch }
-                        : { ...preset.getStyle(theme) }
+                      preset.id === 'solid' ? { background: preset.swatch } : { ...preset.getStyle(theme) }
                     }
                   >
                     {selected && (
@@ -357,7 +355,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
 
             <label className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted">{t('Readability scrim', 'Затемнение подложки', 'Затемнення підкладки')}</span>
+                <span className="text-muted">
+                  {t('Readability scrim', 'Затемнение подложки', 'Затемнення підкладки')}
+                </span>
                 <span className="tabular-nums font-medium text-ink">{backdrop.scrim}%</span>
               </div>
               <input
@@ -428,7 +428,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">{t('Cards transparency', 'Прозрачность карточек', 'Прозорість карток')}</span>
+                  <span className="text-muted">
+                    {t('Cards transparency', 'Прозрачность карточек', 'Прозорість карток')}
+                  </span>
                   <span className="tabular-nums font-medium text-ink">{backdrop.cardTransparency}%</span>
                 </div>
                 <input
@@ -445,7 +447,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
 
               <label className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">{t('Sidebar transparency', 'Прозрачность боковой панели', 'Прозорість бічної панелі')}</span>
+                  <span className="text-muted">
+                    {t('Sidebar transparency', 'Прозрачность боковой панели', 'Прозорість бічної панелі')}
+                  </span>
                   <span className="tabular-nums font-medium text-ink">{backdrop.railTransparency}%</span>
                 </div>
                 <input
@@ -484,7 +488,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
               <PanelLeft className="w-4 h-4 text-muted shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  {t('Auto-hide sidebar when idle', 'Скрывать панель, пока не активна', 'Ховати панель, коли не активна')}
+                  {t(
+                    'Auto-hide sidebar when idle',
+                    'Скрывать панель, пока не активна',
+                    'Ховати панель, коли не активна'
+                  )}
                 </div>
                 <div className="text-[11px] text-muted">
                   {t(

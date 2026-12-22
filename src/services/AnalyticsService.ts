@@ -103,7 +103,7 @@ class AnalyticsService {
     const uncatLabel = tr(locale, 'Uncategorized', 'Без категории', 'Без категорії');
 
     for (const [catKey, amount] of categoryTotals.entries()) {
-      const cat = catKey === '__uncategorized__' ? null : catById.get(catKey) ?? null;
+      const cat = catKey === '__uncategorized__' ? null : (catById.get(catKey) ?? null);
       const limit =
         cat?.monthly_limit !== null && cat?.monthly_limit !== undefined
           ? Number(currencyService.convert(cat.monthly_limit, 'UAH', targetCurrency).toFixed(2))
@@ -173,10 +173,10 @@ class AnalyticsService {
       overallBudgetUsagePercent === null
         ? 'none'
         : overallBudgetUsagePercent >= 100
-        ? 'exceeded'
-        : overallBudgetUsagePercent >= 80
-        ? 'warning'
-        : 'ok';
+          ? 'exceeded'
+          : overallBudgetUsagePercent >= 80
+            ? 'warning'
+            : 'ok';
 
     const netBalance = totalIncome - totalExpense;
     const prevNetBalance = prevTotalIncome - prevTotalExpense;
@@ -312,9 +312,7 @@ class AnalyticsService {
       const d = addDays(fromDate, i);
       const key = format(d, 'yyyy-MM-dd');
       const dateStr =
-        locale === 'ru' || locale === 'uk'
-          ? format(d, 'dd.MM')
-          : format(d, 'dd MMM', { locale: dfLocale });
+        locale === 'ru' || locale === 'uk' ? format(d, 'dd.MM') : format(d, 'dd MMM', { locale: dfLocale });
       bucketMap.set(key, buckets.length);
       buckets.push({
         key,

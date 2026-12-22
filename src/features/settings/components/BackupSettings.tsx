@@ -187,7 +187,11 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
               {googleAccount?.connected ? (
                 <div className="flex flex-wrap items-center gap-1.5 text-ink">
                   <span className="font-medium">
-                    {t('Google Drive Cloud Backups', 'Облачные бэкапы Google Drive', 'Хмарні бекапи Google Drive')}
+                    {t(
+                      'Google Drive Cloud Backups',
+                      'Облачные бэкапы Google Drive',
+                      'Хмарні бекапи Google Drive'
+                    )}
                   </span>
                   <span className="text-muted tabular-nums">
                     · {backups.length}/7

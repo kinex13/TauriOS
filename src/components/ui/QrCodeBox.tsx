@@ -8,12 +8,7 @@ interface QrCodeBoxProps {
   alt?: string;
 }
 
-export const QrCodeBox: React.FC<QrCodeBoxProps> = ({
-  qrImageUrl,
-  qrText,
-  size = 168,
-  alt = 'QR Code',
-}) => {
+export const QrCodeBox: React.FC<QrCodeBoxProps> = ({ qrImageUrl, qrText, size = 168, alt = 'QR Code' }) => {
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,13 +54,7 @@ export const QrCodeBox: React.FC<QrCodeBoxProps> = ({
 
   return (
     <div className="p-2 rounded-2xl bg-white shadow-sm border border-line/60 inline-flex items-center justify-center">
-      <img
-        src={src}
-        alt={alt}
-        width={size}
-        height={size}
-        className="rounded-lg block object-contain"
-      />
+      <img src={src} alt={alt} width={size} height={size} className="rounded-lg block object-contain" />
     </div>
   );
 };

@@ -51,7 +51,10 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
 
   useEffect(() => {
     if (!open || !isTauriRuntime()) return;
-    void reminderRepository.findUpcoming(6).then(setItems).catch(() => {});
+    void reminderRepository
+      .findUpcoming(6)
+      .then(setItems)
+      .catch(() => {});
   }, [revision, lastReminderTriggeredAt, open]);
 
   return (
@@ -88,16 +91,19 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
               <span className="text-xs font-medium text-ink">
                 {tr(locale, 'Upcoming Reminders', 'Напоминания', 'Нагадування')}
               </span>
-              <span className="text-[11px] text-muted tabular">
-                {upcomingRemindersCount}
-              </span>
+              <span className="text-[11px] text-muted tabular">{upcomingRemindersCount}</span>
             </div>
 
             {loading && items.length === 0 ? (
               <p className="px-1 py-3 text-xs text-muted">…</p>
             ) : items.length === 0 ? (
               <p className="px-1 py-3 text-xs text-muted">
-                {tr(locale, 'No upcoming reminders.', 'Нет активных напоминаний.', 'Немає активних нагадувань.')}
+                {tr(
+                  locale,
+                  'No upcoming reminders.',
+                  'Нет активных напоминаний.',
+                  'Немає активних нагадувань.'
+                )}
               </p>
             ) : (
               <ul className="divide-y divide-line max-h-56 overflow-y-auto">
@@ -134,7 +140,12 @@ export const RemindersPopover: React.FC<{ onNavigateTasks: () => void }> = memo(
               }}
               className="w-full h-8 rounded-xl bg-inset border border-line/70 text-xs text-ink hover:border-accent-ink/50 transition-colors"
             >
-              {tr(locale, 'Open Tasks & Calendar', 'Открыть задачи и календарь', 'Відкрити завдання й календар')}
+              {tr(
+                locale,
+                'Open Tasks & Calendar',
+                'Открыть задачи и календарь',
+                'Відкрити завдання й календар'
+              )}
             </button>
           </motion.div>
         )}

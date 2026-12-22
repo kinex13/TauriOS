@@ -1,10 +1,5 @@
 import { isTauriRuntime } from '../../db/client';
-import {
-  DriveBackupEntry,
-  DriveSyncStatus,
-  DriveSyncSummary,
-  SyncStateRecord,
-} from '../../types/sync';
+import { DriveBackupEntry, DriveSyncStatus, DriveSyncSummary, SyncStateRecord } from '../../types/sync';
 import { googleDriveSyncAdapter } from './GoogleDriveSyncAdapter';
 
 const PUSH_DEBOUNCE_MS = 30_000;

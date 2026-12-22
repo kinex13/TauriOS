@@ -4,10 +4,7 @@ import {
   monobankSyncService,
   SyncDaysOption,
 } from '../services/banking/MonobankSyncService';
-import {
-  PrivatBankSyncProgress,
-  privatBankSyncService,
-} from '../services/banking/PrivatBankSyncService';
+import { PrivatBankSyncProgress, privatBankSyncService } from '../services/banking/PrivatBankSyncService';
 import { useUIStore } from './useUIStore';
 
 export type GlobalSyncStatus = 'idle' | 'syncing' | 'success' | 'error';

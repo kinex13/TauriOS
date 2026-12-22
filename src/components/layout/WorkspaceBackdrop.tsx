@@ -46,10 +46,7 @@ export const WorkspaceBackdrop: React.FC = memo(() => {
           filter: blur > 0 ? `blur(${Math.min(16, blur)}px)` : undefined,
         }}
       />
-      <div
-        className="absolute inset-0"
-        style={{ backgroundColor: scrimColor }}
-      />
+      <div className="absolute inset-0" style={{ backgroundColor: scrimColor }} />
     </div>
   );
 });

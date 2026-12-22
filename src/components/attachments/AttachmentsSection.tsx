@@ -51,11 +51,7 @@ function renderFileTypeIcon(mimeType: string, className = 'w-4 h-4') {
   if (lower.startsWith('image/')) return <FileImage className={className} />;
   if (lower.startsWith('video/')) return <FileVideo className={className} />;
   if (lower.startsWith('audio/')) return <FileAudio className={className} />;
-  if (
-    lower.includes('spreadsheet') ||
-    lower.includes('excel') ||
-    lower === 'text/csv'
-  ) {
+  if (lower.includes('spreadsheet') || lower.includes('excel') || lower === 'text/csv') {
     return <FileSpreadsheet className={className} />;
   }
   if (
@@ -148,9 +144,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
         .getPreviewDataUrl(att)
         .then((dataUrl) => {
           if (cancelled || !dataUrl) return;
-          setPreviews((prev) =>
-            prev[att.id] ? prev : { ...prev, [att.id]: dataUrl }
-          );
+          setPreviews((prev) => (prev[att.id] ? prev : { ...prev, [att.id]: dataUrl }));
         })
         .catch(() => {
           // Fallback to generic image icon when preview is unavailable
@@ -240,11 +234,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
         setError(
           err instanceof Error
             ? err.message
-            : t(
-                'Could not attach file.',
-                'Не удалось прикрепить файл.',
-                'Не вдалося прикріпити файл.'
-              )
+            : t('Could not attach file.', 'Не удалось прикрепить файл.', 'Не вдалося прикріпити файл.')
         );
       } finally {
         setUploading(false);
@@ -305,11 +295,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : t(
-              'Could not open attachment.',
-              'Не удалось открыть вложение.',
-              'Не вдалося відкрити вкладення.'
-            )
+          : t('Could not open attachment.', 'Не удалось открыть вложение.', 'Не вдалося відкрити вкладення.')
       );
     } finally {
       setOpeningId(null);
@@ -438,15 +424,17 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
         role="region"
         aria-label={t('Attachment dropzone', 'Зона перетаскивания файлов', 'Зона перетягування файлів')}
         className={`rounded-xl border border-dashed transition-colors ${
-          dragOver
-            ? 'border-accent bg-accent/10 text-accent-ink'
-            : 'border-line bg-inset/60 text-muted'
+          dragOver ? 'border-accent bg-accent/10 text-accent-ink' : 'border-line bg-inset/60 text-muted'
         } ${compact ? 'px-2.5 py-1.5' : 'px-3 py-2.5'}`}
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="truncate">
             {dragOver
-              ? t('Drop files here to attach', 'Отпустите файлы для прикрепления', 'Відпустіть файли для прикріплення')
+              ? t(
+                  'Drop files here to attach',
+                  'Отпустите файлы для прикрепления',
+                  'Відпустіть файли для прикріплення'
+                )
               : t(
                   'Drop files here or click Add file (max 25 MB)',
                   'Перетащите файлы сюда или нажмите «Добавить файл» (до 25 МБ)',
@@ -463,11 +451,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
           <span>{t('Loading attachments…', 'Загрузка вложений…', 'Завантаження вкладень…')}</span>
         </div>
       ) : attachments.length > 0 ? (
-        <ul
-          className={`space-y-1.5 ${
-            compact ? 'max-h-36 overflow-y-auto pr-0.5' : ''
-          }`}
-        >
+        <ul className={`space-y-1.5 ${compact ? 'max-h-36 overflow-y-auto pr-0.5' : ''}`}>
           {attachments.map((att) => {
             const previewUrl = previews[att.id];
             const isImg = isImageMime(att.mime_type);
@@ -501,10 +485,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <p
-                      className="text-xs font-medium text-ink truncate"
-                      title={att.file_name}
-                    >
+                    <p className="text-xs font-medium text-ink truncate" title={att.file_name}>
                       {att.file_name}
                     </p>
                     <div className="flex items-center gap-1.5 mt-0.5">

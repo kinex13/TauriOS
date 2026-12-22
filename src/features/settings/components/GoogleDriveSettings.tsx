@@ -66,10 +66,10 @@ const SyncStatusBadge: React.FC<{
     status === 'syncing'
       ? t('Syncing…', 'Синхронизация…', 'Синхронізація…')
       : status === 'synced'
-      ? t('Synced', 'Синхронизировано', 'Синхронізовано')
-      : status === 'error'
-      ? t('Sync Error', 'Ошибка синхронизации', 'Помилка синхронізації')
-      : t('Idle', 'Ожидание', 'Очікування');
+        ? t('Synced', 'Синхронизировано', 'Синхронізовано')
+        : status === 'error'
+          ? t('Sync Error', 'Ошибка синхронизации', 'Помилка синхронізації')
+          : t('Idle', 'Ожидание', 'Очікування');
 
   return (
     <span
@@ -80,10 +80,10 @@ const SyncStatusBadge: React.FC<{
           status === 'synced'
             ? 'bg-accent-ink'
             : status === 'syncing'
-            ? 'bg-info animate-pulse'
-            : status === 'error'
-            ? 'bg-danger'
-            : 'bg-muted'
+              ? 'bg-info animate-pulse'
+              : status === 'error'
+                ? 'bg-danger'
+                : 'bg-muted'
         }`}
       />
       {label}
@@ -260,11 +260,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
     }
     if (passphrase !== passphraseConfirm) {
       setPassphraseError(
-        t(
-          'Passphrases do not match.',
-          'Парольные фразы не совпадают.',
-          'Парольні фрази не збігаються.'
-        )
+        t('Passphrases do not match.', 'Парольные фразы не совпадают.', 'Парольні фрази не збігаються.')
       );
       return;
     }
@@ -375,24 +371,20 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                   connected
                     ? 'bg-accent/20 text-accent-ink border-accent/60'
                     : connectingGoogle
-                    ? 'bg-info/15 text-info border-info/40'
-                    : 'bg-inset text-muted border-line'
+                      ? 'bg-info/15 text-info border-info/40'
+                      : 'bg-inset text-muted border-line'
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    connected
-                      ? 'bg-accent-ink'
-                      : connectingGoogle
-                      ? 'bg-info animate-pulse'
-                      : 'bg-muted'
+                    connected ? 'bg-accent-ink' : connectingGoogle ? 'bg-info animate-pulse' : 'bg-muted'
                   }`}
                 />
                 {connected
                   ? t('Connected', 'Подключён', 'Підключено')
                   : connectingGoogle
-                  ? t('Connecting…', 'Подключение…', 'Підключення…')
-                  : t('Not connected', 'Не подключён', 'Не підключено')}
+                    ? t('Connecting…', 'Подключение…', 'Підключення…')
+                    : t('Not connected', 'Не подключён', 'Не підключено')}
               </span>
             </div>
 
@@ -681,15 +673,9 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                 </span>
                 <div className="min-w-0">
                   <h3 className="text-sm font-medium text-ink">
-                    {t(
-                      'Client-Side Encryption',
-                      'Клиентское шифрование',
-                      'Клієнтське шифрування'
-                    )}
+                    {t('Client-Side Encryption', 'Клиентское шифрование', 'Клієнтське шифрування')}
                   </h3>
-                  <p className="text-[11px] text-muted">
-                    AES-256-GCM · PBKDF2-HMAC-SHA256
-                  </p>
+                  <p className="text-[11px] text-muted">AES-256-GCM · PBKDF2-HMAC-SHA256</p>
                 </div>
               </div>
 
@@ -700,9 +686,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                 disabled={encryptionBusy}
                 onClick={handleEncryptionToggle}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
-                  encryption.enabled
-                    ? 'bg-accent-ink border-accent-ink'
-                    : 'bg-inset border-line'
+                  encryption.enabled ? 'bg-accent-ink border-accent-ink' : 'bg-inset border-line'
                 } disabled:opacity-50`}
               >
                 <span
@@ -740,7 +724,11 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                     type="password"
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
-                    placeholder={t('Enter passphrase (min 6 chars)…', 'Введите парольную фразу (от 6 симв.)…', 'Введіть парольну фразу (від 6 симв.)…')}
+                    placeholder={t(
+                      'Enter passphrase (min 6 chars)…',
+                      'Введите парольную фразу (от 6 симв.)…',
+                      'Введіть парольну фразу (від 6 симв.)…'
+                    )}
                     className="w-full h-9 rounded-xl bg-card border border-line pl-8 pr-3 text-xs text-ink outline-none focus:border-accent-ink/60"
                   />
                 </div>
@@ -750,7 +738,11 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                     type="password"
                     value={passphraseConfirm}
                     onChange={(e) => setPassphraseConfirm(e.target.value)}
-                    placeholder={t('Confirm passphrase…', 'Повторите парольную фразу…', 'Повторіть парольну фразу…')}
+                    placeholder={t(
+                      'Confirm passphrase…',
+                      'Повторите парольную фразу…',
+                      'Повторіть парольну фразу…'
+                    )}
                     className="w-full h-9 rounded-xl bg-card border border-line pl-8 pr-3 text-xs text-ink outline-none focus:border-accent-ink/60"
                   />
                 </div>
@@ -786,8 +778,16 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-muted">
               {encryption.enabled
-                ? t('Key stored in Windows DPAPI vault', 'Ключ сохранён в Windows DPAPI', 'Ключ збережено у Windows DPAPI')
-                : t('Encryption is currently off', 'Шифрование сейчас выключено', 'Шифрування зараз вимкнено')}
+                ? t(
+                    'Key stored in Windows DPAPI vault',
+                    'Ключ сохранён в Windows DPAPI',
+                    'Ключ збережено у Windows DPAPI'
+                  )
+                : t(
+                    'Encryption is currently off',
+                    'Шифрование сейчас выключено',
+                    'Шифрування зараз вимкнено'
+                  )}
             </span>
             {encryption.enabled && !showPassphraseForm && (
               <button
@@ -812,9 +812,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-sm font-medium text-ink">
                   <CloudUpload className="w-4 h-4 text-accent-ink shrink-0" />
-                  <span>
-                    {t('Cloud Backups', 'Облачные бэкапы', 'Хмарні бекапи')}
-                  </span>
+                  <span>{t('Cloud Backups', 'Облачные бэкапы', 'Хмарні бекапи')}</span>
                   <span className="px-2 py-0.5 rounded-full bg-inset border border-line text-[10px] font-medium text-muted">
                     7-day rotation
                   </span>

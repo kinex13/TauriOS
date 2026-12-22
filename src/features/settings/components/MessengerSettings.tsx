@@ -53,22 +53,24 @@ const StatusPill: React.FC<{
     status === 'connected'
       ? t('Connected', 'Подключён', 'Підключено')
       : status === 'connecting'
-      ? t('Connecting…', 'Подключение…', 'Підключення…')
-      : status === 'error'
-      ? t('Error', 'Ошибка', 'Помилка')
-      : t('Disconnected', 'Отключён', 'Відключено');
+        ? t('Connecting…', 'Подключение…', 'Підключення…')
+        : status === 'error'
+          ? t('Error', 'Ошибка', 'Помилка')
+          : t('Disconnected', 'Отключён', 'Відключено');
 
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${styles[status]}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${styles[status]}`}
+    >
       <span
         className={`w-1.5 h-1.5 rounded-full ${
           status === 'connected'
             ? 'bg-accent-ink'
             : status === 'connecting'
-            ? 'bg-info animate-pulse'
-            : status === 'error'
-            ? 'bg-danger'
-            : 'bg-muted'
+              ? 'bg-info animate-pulse'
+              : status === 'error'
+                ? 'bg-danger'
+                : 'bg-muted'
         }`}
       />
       {label}
@@ -76,11 +78,7 @@ const StatusPill: React.FC<{
   );
 };
 
-export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
-  onNotify,
-  onError,
-  onClearStatus,
-}) => {
+export const MessengerSettings: React.FC<MessengerSettingsProps> = ({ onNotify, onError, onClearStatus }) => {
   const locale = useUIStore((s) => s.locale);
   const messengersState = useUIStore((s) => s.messengersState);
   const messengersSyncing = useUIStore((s) => s.messengersSyncing);
@@ -118,9 +116,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   const [qrBusyChannel, setQrBusyChannel] = useState<'telegram' | 'whatsapp' | 'signal' | null>(null);
   const [bridgeChecking, setBridgeChecking] = useState(false);
   const [confirmAction, setConfirmAction] = useState<
-    | { kind: 'clear_inbox' }
-    | { kind: 'disconnect'; channel: MessengerChannel }
-    | null
+    { kind: 'clear_inbox' } | { kind: 'disconnect'; channel: MessengerChannel } | null
   >(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -148,8 +144,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
 
   // Poll active QR linking sessions every 2.5s until connected / expired / cancelled
   useEffect(() => {
-    const activeEntries = (['telegram', 'whatsapp', 'signal'] as const)
-      .filter((ch) => messengersState.channels[ch].authStatus === 'connecting' && Boolean(qrSessions[ch]));
+    const activeEntries = (['telegram', 'whatsapp', 'signal'] as const).filter(
+      (ch) => messengersState.channels[ch].authStatus === 'connecting' && Boolean(qrSessions[ch])
+    );
 
     if (activeEntries.length === 0) return;
 
@@ -230,7 +227,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
     }
     await messengerSyncService.disconnectChannel(channel);
     refreshMessengersState();
-    onNotify(t('Disconnected securely.', 'Сессия отключена и ключи удалены.', 'Сесію відключено, ключі видалено.'));
+    onNotify(
+      t('Disconnected securely.', 'Сессия отключена и ключи удалены.', 'Сесію відключено, ключі видалено.')
+    );
   };
 
   const handleStartQr = async (channel: 'telegram' | 'whatsapp' | 'signal') => {
@@ -309,8 +308,8 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   const effectiveGmailStatus: ChannelAuthStatus = connectingGoogle
     ? 'connecting'
     : googleAccount?.connected
-    ? 'connected'
-    : gmailCfg.authStatus;
+      ? 'connected'
+      : gmailCfg.authStatus;
   const effectiveGmailEmail = googleAccount?.email || gmailCfg.accountLabel || gmailCfg.email;
   const tgCfg = messengersState.channels.telegram;
   const waCfg = messengersState.channels.whatsapp;
@@ -483,8 +482,14 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   onClick={() => setShowGmailConfig((v) => !v)}
                   className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
                 >
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showGmailConfig ? 'rotate-180' : ''}`} />
-                  {t('OAuth App Settings (Client ID)', 'Параметры OAuth-приложения (Client ID)', 'Параметри OAuth-додатка (Client ID)')}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${showGmailConfig ? 'rotate-180' : ''}`}
+                  />
+                  {t(
+                    'OAuth App Settings (Client ID)',
+                    'Параметры OAuth-приложения (Client ID)',
+                    'Параметри OAuth-додатка (Client ID)'
+                  )}
                 </button>
 
                 {(showGmailConfig || !gmailCfg.oauthClientId.trim()) && (
@@ -505,8 +510,16 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                       onChange={(e) => setGmailClientSecret(e.target.value)}
                       placeholder={
                         gmailHasSecret
-                          ? t('Client Secret saved in DPAPI vault (leave blank to keep)', 'Client Secret сохранён в DPAPI (не менять)', 'Client Secret збережено в DPAPI')
-                          : t('Client Secret (optional for Desktop OAuth)', 'Client Secret (опционально для Desktop OAuth)', 'Client Secret (опціонально для Desktop OAuth)')
+                          ? t(
+                              'Client Secret saved in DPAPI vault (leave blank to keep)',
+                              'Client Secret сохранён в DPAPI (не менять)',
+                              'Client Secret збережено в DPAPI'
+                            )
+                          : t(
+                              'Client Secret (optional for Desktop OAuth)',
+                              'Client Secret (опционально для Desktop OAuth)',
+                              'Client Secret (опціонально для Desktop OAuth)'
+                            )
                       }
                       className="w-full h-9 rounded-xl bg-card border border-line px-3 text-xs font-mono text-ink outline-none focus:border-accent-ink/60"
                     />
@@ -536,7 +549,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('gmail');
-                    onNotify(t('Test Gmail notice added.', 'Тестовое уведомление Gmail добавлено.', 'Тестове сповіщення Gmail додано.'));
+                    onNotify(
+                      t(
+                        'Test Gmail notice added.',
+                        'Тестовое уведомление Gmail добавлено.',
+                        'Тестове сповіщення Gmail додано.'
+                      )
+                    );
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -594,7 +613,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('gmail');
-                    onNotify(t('Test Gmail notice added.', 'Тестовое уведомление Gmail добавлено.', 'Тестове сповіщення Gmail додано.'));
+                    onNotify(
+                      t(
+                        'Test Gmail notice added.',
+                        'Тестовое уведомление Gmail добавлено.',
+                        'Тестове сповіщення Gmail додано.'
+                      )
+                    );
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -616,7 +641,12 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                 <div className="min-w-0">
                   <h2 className="text-sm font-medium text-ink">Telegram</h2>
                   <p className="text-[11px] text-muted truncate">
-                    {tgCfg.accountLabel || t('Phone code or QR session', 'Вход по телефону или QR-коду', 'Вхід за телефоном або QR-кодом')}
+                    {tgCfg.accountLabel ||
+                      t(
+                        'Phone code or QR session',
+                        'Вход по телефону или QR-коду',
+                        'Вхід за телефоном або QR-кодом'
+                      )}
                   </p>
                 </div>
               </div>
@@ -627,7 +657,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
-                  <span className="truncate font-medium text-ink">{tgCfg.accountLabel || tgCfg.phoneNumber}</span>
+                  <span className="truncate font-medium text-ink">
+                    {tgCfg.accountLabel || tgCfg.phoneNumber}
+                  </span>
                 </div>
                 {tgCfg.lastSyncAt && (
                   <span className="text-[11px] text-muted tabular-nums shrink-0">
@@ -670,7 +702,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <div className="bento-inner p-3.5 space-y-2.5">
                 <div className="text-xs font-medium text-ink">
                   {tgPhoneStep === '2fa'
-                    ? t('Enter Telegram 2FA Cloud Password', 'Введите облачный пароль (2FA)', 'Введіть хмарний пароль (2FA)')
+                    ? t(
+                        'Enter Telegram 2FA Cloud Password',
+                        'Введите облачный пароль (2FA)',
+                        'Введіть хмарний пароль (2FA)'
+                      )
                     : `${t('Confirmation code sent to', 'Код подтверждения отправлен на', 'Код підтвердження надіслано на')} ${tgCfg.phoneNumber}`}
                 </div>
                 {tgPhoneStep === 'code' ? (
@@ -718,7 +754,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                           setTgPhoneStep('idle');
                           setTgCode('');
                           setTg2fa('');
-                          onNotify(`${t('Telegram connected:', 'Telegram подключён:', 'Telegram підключено:')} ${res.accountLabel ?? ''}`);
+                          onNotify(
+                            `${t('Telegram connected:', 'Telegram подключён:', 'Telegram підключено:')} ${res.accountLabel ?? ''}`
+                          );
                         } else if (res.message) {
                           onError(res.message);
                         }
@@ -792,7 +830,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   onClick={() => setShowBridgeUrls((s) => ({ ...s, telegram: !s.telegram }))}
                   className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
                 >
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.telegram ? 'rotate-180' : ''}`} />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.telegram ? 'rotate-180' : ''}`}
+                  />
                   {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
                 </button>
                 {showBridgeUrls.telegram && (
@@ -829,7 +869,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('telegram');
-                    onNotify(t('Test Telegram notice added.', 'Тестовое сообщение Telegram добавлено.', 'Тестове повідомлення Telegram додано.'));
+                    onNotify(
+                      t(
+                        'Test Telegram notice added.',
+                        'Тестовое сообщение Telegram добавлено.',
+                        'Тестове повідомлення Telegram додано.'
+                      )
+                    );
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -881,7 +927,11 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                 >
-                  {tgCfg.authMethod === 'qr' ? <QrCode className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
+                  {tgCfg.authMethod === 'qr' ? (
+                    <QrCode className="w-3.5 h-3.5" />
+                  ) : (
+                    <Phone className="w-3.5 h-3.5" />
+                  )}
                   {tgCfg.authMethod === 'qr'
                     ? t('Show QR Code', 'Подключить по QR', 'Підключити за QR')
                     : t('Send Code', 'Получить код', 'Отримати код')}
@@ -890,7 +940,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('telegram');
-                    onNotify(t('Test Telegram notice added.', 'Тестовое сообщение Telegram добавлено.', 'Тестове повідомлення Telegram додано.'));
+                    onNotify(
+                      t(
+                        'Test Telegram notice added.',
+                        'Тестовое сообщение Telegram добавлено.',
+                        'Тестове повідомлення Telegram додано.'
+                      )
+                    );
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -912,7 +968,12 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                 <div className="min-w-0">
                   <h2 className="text-sm font-medium text-ink">WhatsApp</h2>
                   <p className="text-[11px] text-muted truncate">
-                    {waCfg.accountLabel || t('QR device linking (WAHA bridge)', 'Привязка устройства по QR (WAHA)', 'Прив’язка пристрою за QR (WAHA)')}
+                    {waCfg.accountLabel ||
+                      t(
+                        'QR device linking (WAHA bridge)',
+                        'Привязка устройства по QR (WAHA)',
+                        'Прив’язка пристрою за QR (WAHA)'
+                      )}
                   </p>
                 </div>
               </div>
@@ -954,7 +1015,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
-                  <span className="truncate font-medium text-ink">{waCfg.accountLabel || 'WhatsApp Web'}</span>
+                  <span className="truncate font-medium text-ink">
+                    {waCfg.accountLabel || 'WhatsApp Web'}
+                  </span>
                 </div>
                 {waCfg.lastSyncAt && (
                   <span className="text-[11px] text-muted tabular-nums shrink-0">
@@ -976,7 +1039,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   onClick={() => setShowBridgeUrls((s) => ({ ...s, whatsapp: !s.whatsapp }))}
                   className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
                 >
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.whatsapp ? 'rotate-180' : ''}`} />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.whatsapp ? 'rotate-180' : ''}`}
+                  />
                   {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
                 </button>
                 {showBridgeUrls.whatsapp && (
@@ -1013,7 +1078,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('whatsapp');
-                    onNotify(t('Test WhatsApp notice added.', 'Тестовое сообщение WhatsApp добавлено.', 'Тестове повідомлення WhatsApp додано.'));
+                    onNotify(
+                      t(
+                        'Test WhatsApp notice added.',
+                        'Тестовое сообщение WhatsApp добавлено.',
+                        'Тестове повідомлення WhatsApp додано.'
+                      )
+                    );
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -1051,7 +1122,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('whatsapp');
-                    onNotify(t('Test WhatsApp notice added.', 'Тестовое сообщение WhatsApp добавлено.', 'Тестове повідомлення WhatsApp додано.'));
+                    onNotify(
+                      t(
+                        'Test WhatsApp notice added.',
+                        'Тестовое сообщение WhatsApp добавлено.',
+                        'Тестове повідомлення WhatsApp додано.'
+                      )
+                    );
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -1073,7 +1150,12 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                 <div className="min-w-0">
                   <h2 className="text-sm font-medium text-ink">Signal</h2>
                   <p className="text-[11px] text-muted truncate">
-                    {sigCfg.accountLabel || t('QR device linking (signal-cli bridge)', 'Привязка устройства по QR (signal-cli)', 'Прив’язка пристрою за QR (signal-cli)')}
+                    {sigCfg.accountLabel ||
+                      t(
+                        'QR device linking (signal-cli bridge)',
+                        'Привязка устройства по QR (signal-cli)',
+                        'Прив’язка пристрою за QR (signal-cli)'
+                      )}
                   </p>
                 </div>
               </div>
@@ -1115,7 +1197,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
               <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
-                  <span className="truncate font-medium text-ink">{sigCfg.accountLabel || sigCfg.phoneNumber}</span>
+                  <span className="truncate font-medium text-ink">
+                    {sigCfg.accountLabel || sigCfg.phoneNumber}
+                  </span>
                 </div>
                 {sigCfg.lastSyncAt && (
                   <span className="text-[11px] text-muted tabular-nums shrink-0">
@@ -1137,7 +1221,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   onClick={() => setShowBridgeUrls((s) => ({ ...s, signal: !s.signal }))}
                   className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"
                 >
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.signal ? 'rotate-180' : ''}`} />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${showBridgeUrls.signal ? 'rotate-180' : ''}`}
+                  />
                   {t('Local bridge endpoint', 'Адрес локального моста', 'Адреса локального мосту')}
                 </button>
                 {showBridgeUrls.signal && (
@@ -1174,7 +1260,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('signal');
-                    onNotify(t('Test Signal notice added.', 'Тестовое сообщение Signal добавлено.', 'Тестове повідомлення Signal додано.'));
+                    onNotify(
+                      t(
+                        'Test Signal notice added.',
+                        'Тестовое сообщение Signal добавлено.',
+                        'Тестове повідомлення Signal додано.'
+                      )
+                    );
                   }}
                   className="h-8 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -1204,7 +1296,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   type="button"
                   onClick={() => {
                     pushTestMessengerMessage('signal');
-                    onNotify(t('Test Signal notice added.', 'Тестовое сообщение Signal добавлено.', 'Тестове повідомлення Signal додано.'));
+                    onNotify(
+                      t(
+                        'Test Signal notice added.',
+                        'Тестовое сообщение Signal добавлено.',
+                        'Тестове повідомлення Signal додано.'
+                      )
+                    );
                   }}
                   className="h-9 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent/50"
                 >
@@ -1235,16 +1333,16 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   'Усі збережені сповіщення у стрічці буде видалено.'
                 )
               : confirmAction?.kind === 'disconnect' && confirmAction.channel === 'gmail'
-              ? t(
-                  'Disconnecting Gmail also signs out of the unified Google Account (Google Drive + Gmail) and removes tokens from Windows DPAPI vault.',
-                  'Отключение Gmail также выйдет из единого аккаунта Google (Google Drive + Gmail) и удалит токены из Windows DPAPI.',
-                  'Відключення Gmail також виконає вихід із єдиного акаунта Google (Google Drive + Gmail) і видалить токени з Windows DPAPI.'
-                )
-              : t(
-                  'Local session tokens for this channel will be removed from Windows DPAPI vault.',
-                  'Локальные токены сессии для этого канала будут удалены из Windows DPAPI.',
-                  'Локальні токени сесії для цього каналу буде видалено з Windows DPAPI.'
-                )}
+                ? t(
+                    'Disconnecting Gmail also signs out of the unified Google Account (Google Drive + Gmail) and removes tokens from Windows DPAPI vault.',
+                    'Отключение Gmail также выйдет из единого аккаунта Google (Google Drive + Gmail) и удалит токены из Windows DPAPI.',
+                    'Відключення Gmail також виконає вихід із єдиного акаунта Google (Google Drive + Gmail) і видалить токени з Windows DPAPI.'
+                  )
+                : t(
+                    'Local session tokens for this channel will be removed from Windows DPAPI vault.',
+                    'Локальные токены сессии для этого канала будут удалены из Windows DPAPI.',
+                    'Локальні токени сесії для цього каналу буде видалено з Windows DPAPI.'
+                  )}
           </p>
           <div className="flex justify-end gap-2">
             <button

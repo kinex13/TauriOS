@@ -125,8 +125,8 @@ fn attachments_root_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn ensure_path_inside_root(root: &Path, target: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(root)
         .map_err(|e| format!("Failed to create attachments directory: {}", e))?;
-    let canonical_root =
-        std::fs::canonicalize(root).map_err(|e| format!("Failed to resolve attachments root: {}", e))?;
+    let canonical_root = std::fs::canonicalize(root)
+        .map_err(|e| format!("Failed to resolve attachments root: {}", e))?;
     let canonical_target = std::fs::canonicalize(target)
         .map_err(|e| format!("Attachment file not found or inaccessible: {}", e))?;
 
@@ -211,13 +211,13 @@ pub(crate) fn save_from_path_in_root(
 
 pub(crate) fn read_base64_in_root(root: &Path, local_path: &Path) -> Result<String, String> {
     let safe_path = ensure_path_inside_root(root, local_path)?;
-    let meta = std::fs::metadata(&safe_path)
-        .map_err(|e| format!("Failed to stat attachment: {}", e))?;
+    let meta =
+        std::fs::metadata(&safe_path).map_err(|e| format!("Failed to stat attachment: {}", e))?;
     if meta.len() > MAX_ATTACHMENT_SIZE_BYTES as u64 {
         return Err("Attachment exceeds 25 MB read limit".into());
     }
-    let bytes = std::fs::read(&safe_path)
-        .map_err(|e| format!("Failed to read attachment: {}", e))?;
+    let bytes =
+        std::fs::read(&safe_path).map_err(|e| format!("Failed to read attachment: {}", e))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
@@ -239,7 +239,12 @@ pub fn attachment_save_from_path(
     drive_folder: String,
 ) -> Result<LocalAttachmentSaveResult, String> {
     let root = attachments_root_dir(&app)?;
-    save_from_path_in_root(&root, Path::new(&source_path), &attachment_id, &drive_folder)
+    save_from_path_in_root(
+        &root,
+        Path::new(&source_path),
+        &attachment_id,
+        &drive_folder,
+    )
 }
 
 #[tauri::command]
@@ -327,8 +332,14 @@ mod tests {
         );
         assert_eq!(sanitize_file_name(".."), "attachment.bin");
         assert_eq!(sanitize_file_name("   "), "attachment.bin");
-        assert_eq!(sanitize_file_name("receipt:2026*01?.pdf"), "receipt_2026_01_.pdf");
-        assert_eq!(sanitize_file_name("invoice..final.pdf"), "invoice_final.pdf");
+        assert_eq!(
+            sanitize_file_name("receipt:2026*01?.pdf"),
+            "receipt_2026_01_.pdf"
+        );
+        assert_eq!(
+            sanitize_file_name("invoice..final.pdf"),
+            "invoice_final.pdf"
+        );
         assert_eq!(sanitize_file_name("Квартира 2026.pdf"), "Квартира 2026.pdf");
     }
 
@@ -382,7 +393,9 @@ mod tests {
         assert!(Path::new(&saved.local_path).exists());
 
         let b64 = read_base64_in_root(&dir, Path::new(&saved.local_path)).unwrap();
-        let decoded = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .unwrap();
         assert_eq!(decoded, payload);
 
         // Path outside root must be rejected

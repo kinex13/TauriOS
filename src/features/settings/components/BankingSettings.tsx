@@ -29,10 +29,7 @@ export const BankingSettings: React.FC<BankingSettingsProps> = ({
   onCustomBanksCountChange,
 }) => {
   const locale = useUIStore((s) => s.locale);
-  const callbacks = useMemo(
-    () => ({ onNotify, onError, onClearStatus }),
-    [onNotify, onError, onClearStatus]
-  );
+  const callbacks = useMemo(() => ({ onNotify, onError, onClearStatus }), [onNotify, onError, onClearStatus]);
 
   const monoCtrl = useMonobankSettingsController(callbacks);
 
@@ -44,7 +41,9 @@ export const BankingSettings: React.FC<BankingSettingsProps> = ({
           <MonobankConnectionCard ctrl={monoCtrl} />
         </WidgetErrorBoundary>
 
-        <WidgetErrorBoundary title={tr(locale, 'Connect Other Banks', 'Подключить другие банки', 'Підключити інші банки')}>
+        <WidgetErrorBoundary
+          title={tr(locale, 'Connect Other Banks', 'Подключить другие банки', 'Підключити інші банки')}
+        >
           <CustomBanksCard
             disabled={disabled}
             runAction={runAction}

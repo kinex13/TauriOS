@@ -166,10 +166,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
   hydrate: async () => {
     set({ loadingStatus: true });
     try {
-      const [account] = await Promise.all([
-        get().refreshGoogleAccount(),
-        get().refreshEncryptionStatus(),
-      ]);
+      const [account] = await Promise.all([get().refreshGoogleAccount(), get().refreshEncryptionStatus()]);
       if (account?.connected) {
         await get().listBackups();
       } else {

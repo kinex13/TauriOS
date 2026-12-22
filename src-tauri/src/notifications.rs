@@ -87,7 +87,9 @@ pub fn next_recurring_trigger_iso(
             "daily" => dt.checked_add_days(Days::new(step)),
             "weekly" => dt.checked_add_days(Days::new(step.saturating_mul(7))),
             "monthly" => dt.checked_add_months(Months::new(u32::try_from(step).ok()?)),
-            "yearly" => dt.checked_add_months(Months::new(u32::try_from(step.saturating_mul(12)).ok()?)),
+            "yearly" => {
+                dt.checked_add_months(Months::new(u32::try_from(step.saturating_mul(12)).ok()?))
+            }
             _ => return None,
         };
         dt = next_opt?;
@@ -219,8 +221,12 @@ async fn get_or_open_reminder_pool(db_url: &str) -> Result<SqlitePool, String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    let _ = sqlx::query("PRAGMA journal_mode = WAL;").execute(&pool).await;
-    let _ = sqlx::query("PRAGMA foreign_keys = ON;").execute(&pool).await;
+    let _ = sqlx::query("PRAGMA journal_mode = WAL;")
+        .execute(&pool)
+        .await;
+    let _ = sqlx::query("PRAGMA foreign_keys = ON;")
+        .execute(&pool)
+        .await;
 
     if let Ok(mut guard) = slot.lock() {
         *guard = Some((db_url.to_string(), pool.clone()));
@@ -370,7 +376,9 @@ mod tests {
             .await
             .unwrap();
 
-            let first = collect_and_mark_due_reminders(&pool, now_iso).await.unwrap();
+            let first = collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap();
             assert_eq!(first.len(), 1);
             assert!(should_emit_frontend_event(&first));
             assert_eq!(first[0].id, "rem-due");
@@ -385,12 +393,17 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(row.get::<i64, _>("is_triggered"), 1);
-            assert_eq!(row.get::<Option<String>, _>("triggered_at").as_deref(), Some(now_iso));
+            assert_eq!(
+                row.get::<Option<String>, _>("triggered_at").as_deref(),
+                Some(now_iso)
+            );
             assert_eq!(row.get::<String, _>("updated_at"), now_iso);
             assert_eq!(row.get::<String, _>("sync_status"), "pending");
 
             // Second check must return empty and suppress frontend event emission
-            let second = collect_and_mark_due_reminders(&pool, now_iso).await.unwrap();
+            let second = collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap();
             assert!(second.is_empty());
             assert!(!should_emit_frontend_event(&second));
 
@@ -436,11 +449,15 @@ mod tests {
             .await
             .unwrap();
 
-            let fired = collect_and_mark_due_reminders(&pool, now_iso).await.unwrap();
+            let fired = collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap();
             assert_eq!(fired.len(), 3);
             assert!(should_emit_frontend_event(&fired));
 
-            let idle = collect_and_mark_due_reminders(&pool, now_iso).await.unwrap();
+            let idle = collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap();
             assert!(idle.is_empty());
             assert!(!should_emit_frontend_event(&idle));
 
@@ -450,7 +467,10 @@ mod tests {
 
     #[test]
     fn localized_reminder_title_and_body_support_en_ru_uk() {
-        assert_eq!(format_reminder_title("en", "Pay rent"), "Reminder: Pay rent");
+        assert_eq!(
+            format_reminder_title("en", "Pay rent"),
+            "Reminder: Pay rent"
+        );
         assert_eq!(format_reminder_title("ru", "Аренда"), "Напоминание: Аренда");
         assert_eq!(format_reminder_title("uk", "Оренда"), "Нагадування: Оренда");
         assert_eq!(
@@ -500,10 +520,11 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(day1.len(), 1);
-            let row1 = sqlx::query("SELECT is_triggered, trigger_at FROM reminders WHERE id = 'r-daily'")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+            let row1 =
+                sqlx::query("SELECT is_triggered, trigger_at FROM reminders WHERE id = 'r-daily'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
             assert_eq!(row1.get::<i64, _>("is_triggered"), 0);
             assert_eq!(
                 row1.get::<String, _>("trigger_at"),

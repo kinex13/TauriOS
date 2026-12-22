@@ -1,12 +1,4 @@
-import React, {
-  memo,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addDays, format, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -168,7 +160,12 @@ export const GlobalSearch: React.FC = memo(() => {
       {
         id: 'cmd-new-task',
         title: tr(locale, 'New Task', 'Новая задача', 'Нове завдання'),
-        meta: tr(locale, 'Action · Jump to Tasks quick add', 'Действие · Создать задачу', 'Дія · Створити завдання'),
+        meta: tr(
+          locale,
+          'Action · Jump to Tasks quick add',
+          'Действие · Создать задачу',
+          'Дія · Створити завдання'
+        ),
         run: () => {
           navigate('tasks');
           window.setTimeout(() => document.getElementById('quick-add-task-input')?.focus(), 120);
@@ -183,13 +180,23 @@ export const GlobalSearch: React.FC = memo(() => {
       {
         id: 'cmd-add-expense',
         title: tr(locale, 'Add Expense', 'Добавить расход', 'Додати витрату'),
-        meta: tr(locale, 'Action · Open Banking transaction', 'Действие · Новая операция', 'Дія · Нова операція'),
+        meta: tr(
+          locale,
+          'Action · Open Banking transaction',
+          'Действие · Новая операция',
+          'Дія · Нова операція'
+        ),
         run: () => useUIStore.getState().openQuickExpense(),
       },
       {
         id: 'cmd-open-calendar',
         title: tr(locale, 'Open Calendar', 'Открыть календарь', 'Відкрити календар'),
-        meta: tr(locale, 'Action · Schedule & reminders', 'Действие · Календарь и напоминания', 'Дія · Календар і нагадування'),
+        meta: tr(
+          locale,
+          'Action · Schedule & reminders',
+          'Действие · Календарь и напоминания',
+          'Дія · Календар і нагадування'
+        ),
         run: () => {
           navigate('tasks');
           window.setTimeout(() => window.dispatchEvent(new CustomEvent('tauri-os:open-calendar')), 80);
@@ -204,7 +211,12 @@ export const GlobalSearch: React.FC = memo(() => {
       {
         id: 'cmd-sync-banks',
         title: tr(locale, 'Sync Banks', 'Синхронизировать банки', 'Синхронізувати банки'),
-        meta: tr(locale, 'Action · Monobank / PrivatBank', 'Действие · Обновить выписки', 'Дія · Оновити виписки'),
+        meta: tr(
+          locale,
+          'Action · Monobank / PrivatBank',
+          'Действие · Обновить выписки',
+          'Дія · Оновити виписки'
+        ),
         run: () => {
           void (async () => {
             const { monobank, privatbank, triggerMonobankSync, triggerPrivatBankSync } =

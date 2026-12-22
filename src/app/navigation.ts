@@ -1,10 +1,4 @@
-export type NavSection =
-  | 'overview'
-  | 'tasks'
-  | 'banking'
-  | 'notes'
-  | 'analytics'
-  | 'settings';
+export type NavSection = 'overview' | 'tasks' | 'banking' | 'notes' | 'analytics' | 'settings';
 
 export type Locale = 'en' | 'ru' | 'uk';
 

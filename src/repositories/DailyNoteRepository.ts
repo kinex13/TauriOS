@@ -28,16 +28,7 @@ class DailyNoteRepository extends BaseRepository<DailyNote> {
          updated_at = excluded.updated_at,
          sync_status = 'pending'
        RETURNING *`,
-      [
-        base.id,
-        date,
-        content,
-        mood,
-        base.created_at,
-        base.updated_at,
-        base.deleted_at,
-        base.sync_status,
-      ]
+      [base.id, date, content, mood, base.created_at, base.updated_at, base.deleted_at, base.sync_status]
     );
     if (!rows[0]) throw new Error('Не удалось сохранить заметку дня.');
     return rows[0];

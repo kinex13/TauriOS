@@ -4,16 +4,8 @@ import { tr } from '../../app/i18n';
 import { usePreferences } from '../../app/LifeOSContext';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { SoftSelect } from '../../components/ui/SoftSelect';
-import {
-  RawStatementData,
-  statementImportService,
-} from '../../services/StatementImportService';
-import {
-  AccountWithBalance,
-  Category,
-  ColumnMapping,
-  ParsedStatementRow,
-} from '../../types/finance';
+import { RawStatementData, statementImportService } from '../../services/StatementImportService';
+import { AccountWithBalance, Category, ColumnMapping, ParsedStatementRow } from '../../types/finance';
 
 interface Props {
   accounts: AccountWithBalance[];
@@ -22,12 +14,7 @@ interface Props {
   onImported: () => Promise<void>;
 }
 
-export const StatementImportModal: React.FC<Props> = ({
-  accounts,
-  categories,
-  onClose,
-  onImported,
-}) => {
+export const StatementImportModal: React.FC<Props> = ({ accounts, categories, onClose, onImported }) => {
   const { locale } = usePreferences();
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -54,13 +41,23 @@ export const StatementImportModal: React.FC<Props> = ({
     try {
       const parsed = await statementImportService.parseFile(file);
       if (parsed.headers.length === 0) {
-        setErrorMsg(t('Could not read file columns.', 'Не удалось прочитать колонки файла.', 'Не вдалося прочитати колонки файлу.'));
+        setErrorMsg(
+          t(
+            'Could not read file columns.',
+            'Не удалось прочитать колонки файла.',
+            'Не вдалося прочитати колонки файлу.'
+          )
+        );
         return;
       }
       setRaw(parsed);
       setMapping(statementImportService.guessMapping(parsed.headers));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('File read error', 'Ошибка чтения файла', 'Помилка читання файлу'));
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : t('File read error', 'Ошибка чтения файла', 'Помилка читання файлу')
+      );
     }
   };
 
@@ -80,7 +77,11 @@ export const StatementImportModal: React.FC<Props> = ({
           setErrorMsg(
             err instanceof Error
               ? err.message
-              : t('Could not build preview.', 'Не удалось построить предпросмотр.', 'Не вдалося побудувати попередній перегляд.')
+              : t(
+                  'Could not build preview.',
+                  'Не удалось построить предпросмотр.',
+                  'Не вдалося побудувати попередній перегляд.'
+                )
           );
         }
       }
@@ -95,18 +96,15 @@ export const StatementImportModal: React.FC<Props> = ({
     setBusy(true);
     try {
       const acc = accounts.find((a) => a.id === accountId);
-      const res = await statementImportService.commitImport(
-        raw,
-        preview,
-        accountId,
-        acc?.currency ?? 'UAH'
-      );
+      const res = await statementImportService.commitImport(raw, preview, accountId, acc?.currency ?? 'UAH');
       setResultMsg(
         `${t('Imported:', 'Импортировано:', 'Імпортовано:')} ${res.imported}. ${t('Skipped duplicates:', 'Пропущено дубликатов:', 'Пропущено дублікатів:')} ${res.skippedDuplicates}. ${t('Errors:', 'Ошибок:', 'Помилок:')} ${res.errors}.`
       );
       await onImported();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('Import error', 'Ошибка импорта', 'Помилка імпорту'));
+      setErrorMsg(
+        err instanceof Error ? err.message : t('Import error', 'Ошибка импорта', 'Помилка імпорту')
+      );
     } finally {
       setBusy(false);
     }
@@ -121,7 +119,11 @@ export const StatementImportModal: React.FC<Props> = ({
       open
       onClose={onClose}
       maxWidthClass="max-w-4xl"
-      title={t('Import Bank Statement (CSV / XLSX)', 'Импорт банковской выписки (CSV / XLSX)', 'Імпорт банківської виписки (CSV / XLSX)')}
+      title={t(
+        'Import Bank Statement (CSV / XLSX)',
+        'Импорт банковской выписки (CSV / XLSX)',
+        'Імпорт банківської виписки (CSV / XLSX)'
+      )}
       subtitle={t(
         'Preview, column mapping, auto-categorization & SHA-256 duplicate protection',
         'Предпросмотр, сопоставление колонок, автокатегоризация и защита от дубликатов по SHA-256 хэшу',
@@ -155,12 +157,7 @@ export const StatementImportModal: React.FC<Props> = ({
               {raw
                 ? `${raw.fileName} (${raw.rows.length} ${t('rows', 'строк', 'рядків')})`
                 : t('Choose CSV or XLSX file', 'Выбрать CSV или XLSX файл', 'Обрати CSV або XLSX файл')}
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                onChange={handleFileChange}
-                className="hidden"
-              />
+              <input type="file" accept=".csv,.xlsx,.xls" onChange={handleFileChange} className="hidden" />
             </label>
           </div>
         </div>
@@ -208,7 +205,12 @@ export const StatementImportModal: React.FC<Props> = ({
                     }
                     options={[
                       ...(field === 'typeColumn'
-                        ? [{ value: '', label: t('Auto (+/- sign)', 'Авто (по знаку +/-)', 'Авто (за знаком +/-)') }]
+                        ? [
+                            {
+                              value: '',
+                              label: t('Auto (+/- sign)', 'Авто (по знаку +/-)', 'Авто (за знаком +/-)'),
+                            },
+                          ]
                         : []),
                       ...raw.headers.map((h) => ({ value: h, label: h })),
                     ]}
@@ -224,11 +226,20 @@ export const StatementImportModal: React.FC<Props> = ({
             <div className="flex items-center justify-between text-xs text-muted">
               <span>
                 {t('Preview:', 'Предпросмотр:', 'Попередній перегляд:')}{' '}
-                <strong className="text-accent-ink">{readyCount} {t('new', 'новых', 'нових')}</strong>,{' '}
-                <strong className="text-warn">{dupCount} {t('duplicates', 'дубликатов', 'дублікатів')}</strong>
+                <strong className="text-accent-ink">
+                  {readyCount} {t('new', 'новых', 'нових')}
+                </strong>
+                ,{' '}
+                <strong className="text-warn">
+                  {dupCount} {t('duplicates', 'дубликатов', 'дублікатів')}
+                </strong>
               </span>
               <span>
-                {t(`Showing first ${Math.min(preview.length, 50)} rows`, `Показаны первые ${Math.min(preview.length, 50)} строк`, `Показано перші ${Math.min(preview.length, 50)} рядків`)}
+                {t(
+                  `Showing first ${Math.min(preview.length, 50)} rows`,
+                  `Показаны первые ${Math.min(preview.length, 50)} строк`,
+                  `Показано перші ${Math.min(preview.length, 50)} рядків`
+                )}
               </span>
             </div>
 
@@ -247,8 +258,13 @@ export const StatementImportModal: React.FC<Props> = ({
                   {preview.slice(0, 50).map((row) => {
                     const cat = row.categoryId ? catMap.get(row.categoryId) : null;
                     return (
-                      <tr key={row.rowIndex} className={row.isDuplicate || row.rawError ? 'opacity-50 bg-inset' : ''}>
-                        <td className="px-3 py-2 font-mono whitespace-nowrap">{row.occurredAt.slice(0, 10)}</td>
+                      <tr
+                        key={row.rowIndex}
+                        className={row.isDuplicate || row.rawError ? 'opacity-50 bg-inset' : ''}
+                      >
+                        <td className="px-3 py-2 font-mono whitespace-nowrap">
+                          {row.occurredAt.slice(0, 10)}
+                        </td>
                         <td className="px-3 py-2 max-w-[240px] truncate">{row.description}</td>
                         <td className="px-3 py-2">
                           {cat ? (
@@ -259,10 +275,14 @@ export const StatementImportModal: React.FC<Props> = ({
                               {cat.name}
                             </span>
                           ) : (
-                            <span className="text-muted">{t('Uncategorized', 'Без категории', 'Без категорії')}</span>
+                            <span className="text-muted">
+                              {t('Uncategorized', 'Без категории', 'Без категорії')}
+                            </span>
                           )}
                         </td>
-                        <td className={`px-3 py-2 text-right font-mono font-medium whitespace-nowrap ${row.type === 'income' ? 'text-accent-ink' : 'text-ink'}`}>
+                        <td
+                          className={`px-3 py-2 text-right font-mono font-medium whitespace-nowrap ${row.type === 'income' ? 'text-accent-ink' : 'text-ink'}`}
+                        >
                           {row.type === 'income' ? '+' : '-'}
                           {row.amount.toFixed(2)}
                         </td>
@@ -298,7 +318,9 @@ export const StatementImportModal: React.FC<Props> = ({
             onClick={() => void handleCommit()}
             className="px-4 py-2 rounded-xl bg-ink hover:opacity-90 disabled:opacity-40 text-canvas text-xs font-semibold transition-colors"
           >
-            {busy ? t('Importing...', 'Импорт...', 'Імпорт...') : `${t('Import', 'Импортировать', 'Імпортувати')} (${readyCount})`}
+            {busy
+              ? t('Importing...', 'Импорт...', 'Імпорт...')
+              : `${t('Import', 'Импортировать', 'Імпортувати')} (${readyCount})`}
           </button>
         </div>
       </div>

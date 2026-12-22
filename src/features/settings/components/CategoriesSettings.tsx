@@ -75,12 +75,18 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
     e.preventDefault();
     await runAction(async () => {
       if (!catName.trim()) {
-        throw new Error(t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.'));
+        throw new Error(
+          t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.')
+        );
       }
       const rawLimit = catType === 'expense' && catLimit.trim() ? Number(catLimit) : null;
       if (rawLimit !== null && (!Number.isFinite(rawLimit) || rawLimit < 0)) {
         throw new Error(
-          t('The limit must be a number of zero or more.', 'Лимит должен быть числом от нуля.', 'Ліміт має бути числом від нуля.')
+          t(
+            'The limit must be a number of zero or more.',
+            'Лимит должен быть числом от нуля.',
+            'Ліміт має бути числом від нуля.'
+          )
         );
       }
       const limit =
@@ -117,12 +123,18 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
     if (!editCat) return;
     await runAction(async () => {
       if (!editCatName.trim()) {
-        throw new Error(t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.'));
+        throw new Error(
+          t('Enter a category name.', 'Введите название категории.', 'Введіть назву категорії.')
+        );
       }
       const rawLimit = editCatType === 'expense' && editCatLimit.trim() ? Number(editCatLimit) : null;
       if (rawLimit !== null && (!Number.isFinite(rawLimit) || rawLimit < 0)) {
         throw new Error(
-          t('The limit must be a number of zero or more.', 'Лимит должен быть числом от нуля.', 'Ліміт має бути числом від нуля.')
+          t(
+            'The limit must be a number of zero or more.',
+            'Лимит должен быть числом от нуля.',
+            'Ліміт має бути числом від нуля.'
+          )
         );
       }
       const limit =
@@ -153,7 +165,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
     });
   };
 
-  const linkedRulesCount = deleteCatTarget ? rulesCountByCategoryId.get(deleteCatTarget.id) ?? 0 : 0;
+  const linkedRulesCount = deleteCatTarget ? (rulesCountByCategoryId.get(deleteCatTarget.id) ?? 0) : 0;
 
   return (
     <>
@@ -177,8 +189,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                   {effectiveBudgetPreview.source === 'month_override'
                     ? t('This month', 'Этот месяц', 'Цей місяць')
                     : effectiveBudgetPreview.source === 'default'
-                    ? t('Default', 'Базовый', 'Базовий')
-                    : t('Sum of categories', 'Сумма категорий', 'Сума категорій')}
+                      ? t('Default', 'Базовый', 'Базовий')
+                      : t('Sum of categories', 'Сумма категорий', 'Сума категорій')}
                 </span>
               )}
             </div>
@@ -189,7 +201,11 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                   })} / ${effectiveBudgetPreview.amount.toLocaleString(intlLoc, {
                     maximumFractionDigits: 0,
                   })} ${displayCurrency}`
-                : t('Not set — click Configure to set a limit', 'Не задан — нажмите «Настроить»', 'Не задано — натисніть «Налаштувати»')}
+                : t(
+                    'Not set — click Configure to set a limit',
+                    'Не задан — нажмите «Настроить»',
+                    'Не задано — натисніть «Налаштувати»'
+                  )}
             </div>
           </div>
           <button
@@ -210,7 +226,11 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                 id="settings-category-name"
                 type="text"
                 required
-                placeholder={t('Category name (e.g. Groceries)…', 'Название категории (напр. Продукты)…', 'Назва категорії (напр. Продукти)…')}
+                placeholder={t(
+                  'Category name (e.g. Groceries)…',
+                  'Название категории (напр. Продукты)…',
+                  'Назва категорії (напр. Продукти)…'
+                )}
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
                 className="min-w-0 flex-1 h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
@@ -296,13 +316,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
             const limit = cat.monthly_limit ?? 0;
             const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
             const pctColor =
-              limit <= 0
-                ? 'bg-accent'
-                : spent > limit
-                ? 'bg-danger'
-                : pct >= 80
-                ? 'bg-warn'
-                : 'bg-accent';
+              limit <= 0 ? 'bg-accent' : spent > limit ? 'bg-danger' : pct >= 80 ? 'bg-warn' : 'bg-accent';
 
             return (
               <div key={cat.id} className="bento-row px-2.5 py-2.5 space-y-1.5 text-xs">
@@ -314,15 +328,22 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                     />
                     <span className="font-medium text-ink truncate">{cat.name}</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-inset border border-line/70 text-[10px] text-muted shrink-0">
-                      {cat.type === 'expense' ? t('Expense', 'Расход', 'Витрата') : t('Income', 'Доход', 'Дохід')}
+                      {cat.type === 'expense'
+                        ? t('Expense', 'Расход', 'Витрата')
+                        : t('Income', 'Доход', 'Дохід')}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {cat.monthly_limit !== null && (
                       <span className="tabular-nums text-[11px] text-muted">
-                        {Math.round(currencyService.convert(spent, 'UAH', displayCurrency)).toLocaleString(intlLoc)} /{' '}
-                        {Math.round(currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency)).toLocaleString(intlLoc)}{' '}
+                        {Math.round(currencyService.convert(spent, 'UAH', displayCurrency)).toLocaleString(
+                          intlLoc
+                        )}{' '}
+                        /{' '}
+                        {Math.round(
+                          currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency)
+                        ).toLocaleString(intlLoc)}{' '}
                         {displayCurrency}
                       </span>
                     )}

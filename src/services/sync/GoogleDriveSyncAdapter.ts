@@ -10,13 +10,7 @@ import {
   GoogleOAuthStatus,
   SyncStateRecord,
 } from '../../types/sync';
-import {
-  SYNCABLE_TABLES,
-  SyncAdapter,
-  SyncPullResult,
-  SyncPushPayload,
-  SyncableTable,
-} from './SyncAdapter';
+import { SYNCABLE_TABLES, SyncAdapter, SyncPullResult, SyncPushPayload, SyncableTable } from './SyncAdapter';
 
 const SYNC_STATE_ID = 'google_drive';
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -63,11 +57,13 @@ function isRemoteNewer(remoteUpdatedAt: unknown, localUpdatedAt: unknown): boole
 function parseSnapshotRecords(rawJson: string): Record<string, unknown>[] {
   const parsed: unknown = JSON.parse(rawJson);
   if (Array.isArray(parsed)) {
-    return parsed.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+    return parsed.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
+    );
   }
   if (parsed && typeof parsed === 'object' && Array.isArray((parsed as DriveTableSnapshot).records)) {
-    return (parsed as DriveTableSnapshot).records.filter(
-      (item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')
+    return (parsed as DriveTableSnapshot).records.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
     );
   }
   return [];
@@ -140,10 +136,9 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 
   async getSyncState(): Promise<SyncStateRecord> {
     await this.ensureSyncStateTable();
-    const rows = await dbClient.select<SyncStateRecord>(
-      `SELECT * FROM sync_state WHERE id = $1 LIMIT 1`,
-      [SYNC_STATE_ID]
-    );
+    const rows = await dbClient.select<SyncStateRecord>(`SELECT * FROM sync_state WHERE id = $1 LIMIT 1`, [
+      SYNC_STATE_ID,
+    ]);
     if (rows[0]) return rows[0];
 
     const now = nowUtcIso();
@@ -177,10 +172,9 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       ]
     );
 
-    const created = await dbClient.select<SyncStateRecord>(
-      `SELECT * FROM sync_state WHERE id = $1 LIMIT 1`,
-      [SYNC_STATE_ID]
-    );
+    const created = await dbClient.select<SyncStateRecord>(`SELECT * FROM sync_state WHERE id = $1 LIMIT 1`, [
+      SYNC_STATE_ID,
+    ]);
     return created[0] ?? initial;
   }
 
@@ -295,9 +289,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       }
 
       // Include all local rows (including tombstones) so the table snapshot stays complete.
-      const localRows = await dbClient.select<Record<string, unknown>>(
-        `SELECT * FROM ${item.table}`
-      );
+      const localRows = await dbClient.select<Record<string, unknown>>(`SELECT * FROM ${item.table}`);
       for (const localRow of localRows) {
         const id = typeof localRow.id === 'string' ? localRow.id : '';
         if (!id) continue;
@@ -445,18 +437,13 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
             if (cols.length === 0) continue;
             const setClause = cols.map((c, idx) => `${c} = $${idx + 1}`).join(', ');
             const values = [...cols.map((c) => recordToWrite[c]), id];
-            await dbClient.execute(
-              `UPDATE ${table} SET ${setClause} WHERE id = $${cols.length + 1}`,
-              values
-            );
+            await dbClient.execute(`UPDATE ${table} SET ${setClause} WHERE id = $${cols.length + 1}`, values);
           }
           localMap.set(id, {
             id,
             updated_at: String(recordToWrite.updated_at ?? nowUtcIso()),
             local_path:
-              table === 'attachments'
-                ? ((recordToWrite.local_path as string | null) ?? null)
-                : undefined,
+              table === 'attachments' ? ((recordToWrite.local_path as string | null) ?? null) : undefined,
           });
           applied += 1;
         } catch (err) {
@@ -469,10 +456,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
     return applied;
   }
 
-  private async uploadPendingAttachments(
-    encrypt: boolean,
-    errors: string[]
-  ): Promise<number> {
+  private async uploadPendingAttachments(encrypt: boolean, errors: string[]): Promise<number> {
     const pending = await attachmentRepository.findPendingUpload();
     let uploadedCount = 0;
 
@@ -586,10 +570,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
       const pulledAt = nowUtcIso();
 
       // 2. Upload pending local attachments before pushing the attachments table
-      summary.attachmentsUploaded = await this.uploadPendingAttachments(
-        encStatus.enabled,
-        summary.errors
-      );
+      summary.attachmentsUploaded = await this.uploadPendingAttachments(encStatus.enabled, summary.errors);
 
       // 3. Collect pending local changes per table and push to Drive
       const pushPayloads: SyncPushPayload[] = [];
@@ -635,7 +616,7 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 
       await this.updateSyncState({
         last_pull_at: pulledAt,
-        last_push_at: pushPayloads.length > 0 ? pushedAt : state.last_push_at ?? pushedAt,
+        last_push_at: pushPayloads.length > 0 ? pushedAt : (state.last_push_at ?? pushedAt),
         last_backup_at: nextBackupAt,
         last_error: summary.errors.length > 0 ? summary.errors.join(' | ') : null,
         encryption_enabled: encStatus.enabled ? 1 : 0,

@@ -25,7 +25,12 @@ export class ScreenErrorBoundary extends React.Component<Props, State> {
       <section role="alert" className="mx-auto my-12 max-w-lg bento-card p-8 text-center">
         <AlertCircle size={30} className="mx-auto mb-4 text-warn" aria-hidden="true" />
         <h2 className="text-lg font-semibold text-ink">
-          {tr(locale, 'Could not open this section', 'Не удалось открыть раздел', 'Не вдалося відкрити розділ')}
+          {tr(
+            locale,
+            'Could not open this section',
+            'Не удалось открыть раздел',
+            'Не вдалося відкрити розділ'
+          )}
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           {tr(
@@ -96,9 +101,7 @@ export class WidgetErrorBoundary extends React.Component<WidgetErrorBoundaryProp
               'Віджет тимчасово недоступний'
             )}
         </div>
-        <p className="text-[11px] text-muted max-w-xs break-words line-clamp-2">
-          {this.state.error.message}
-        </p>
+        <p className="text-[11px] text-muted max-w-xs break-words line-clamp-2">{this.state.error.message}</p>
         <button
           type="button"
           onClick={this.handleReset}

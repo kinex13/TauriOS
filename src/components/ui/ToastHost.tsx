@@ -18,14 +18,9 @@ export const ToastHost: React.FC = () => {
             toast.tone === 'error'
               ? 'border-danger/50 text-danger'
               : toast.tone === 'success'
-              ? 'border-accent/60 text-accent-ink'
-              : 'border-line text-ink';
-          const Icon =
-            toast.tone === 'error'
-              ? AlertCircle
-              : toast.tone === 'success'
-              ? CheckCircle2
-              : Info;
+                ? 'border-accent/60 text-accent-ink'
+                : 'border-line text-ink';
+          const Icon = toast.tone === 'error' ? AlertCircle : toast.tone === 'success' ? CheckCircle2 : Info;
           return (
             <motion.div
               key={toast.id}
