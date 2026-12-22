@@ -1,3 +1,4 @@
+import { useMessengerStore } from '../../../stores/useMessengerStore';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { format, isToday } from 'date-fns';
 import { LoaderCircle, Mail, MessageCircle, Plus, Send, Shield, SlidersHorizontal, X } from 'lucide-react';
@@ -44,7 +45,7 @@ const CHANNEL_META: Record<
 export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
   ({ busy, onCreateTaskFromMessage }) => {
     const locale = useUIStore((s) => s.locale);
-    const messengersState = useUIStore((s) => s.messengersState);
+    const messengersState = useMessengerStore((s) => s.messengersState);
     const messengersSyncing = useUIStore((s) => s.messengersSyncing);
     const markMessageRead = useUIStore((s) => s.markMessageRead);
     const dismissMessage = useUIStore((s) => s.dismissMessage);

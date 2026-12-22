@@ -23,7 +23,7 @@ interface LayoutProps {
 
 const SUBTITLES: Record<NavSection, { en: string; ru: string; uk: string }> = {
   overview: {
-    en: "Here's what's happening in your Tauri OS today.",
+    en: "Here's what's happening in your TauriOS today.",
     ru: 'Сводка дня, задач и финансов.',
     uk: 'Зведення дня, завдань та фінансів.',
   },

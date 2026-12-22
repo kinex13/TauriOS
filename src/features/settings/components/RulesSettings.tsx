@@ -6,7 +6,7 @@ import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { ruleRepository } from '../../../repositories/RuleRepository';
 import { transactionRepository } from '../../../repositories/TransactionRepository';
-import { categorizationService } from '../../../services/CategorizationService';
+import { applyRules } from '../../../services/RuleApplication';
 import { useUIStore } from '../../../stores';
 import { CategorizationRule, Category, RuleMatchType } from '../../../types/finance';
 
@@ -202,25 +202,7 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
     setApplyingRules(true);
     try {
       await runAction(async () => {
-        const activeRules = await ruleRepository.findAllOrdered();
-        const uncat = await transactionRepository.findFiltered({
-          uncategorized: true,
-          limit: 5000,
-        });
-        const grouped = new Map<string, string[]>();
-        for (const tx of uncat) {
-          if (tx.type === 'transfer') continue;
-          const catId = categorizationService.matchCategory(tx.description ?? '', activeRules);
-          if (!catId) continue;
-          const list = grouped.get(catId) ?? [];
-          list.push(tx.id);
-          grouped.set(catId, list);
-        }
-        let applied = 0;
-        for (const [catId, ids] of grouped.entries()) {
-          await transactionRepository.bulkSetCategory(ids, catId, 'rule');
-          applied += ids.length;
-        }
+        const applied = await applyRules(ruleRepository, transactionRepository);
         if (applied > 0) bumpRevision();
         onNotify(
           applied > 0

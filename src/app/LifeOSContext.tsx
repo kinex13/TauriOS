@@ -1,3 +1,7 @@
+import { poll, subscribeUntilDisposed } from '../services/Operations';
+import { invoke } from '@tauri-apps/api/core';
+import { tr } from './i18n';
+import { useMessengerStore } from '../stores/useMessengerStore';
 import React, { useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useShallow } from 'zustand/react/shallow';
@@ -125,8 +129,8 @@ export const LifeOSProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ section, onNavigate, theme, themeMode, onChangeThemeMode, onToggleTheme, dataReady, children }) => {
   const revision = useUIStore((s) => s.revision);
-  const pollIntervalMin = useUIStore((s) => s.messengersState.pollIntervalMin);
-  const anyMessengerEnabled = useUIStore((s) =>
+  const pollIntervalMin = useMessengerStore((s) => s.messengersState.pollIntervalMin);
+  const anyMessengerEnabled = useMessengerStore((s) =>
     Object.values(s.messengersState.channels).some((ch) => ch.enabled)
   );
 
@@ -143,7 +147,7 @@ export const LifeOSProvider: React.FC<{
     applyBackdropCssTokens(backdrop);
     document.documentElement.lang = locale;
     if (isTauriRuntime() && currencyService.isStale()) {
-      void refreshFxRates().catch(() => {});
+      void refreshFxRates().catch(() => console.error('preferences.refresh.failed'));
     }
   }, []);
 
@@ -155,7 +159,9 @@ export const LifeOSProvider: React.FC<{
   useEffect(() => {
     if (!dataReady || !isTauriRuntime()) return;
     const currentLocale = useUIStore.getState().locale;
-    void dbClient.withWriteLock(() => settingsRepository.set('app_locale', currentLocale)).catch(() => {});
+    void dbClient
+      .withWriteLock(() => settingsRepository.set('app_locale', currentLocale))
+      .catch(() => console.error('preferences.refresh.failed'));
   }, [dataReady]);
 
   useAutoSync(dataReady);
@@ -170,28 +176,81 @@ export const LifeOSProvider: React.FC<{
       return;
     }
     const ms = pollIntervalMin * 60 * 1000;
-    const timer = window.setInterval(() => {
-      void useUIStore.getState().syncMessengers();
-    }, ms);
-    return () => window.clearInterval(timer);
+    return poll(ms, () => useUIStore.getState().syncMessengers(), console.error);
   }, [anyMessengerEnabled, pollIntervalMin]);
 
-  useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let unlisten: (() => void) | undefined;
-    void listen<string[]>('reminders:triggered', () => {
-      void useTasksStore.getState().notifyRemindersTriggered();
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => {});
-    return () => {
-      unlisten?.();
-    };
+  const [blocked, setBlocked] = React.useState<string | null>(null);
+  const locale = useUIStore((s) => s.locale);
+  const checkFailures = React.useCallback(async (retry = false) => {
+    try {
+      setBlocked(await invoke<string | null>('reminder_failures', { retry }));
+    } catch {
+      console.error('reminder.status.failed');
+    }
   }, []);
-
-  return <>{children}</>;
+  useEffect(() => {
+    if (!dataReady || !isTauriRuntime()) return;
+    let active = true;
+    const refresh = () => {
+      if (!active) return;
+      void checkFailures();
+      void useTasksStore
+        .getState()
+        .refreshSnapshot()
+        .catch(() => console.error('reminders.refresh.failed'));
+    };
+    const off = subscribeUntilDisposed(
+      () =>
+        listen<string[]>('reminders:triggered', () => {
+          if (active)
+            void useTasksStore
+              .getState()
+              .notifyRemindersTriggered()
+              .catch(() => console.error('reminders.event.failed'));
+        }),
+      console.error
+    );
+    const stop = subscribeUntilDisposed(
+      () =>
+        listen<string>('reminders:blocked', (e) => {
+          if (active) setBlocked(e.payload);
+        }),
+      console.error
+    );
+    window.addEventListener('focus', refresh);
+    void checkFailures();
+    return () => {
+      active = false;
+      off();
+      stop();
+      window.removeEventListener('focus', refresh);
+    };
+  }, [dataReady, checkFailures]);
+  return (
+    <>
+      {children}
+      {blocked && (
+        <div role="alert" className="fixed bottom-4 left-4 z-[9999] rounded-xl bg-slate-900 p-4 text-white">
+          {blocked === 'denied'
+            ? tr(
+                locale,
+                'Enable Windows notifications, then retry.',
+                'Разрешите уведомления Windows и повторите.',
+                'Дозвольте сповіщення Windows і повторіть.'
+              )
+            : tr(
+                locale,
+                'Reminder delivery failed.',
+                'Не удалось доставить напоминание.',
+                'Не вдалося доставити нагадування.'
+              )}
+          <button className="ml-3 underline" onClick={() => void checkFailures(true)}>
+            {tr(locale, 'Retry', 'Повторить', 'Повторити')}
+          </button>
+        </div>
+      )}
+    </>
+  );
 };
 
 export function usePreferences(): PreferencesContextValue {
@@ -236,9 +295,9 @@ export function useIntegrations(): IntegrationsContextValue {
       triggerPrivatBankSync: s.triggerPrivatBankSync,
     }))
   );
+  const { messengersState } = useMessengerStore();
   const messengers = useUIStore(
     useShallow((s) => ({
-      messengersState: s.messengersState,
       messengersSyncing: s.messengersSyncing,
       refreshMessengersState: s.refreshMessengersState,
       syncMessengers: s.syncMessengers,
@@ -249,7 +308,10 @@ export function useIntegrations(): IntegrationsContextValue {
       pushTestMessengerMessage: s.pushTestMessengerMessage,
     }))
   );
-  return useMemo(() => ({ ...finance, ...messengers }), [finance, messengers]);
+  return useMemo(
+    () => ({ ...finance, ...messengers, messengersState }),
+    [finance, messengers, messengersState]
+  );
 }
 
 export function useWorkspace(): WorkspaceContextValue {

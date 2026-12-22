@@ -108,9 +108,9 @@ class TaskService {
     sendNotification({
       title: tr(
         locale,
-        'Tauri OS — Notifications active',
-        'Tauri OS — Уведомления активны',
-        'Tauri OS — Сповіщення активні'
+        'TauriOS — Notifications active',
+        'TauriOS — Уведомления активны',
+        'TauriOS — Сповіщення активні'
       ),
       body: tr(
         locale,

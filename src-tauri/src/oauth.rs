@@ -119,9 +119,8 @@ pub fn build_google_auth_url(
     Ok(parsed.to_string())
 }
 
-pub fn parse_oauth_callback_request(
-    http_request: &str,
-) -> Result<(Option<String>, Option<String>, Option<String>), String> {
+pub type OAuthCallback = (Option<String>, Option<String>, Option<String>);
+pub fn parse_oauth_callback_request(http_request: &str) -> Result<OAuthCallback, String> {
     let first_line = http_request
         .lines()
         .next()
@@ -161,7 +160,7 @@ fn open_system_browser(auth_url: &str) -> Result<(), String> {
             .args(["url.dll,FileProtocolHandler", auth_url])
             .spawn()
             .map_err(|e| format!("Failed to open browser: {}", e))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {

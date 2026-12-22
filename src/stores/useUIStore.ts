@@ -1,3 +1,4 @@
+import { useMessengerStore } from './useMessengerStore';
 import { create } from 'zustand';
 import {
   applyBackdropCssTokens,
@@ -125,7 +126,6 @@ export interface UIStoreState {
   pushToast: (toast: Omit<ToastItem, 'id' | 'tone'> & { tone?: ToastTone; durationMs?: number }) => string;
   dismissToast: (id: string) => void;
 
-  messengersState: MessengerSyncState;
   messengersSyncing: boolean;
   refreshMessengersState: () => void;
   syncMessengers: (
@@ -316,10 +316,9 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  messengersState: messengerSyncService.getState(),
   messengersSyncing: false,
   refreshMessengersState: () => {
-    set({ messengersState: messengerSyncService.getState() });
+    useMessengerStore.setState({ messengersState: messengerSyncService.getState() });
   },
   syncMessengers: async (channel) => {
     const { locale } = get();
@@ -340,11 +339,11 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
     try {
       if (channel) {
         const res = await messengerSyncService.syncChannel(channel, locale);
-        set({ messengersState: messengerSyncService.getState() });
+        useMessengerStore.setState({ messengersState: messengerSyncService.getState() });
         return res;
       }
       const batch = await messengerSyncService.syncAllEnabled(locale);
-      set({ messengersState: messengerSyncService.getState() });
+      useMessengerStore.setState({ messengersState: messengerSyncService.getState() });
       if (batch.results.length === 0) {
         return {
           ok: false,
@@ -372,19 +371,19 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
     }
   },
   markMessageRead: (id) => {
-    set({ messengersState: messengerSyncService.markRead(id) });
+    useMessengerStore.setState({ messengersState: messengerSyncService.markRead(id) });
   },
   markAllMessagesRead: () => {
-    set({ messengersState: messengerSyncService.markAllRead() });
+    useMessengerStore.setState({ messengersState: messengerSyncService.markAllRead() });
   },
   dismissMessage: (id) => {
-    set({ messengersState: messengerSyncService.dismissMessage(id) });
+    useMessengerStore.setState({ messengersState: messengerSyncService.dismissMessage(id) });
   },
   clearMessengerMessages: () => {
-    set({ messengersState: messengerSyncService.clearMessages() });
+    useMessengerStore.setState({ messengersState: messengerSyncService.clearMessages() });
   },
   pushTestMessengerMessage: (channel) => {
     const { locale } = get();
-    set({ messengersState: messengerSyncService.pushTestMessage(channel, locale) });
+    useMessengerStore.setState({ messengersState: messengerSyncService.pushTestMessage(channel, locale) });
   },
 }));

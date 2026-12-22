@@ -214,6 +214,20 @@ class TransactionRepository extends BaseRepository<Transaction> {
   }
 
   /** Sets one category on many transactions of the matching type (transfers are skipped). */
+  // One statement gives the whole batch SQLite rollback semantics even with pooled connections.
+  async applyRuleAssignments(assignments: { id: string; category: string }[]) {
+    if (!assignments.length) return 0;
+    const result = await dbClient.execute(
+      `WITH matches AS (
+ SELECT json_extract(value,'$.id') id,json_extract(value,'$.category') category FROM json_each($1))
+ UPDATE transactions AS tx SET category_id=m.category, category_source='rule',updated_at=$2,sync_status='pending'
+ FROM matches m JOIN categories c ON c.id=m.category AND c.deleted_at IS NULL
+ WHERE tx.id=m.id AND tx.deleted_at IS NULL AND tx.type=c.type AND tx.type!='transfer'
+ AND tx.category_id IS NULL AND coalesce(tx.category_source,'')!='manual'`,
+      [JSON.stringify(assignments), nowUtcIso()]
+    );
+    return result.rowsAffected;
+  }
   async bulkSetCategory(
     ids: string[],
     categoryId: string | null,

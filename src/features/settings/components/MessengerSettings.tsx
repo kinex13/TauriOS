@@ -1,3 +1,4 @@
+import { useMessengerStore } from '../../../stores/useMessengerStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
@@ -80,7 +81,7 @@ const StatusPill: React.FC<{
 
 export const MessengerSettings: React.FC<MessengerSettingsProps> = ({ onNotify, onError, onClearStatus }) => {
   const locale = useUIStore((s) => s.locale);
-  const messengersState = useUIStore((s) => s.messengersState);
+  const messengersState = useMessengerStore((s) => s.messengersState);
   const messengersSyncing = useUIStore((s) => s.messengersSyncing);
   const refreshMessengersState = useUIStore((s) => s.refreshMessengersState);
   const syncMessengers = useUIStore((s) => s.syncMessengers);
@@ -150,14 +151,18 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({ onNotify, 
 
     if (activeEntries.length === 0) return;
 
+    let disposed = false;
+    const busy = new Set<string>();
     const timer = window.setInterval(() => {
       for (const ch of activeEntries) {
         const sess = qrSessions[ch];
-        if (!sess) continue;
+        if (!sess || busy.has(ch)) continue;
+        busy.add(ch);
         const bridgeUrl = messengersState.channels[ch].bridgeUrl;
         void messengerSyncService
           .pollQrLinking(ch, bridgeUrl, sess.sessionId, locale)
           .then((res) => {
+            if (disposed) return;
             if (!mountedRef.current) return;
             refreshMessengersState();
             if (res.status === 'connected') {
@@ -179,11 +184,15 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({ onNotify, 
           })
           .catch(() => {
             // Keep polling quietly; transient bridge errors shouldn't crash UI
-          });
+          })
+          .finally(() => busy.delete(ch));
       }
     }, 2500);
 
-    return () => window.clearInterval(timer);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
   }, [messengersState.channels, qrSessions, locale, refreshMessengersState, onNotify, t]);
 
   const handleSyncSingle = async (channel: MessengerChannel) => {

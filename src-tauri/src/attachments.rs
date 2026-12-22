@@ -42,11 +42,7 @@ pub fn sanitize_attachment_id(attachment_id: &str) -> Result<String, String> {
 
 pub fn sanitize_file_name(raw: &str) -> String {
     // Strip any directory components first
-    let last_segment = raw
-        .rsplit(|c| c == '/' || c == '\\')
-        .next()
-        .unwrap_or("")
-        .trim();
+    let last_segment = raw.rsplit(['/', '\\']).next().unwrap_or("").trim();
 
     let mut sanitized = String::with_capacity(last_segment.len());
     for ch in last_segment.chars() {
@@ -293,7 +289,7 @@ pub fn attachment_open_external(app: AppHandle, local_path: String) -> Result<()
             .args(["/C", "start", "", &path_str])
             .spawn()
             .map_err(|e| format!("Failed to open attachment: {}", e))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {

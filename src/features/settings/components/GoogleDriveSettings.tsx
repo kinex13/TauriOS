@@ -1,3 +1,4 @@
+import { useMessengerStore } from '../../../stores/useMessengerStore';
 import React, { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import {
@@ -97,7 +98,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
   onClearStatus,
 }) => {
   const locale = useUIStore((s) => s.locale);
-  const messengersState = useUIStore((s) => s.messengersState);
+  const messengersState = useMessengerStore((s) => s.messengersState);
   const refreshMessengersState = useUIStore((s) => s.refreshMessengersState);
 
   const googleAccount = useSyncStore((s) => s.googleAccount);

@@ -166,12 +166,10 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
           className={`rail-logo text-ink flex items-center shrink-0 ${
             isExpanded ? 'px-2 py-0.5 gap-2.5' : 'w-9 h-9 justify-center'
           }`}
-          aria-label="Tauri OS"
+          aria-label="TauriOS"
         >
           <BrandMark />
-          {isExpanded && (
-            <span className="rail-label text-[14px] font-semibold tracking-tight">Tauri OS</span>
-          )}
+          {isExpanded && <span className="rail-label text-[14px] font-semibold tracking-tight">TauriOS</span>}
         </button>
         {!autoHide && <div className="rail-spacer flex-1" />}
         <nav

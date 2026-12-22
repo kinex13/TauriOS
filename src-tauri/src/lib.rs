@@ -633,6 +633,65 @@ async fn messenger_fetch_qr(
     })
 }
 
+#[tauri::command]
+async fn runtime_probe(app: AppHandle, profile: String, phase: String) -> Result<(), String> {
+    if !profile.starts_with("com.lifeos.smoke.")
+        || app.config().identifier != profile
+        || app
+            .path()
+            .app_config_dir()
+            .map_err(|_| "profile")?
+            .file_name()
+            != Some(std::ffi::OsStr::new(&profile))
+    {
+        return Err("profile mismatch".into());
+    }
+    let window = app.get_webview_window("main").ok_or("main window")?;
+    match phase.as_str() {
+        "check" => {}
+        "close" => {
+            if !app
+                .path()
+                .app_config_dir()
+                .map_err(|_| "profile")?
+                .join("probe.ok")
+                .exists()
+            {
+                secure_store::secret_set(app.clone(), "probe".into(), "fixture".into())?;
+            }
+            if secure_store::secret_get(app.clone(), "probe".into())?.as_deref() != Some("fixture")
+            {
+                return Err("vault".into());
+            }
+            window.close().map_err(|_| "close")?;
+        }
+        "restore" => {
+            if window.is_visible().map_err(|_| "visibility")? {
+                return Err("tray".into());
+            }
+            window.show().map_err(|_| "restore")?;
+        }
+        "done" => {
+            if !window.is_visible().map_err(|_| "visibility")?
+                || notifications::STARTS.load(std::sync::atomic::Ordering::SeqCst) != 1
+            {
+                return Err("scheduler or window".into());
+            }
+            std::fs::write(
+                app.path()
+                    .app_config_dir()
+                    .map_err(|_| "dir")?
+                    .join("probe.ok"),
+                "IPC SQLite DPAPI tray scheduler OK",
+            )
+            .map_err(|_| "marker")?;
+            app.exit(0);
+        }
+        _ => app.exit(1),
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = migrations_list();
@@ -647,6 +706,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            runtime_probe,
+            notifications::reminder_failures,
             get_db_path,
             backup_database,
             monobank_get,
@@ -689,13 +750,13 @@ pub fn run() {
         ])
         .setup(|app| {
             // System tray setup so reminders continue firing in the background
-            let show_item = MenuItem::with_id(app, "show", "Открыть Tauri OS", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Открыть TauriOS", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Tauri OS — Органайзер жизни и финансов")
+                .tooltip("TauriOS — Органайзер жизни и финансов")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {

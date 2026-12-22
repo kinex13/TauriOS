@@ -54,6 +54,7 @@ pub fn format_reminder_body_localized(
     }
 }
 
+#[cfg(test)]
 pub fn format_reminder_body(scheduled_date: &str, scheduled_time: Option<&str>) -> String {
     format_reminder_body_localized("ru", scheduled_date, scheduled_time)
 }
@@ -114,13 +115,51 @@ pub fn should_emit_frontend_event(due_reminders: &[DueReminder]) -> bool {
     !due_reminders.is_empty()
 }
 
-pub async fn collect_and_mark_due_reminders(
+#[cfg(test)]
+async fn collect_and_mark_due_reminders(
+    pool: &SqlitePool,
+    now: &str,
+) -> Result<Vec<DueReminder>, String> {
+    deliver(pool, now, |_| Ok(()), |_| {})
+        .await
+        .map_err(|e| e.to_string())
+}
+#[derive(Debug)]
+enum DeliveryError {
+    Denied,
+    Temporary,
+}
+
+async fn deliver(
     pool: &SqlitePool,
     now_iso: &str,
-) -> Result<Vec<DueReminder>, String> {
+    mut show: impl FnMut(&DueReminder) -> Result<(), DeliveryError>,
+    mut blocked: impl FnMut(&str),
+) -> Result<Vec<DueReminder>, sqlx::Error> {
+    let now = DateTime::parse_from_rfc3339(now_iso)
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?
+        .timestamp();
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS local_delivery(
+            id TEXT PRIMARY KEY, trigger_at TEXT NOT NULL, version TEXT NOT NULL,
+            attempts INTEGER NOT NULL, ready INTEGER NOT NULL, reason TEXT
+        )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "DELETE FROM local_delivery WHERE NOT EXISTS (
+            SELECT 1 FROM reminders r JOIN tasks t ON r.task_id=t.id
+            WHERE r.id=local_delivery.id AND r.trigger_at=local_delivery.trigger_at
+            AND r.updated_at=local_delivery.version AND r.is_triggered=0
+            AND r.deleted_at IS NULL AND t.deleted_at IS NULL AND t.status!='done'
+        )",
+    )
+    .execute(pool)
+    .await?;
     let rows = sqlx::query(
         r#"
-        SELECT r.id, r.trigger_at, t.title, t.scheduled_date, t.scheduled_time,
+        SELECT r.id,r.updated_at, r.trigger_at, t.title, t.scheduled_date, t.scheduled_time,
                t.recurrence_rule, t.recurrence_interval, t.recurrence_end_date
         FROM reminders r
         INNER JOIN tasks t ON t.id = r.task_id
@@ -133,8 +172,7 @@ pub async fn collect_and_mark_due_reminders(
     )
     .bind(now_iso)
     .fetch_all(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
 
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -142,7 +180,7 @@ pub async fn collect_and_mark_due_reminders(
 
     let mut due = Vec::with_capacity(rows.len());
     for row in rows {
-        due.push(DueReminder {
+        let item = DueReminder {
             id: row.get("id"),
             title: row.get("title"),
             scheduled_date: row.get("scheduled_date"),
@@ -151,11 +189,29 @@ pub async fn collect_and_mark_due_reminders(
             recurrence_rule: row.get("recurrence_rule"),
             recurrence_interval: row.get("recurrence_interval"),
             recurrence_end_date: row.get("recurrence_end_date"),
-        });
-    }
-
-    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
-    for item in &due {
+        };
+        let version: String = row.get("updated_at");
+        // A conditional UPSERT claims a single occurrence across concurrent schedulers.
+        let attempts = sqlx::query_scalar::<_,i64>("INSERT INTO local_delivery(id,trigger_at,version,attempts,ready)
+ SELECT r.id,r.trigger_at,r.updated_at,0,?4 FROM reminders r JOIN tasks t ON t.id=r.task_id
+ WHERE r.id=?1 AND r.trigger_at=?2 AND r.updated_at=?3 AND r.is_triggered=0 AND r.deleted_at IS NULL AND t.deleted_at IS NULL AND t.status!='done'
+ ON CONFLICT(id) DO UPDATE SET ready=excluded.ready WHERE local_delivery.ready<=?5 AND local_delivery.reason IS NULL AND local_delivery.version=excluded.version AND local_delivery.trigger_at=excluded.trigger_at RETURNING attempts")
+ .bind(&item.id).bind(&item.trigger_at).bind(&version).bind(now+120).bind(now).fetch_optional(pool).await?;
+        let Some(attempts) = attempts else { continue };
+        if let Err(err) = show(&item) {
+            let reason = match err {
+                DeliveryError::Denied => Some("denied"),
+                DeliveryError::Temporary if attempts >= 3 => Some("exhausted"),
+                _ => None,
+            };
+            let delay = [60, 300, 900].get(attempts as usize).copied().unwrap_or(0);
+            sqlx::query("UPDATE local_delivery SET attempts=attempts+1, ready=?1, reason=?2 WHERE id=?3 AND version=?4 AND trigger_at=?5 AND ready=?6")
+ .bind(now+delay).bind(reason).bind(&item.id).bind(&version).bind(&item.trigger_at).bind(now+120).execute(pool).await?;
+            if let Some(code) = reason {
+                blocked(code)
+            }
+            continue;
+        }
         let next_trigger = next_recurring_trigger_iso(
             &item.trigger_at,
             now_iso,
@@ -163,44 +219,13 @@ pub async fn collect_and_mark_due_reminders(
             item.recurrence_interval,
             item.recurrence_end_date.as_deref(),
         );
-        if let Some(next_iso) = next_trigger {
-            sqlx::query(
-                r#"
-                UPDATE reminders
-                SET trigger_at = ?3,
-                    is_triggered = 0,
-                    triggered_at = ?1,
-                    updated_at = ?1,
-                    sync_status = 'pending'
-                WHERE id = ?2
-                "#,
-            )
-            .bind(now_iso)
-            .bind(&item.id)
-            .bind(&next_iso)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-        } else {
-            sqlx::query(
-                r#"
-                UPDATE reminders
-                SET is_triggered = 1,
-                    triggered_at = ?1,
-                    updated_at = ?1,
-                    sync_status = 'pending'
-                WHERE id = ?2
-                "#,
-            )
-            .bind(now_iso)
-            .bind(&item.id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
+        let changed = sqlx::query("UPDATE reminders SET trigger_at=coalesce(?1,trigger_at),is_triggered=(?1 IS NULL),triggered_at=?2,updated_at=?2,sync_status='pending'
+ WHERE id=?3 AND trigger_at=?4 AND updated_at=?5 AND is_triggered=0 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM tasks WHERE tasks.id=reminders.task_id AND tasks.deleted_at IS NULL AND tasks.status!='done')")
+ .bind(next_trigger).bind(now_iso).bind(&item.id).bind(&item.trigger_at).bind(version).execute(pool).await?;
+        if changed.rows_affected() == 1 {
+            due.push(item)
         }
     }
-    tx.commit().await.map_err(|e| e.to_string())?;
-
     Ok(due)
 }
 
@@ -250,7 +275,9 @@ async fn read_app_locale(pool: &SqlitePool) -> String {
 
 /// Background reminder scheduler that checks SQLite every 45 seconds
 /// and fires native Windows toast notifications even when minimized to tray.
+pub static STARTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 pub fn spawn_reminder_scheduler(app_handle: AppHandle) {
+    STARTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(REMINDER_POLL_INTERVAL_SECS));
         // Wait briefly on startup to allow migrations to finish
@@ -279,31 +306,87 @@ async fn check_and_fire_reminders(app_handle: &AppHandle) -> Result<(), String> 
     let pool = get_or_open_reminder_pool(&db_url).await?;
 
     let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let due_reminders = collect_and_mark_due_reminders(&pool, &now_iso).await?;
-
-    // Only notify and emit to the frontend when at least one reminder fired
-    if should_emit_frontend_event(&due_reminders) {
-        let locale = read_app_locale(&pool).await;
-        let mut triggered_ids = Vec::with_capacity(due_reminders.len());
-        for item in &due_reminders {
-            let title = format_reminder_title(&locale, &item.title);
-            let body = format_reminder_body_localized(
-                &locale,
-                &item.scheduled_date,
-                item.scheduled_time.as_deref(),
-            );
-            let _ = app_handle
-                .notification()
+    let locale = read_app_locale(&pool).await;
+    let due = deliver(
+        &pool,
+        &now_iso,
+        |item| {
+            let notification = app_handle.notification();
+            if matches!(
+                notification.permission_state(),
+                Ok(tauri::plugin::PermissionState::Denied)
+            ) {
+                return Err(DeliveryError::Denied);
+            }
+            notification
                 .builder()
-                .title(&title)
-                .body(&body)
-                .show();
-            triggered_ids.push(item.id.clone());
-        }
-        let _ = app_handle.emit("reminders:triggered", &triggered_ids);
-    }
-
+                .title(format_reminder_title(&locale, &item.title))
+                .body(format_reminder_body_localized(
+                    &locale,
+                    &item.scheduled_date,
+                    item.scheduled_time.as_deref(),
+                ))
+                .show()
+                .map_err(|error| {
+                    let message = error.to_string().to_lowercase();
+                    if message.contains("denied") || message.contains("0x80070005") {
+                        DeliveryError::Denied
+                    } else {
+                        DeliveryError::Temporary
+                    }
+                })
+        },
+        |code| {
+            if app_handle.emit("reminders:blocked", code).is_err() {
+                eprintln!("reminder status event failed")
+            }
+        },
+    )
+    .await
+    .map_err(|_| "reminder database error")?;
+    emit_confirmed(&due, |ids| {
+        app_handle.emit("reminders:triggered", ids).is_ok()
+    });
     Ok(())
+}
+
+fn emit_confirmed(due: &[DueReminder], emit: impl FnOnce(Vec<&str>) -> bool) {
+    if should_emit_frontend_event(due) && !emit(due.iter().map(|r| r.id.as_str()).collect()) {
+        eprintln!("reminder event failed")
+    }
+}
+
+#[tauri::command]
+pub async fn reminder_failures(app: AppHandle, retry: bool) -> Result<Option<String>, String> {
+    let path = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "profile")?
+        .join("life_organizer.db");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let pool = get_or_open_reminder_pool(&format!("sqlite:{}", path.to_string_lossy())).await?;
+    if sqlx::query("SELECT 1 FROM sqlite_master WHERE name='local_delivery'")
+        .fetch_optional(&pool)
+        .await
+        .map_err(|_| "read")?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    if retry {
+        sqlx::query("DELETE FROM local_delivery WHERE reason IS NOT NULL")
+            .execute(&pool)
+            .await
+            .map_err(|_| "retry")?;
+    }
+    sqlx::query_scalar(
+        "SELECT reason FROM local_delivery WHERE reason IS NOT NULL ORDER BY reason LIMIT 1",
+    )
+    .fetch_optional(&pool)
+    .await
+    .map_err(|_| "read".into())
 }
 
 #[cfg(test)]
@@ -412,7 +495,7 @@ mod tests {
     }
 
     #[test]
-    fn batch_marking_multiple_due_reminders_is_atomic_and_suppresses_idle_emits() {
+    fn failed_notifications_are_retried_without_replaying_success() {
         tauri::async_runtime::block_on(async {
             let opts = build_sqlite_connect_options("sqlite::memory:").unwrap();
             let pool = SqlitePoolOptions::new()
@@ -449,12 +532,138 @@ mod tests {
             .await
             .unwrap();
 
-            let fired = collect_and_mark_due_reminders(&pool, now_iso)
+            let first = deliver(
+                &pool,
+                now_iso,
+                |item| match item.id.as_str() {
+                    "r1" => Err(DeliveryError::Denied),
+                    "r2" => Err(DeliveryError::Temporary),
+                    _ => Ok(()),
+                },
+                |code| assert_eq!(code, "denied"),
+            )
+            .await
+            .unwrap();
+            assert_eq!(first.len(), 1);
+            emit_confirmed(&first, |_| false);
+            assert!(deliver(&pool, now_iso, |_| panic!("early retry"), |_| {})
+                .await
+                .unwrap()
+                .is_empty());
+            for minute in ["01", "06", "21"] {
+                let now = format!("2026-12-18T11:{minute}:00.000Z");
+                let mut called = 0;
+                deliver(
+                    &pool,
+                    &now,
+                    |item| {
+                        assert_eq!(item.id, "r2");
+                        called += 1;
+                        Err(DeliveryError::Temporary)
+                    },
+                    |code| assert_eq!(code, "exhausted"),
+                )
                 .await
                 .unwrap();
-            assert_eq!(fired.len(), 3);
-            assert!(should_emit_frontend_event(&fired));
+                assert_eq!(called, 1)
+            }
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT count(*) FROM local_delivery WHERE reason IS NOT NULL"
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+                2
+            );
+            sqlx::query("UPDATE reminders SET trigger_at='2026-12-19T10:00:00.000Z' WHERE id='r2'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE reminders SET deleted_at=?1 WHERE id='r1'")
+                .bind(now_iso)
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert!(collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap()
+                .is_empty());
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM local_delivery")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap(),
+                0
+            );
+        });
+    }
+    #[test]
+    fn concurrent_workers_recover_expired_leases_and_suppress_idle_emits() {
+        tauri::async_runtime::block_on(async {
+            let opts = build_sqlite_connect_options("sqlite::memory:").unwrap();
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(opts)
+                .await
+                .unwrap();
+            let schema = include_str!("../../src/db/migrations/001_initial_schema.sql");
+            sqlx::raw_sql(schema).execute(&pool).await.unwrap();
 
+            let ts = "2026-12-18T07:00:00.000Z";
+            let now_iso = "2026-12-18T11:00:00.000Z";
+
+            sqlx::query(
+                "INSERT INTO tasks (id, title, scheduled_date, priority, status, created_at, updated_at, sync_status)
+                 VALUES
+                 ('t1', 'Standup', '2026-12-18', 'medium', 'todo', ?1, ?1, 'synced'),
+                 ('t2', 'Sync Monobank', '2026-12-18', 'high', 'in_progress', ?1, ?1, 'synced')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            sqlx::query(
+                "INSERT INTO reminders (id, task_id, trigger_at, offset_value, offset_unit, is_triggered, created_at, updated_at, sync_status)
+                 VALUES
+                 ('r1', 't1', '2026-12-18T09:00:00.000Z', 10, 'minutes', 0, ?1, ?1, 'synced'),
+                 ('r2', 't2', '2026-12-18T10:30:00.000Z', 30, 'minutes', 0, ?1, ?1, 'synced'),
+                 ('r3', 't2', '2026-12-18T11:00:00.000Z', 0, 'minutes', 0, ?1, ?1, 'synced')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            // Simulate a stopped worker after claiming r1. Two workers wake up together.
+            deliver(&pool, ts, |_| panic!("not due"), |_| {})
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO local_delivery(id,trigger_at,version,attempts,ready)
+                         SELECT id,trigger_at,updated_at,0,unixepoch(?1)+120 FROM reminders WHERE id='r1'")
+                .bind(now_iso).execute(&pool).await.unwrap();
+            let other = pool.clone();
+            let worker = tauri::async_runtime::spawn(async move {
+                collect_and_mark_due_reminders(&other, now_iso)
+                    .await
+                    .unwrap()
+            });
+            let mut fired = collect_and_mark_due_reminders(&pool, now_iso)
+                .await
+                .unwrap();
+            fired.extend(worker.await.unwrap());
+            fired.sort_by_key(|r| r.id.clone());
+            assert_eq!(
+                fired.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+                ["r2", "r3"]
+            );
+            assert!(should_emit_frontend_event(&fired));
+            let recovered = collect_and_mark_due_reminders(&pool, "2026-12-18T12:00:00.000Z")
+                .await
+                .unwrap();
+            assert_eq!(recovered.len(), 1);
+            assert_eq!(recovered[0].id, "r1");
             let idle = collect_and_mark_due_reminders(&pool, now_iso)
                 .await
                 .unwrap();

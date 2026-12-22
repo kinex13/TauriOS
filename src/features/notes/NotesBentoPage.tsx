@@ -1,3 +1,4 @@
+import { LatestOperation, afterSaving, type Operation } from '../../services/Operations';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format, subDays } from 'date-fns';
 import { RotateCcw, Star, Trash2 } from 'lucide-react';
@@ -34,12 +35,13 @@ export const NotesBentoPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [load, setLoad] = useState<Operation>({ status: 'loading' });
+  const loading = load.status === 'loading';
   const [error, setError] = useState('');
   const [deletedUndo, setDeletedUndo] = useState<{ id: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const loadVersion = useRef(0);
+  const loader = useRef(new LatestOperation());
   const [editVersion, setEditVersion] = useState(0);
   const activeIdRef = useRef(activeNoteId);
   activeIdRef.current = activeNoteId;
@@ -52,29 +54,29 @@ export const NotesBentoPage: React.FC = () => {
   const [hardDeleteTarget, setHardDeleteTarget] = useState<NoteItem | null>(null);
 
   const loadNotes = useCallback(async () => {
-    const request = ++loadVersion.current;
-    setLoading(true);
-    try {
-      const [list, trashed] = await Promise.all([noteRepository.findAll(), noteRepository.findDeleted()]);
-      if (request !== loadVersion.current) return;
-      setNotes(list);
-      setDeletedNotes(trashed);
-      if (!list.some((note) => note.id === activeIdRef.current)) {
-        setActiveNoteId(list[0]?.id ?? null);
+    await loader.current.run(
+      'notes.load',
+      () => Promise.all([noteRepository.findAll(), noteRepository.findDeleted()]),
+      ([list, trashed]) => {
+        setNotes(list);
+        setDeletedNotes(trashed);
+        if (!list.some((note) => note.id === activeIdRef.current)) {
+          setActiveNoteId(list[0]?.id ?? null);
+        }
+      },
+      (state) => {
+        setLoad(state);
+        if (state.status === 'error') {
+          setError(
+            t(
+              'Could not load notes. Your drafts are kept here.',
+              'Не удалось загрузить заметки.',
+              'Не вдалося завантажити нотатки.'
+            )
+          );
+        }
       }
-    } catch {
-      if (request === loadVersion.current) {
-        setError(
-          t(
-            'Could not load notes. Your drafts are kept here.',
-            'Не удалось загрузить заметки.',
-            'Не вдалося завантажити нотатки.'
-          )
-        );
-      }
-    } finally {
-      if (request === loadVersion.current) setLoading(false);
-    }
+    );
   }, [setActiveNoteId, t]);
 
   useEffect(() => {
@@ -153,9 +155,10 @@ export const NotesBentoPage: React.FC = () => {
     };
     window.addEventListener('beforeunload', preventUnsavedClose);
     return () => {
-      loadVersion.current += 1;
+      loader.current.cancel();
       window.removeEventListener('beforeunload', preventUnsavedClose);
-      for (const id of drafts.dirtyIds()) void drafts.save(id).catch(() => {});
+      for (const id of drafts.dirtyIds())
+        void drafts.save(id).catch(() => console.error('notes.flush.failed'));
     };
   }, []);
 
@@ -232,7 +235,7 @@ export const NotesBentoPage: React.FC = () => {
   const handleSelectNote = async (nextId: string) => {
     if (nextId === activeNote?.id) return;
     await runAction(async () => {
-      if (activeNote && !(await saveNote(activeNote.id))) throw new Error('Save failed');
+      await afterSaving(activeNote?.id, saveNote, () => nextId);
       setShowTrash(false);
       setActiveNoteId(nextId);
       setSavedToast('');
@@ -246,17 +249,19 @@ export const NotesBentoPage: React.FC = () => {
   const handleCreateNote = useCallback(
     async (notebook?: string) =>
       runAction(async () => {
-        if (activeNote && drafts.isDirty(activeNote.id)) {
-          await saveNote(activeNote.id);
-        }
-        const created = await noteRepository.create({
-          title: t('Untitled Note', 'Новая заметка', 'Нова нотатка'),
-          notebook: notebook ?? (selectedNotebook || 'General'),
-          tags: selectedTag ? [selectedTag] : [],
-          content: '',
-        });
-        loadVersion.current += 1;
-        setLoading(false);
+        const created = await afterSaving(
+          activeNote && drafts.isDirty(activeNote.id) ? activeNote.id : undefined,
+          saveNote,
+          () =>
+            noteRepository.create({
+              title: t('Untitled Note', 'Новая заметка', 'Нова нотатка'),
+              notebook: notebook ?? (selectedNotebook || 'General'),
+              tags: selectedTag ? [selectedTag] : [],
+              content: '',
+            })
+        );
+        loader.current.cancel();
+        setLoad({ status: 'idle' });
         setShowTrash(false);
         setNotes((list) => [created, ...list]);
         setActiveNoteId(created.id);
@@ -297,8 +302,8 @@ export const NotesBentoPage: React.FC = () => {
       void runAction(async () => {
         await noteRepository.softDelete(target.id);
         drafts.forget(target.id);
-        loadVersion.current += 1;
-        setLoading(false);
+        loader.current.cancel();
+        setLoad({ status: 'idle' });
         const remainingAll = notes.filter((note) => note.id !== target.id);
         const remainingFiltered = filteredSnippets.filter((note) => note.id !== target.id);
         setNotes(remainingAll);

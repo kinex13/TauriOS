@@ -203,9 +203,9 @@ export const App: React.FC = () => {
         setBootError(
           tr(
             loadStoredLocale(),
-            'Your data stays on this device. Open Tauri OS on Windows to use your tasks, notes and finances.',
-            'Ваши данные хранятся на этом устройстве. Откройте Tauri OS на Windows для работы с задачами и финансами.',
-            'Ваші дані зберігаються на цьому пристрої. Відкрийте Tauri OS у Windows для роботи із завданнями та фінансами.'
+            'Your data stays on this device. Open TauriOS on Windows to use your tasks, notes and finances.',
+            'Ваши данные хранятся на этом устройстве. Откройте TauriOS на Windows для работы с задачами и финансами.',
+            'Ваші дані зберігаються на цьому пристрої. Відкрийте TauriOS у Windows для роботи із завданнями та фінансами.'
           )
         );
         setReady(true);
@@ -268,9 +268,9 @@ export const App: React.FC = () => {
                     )
                   : tr(
                       bootLocale,
-                      'Open Tauri OS on Windows',
-                      'Откройте Tauri OS на Windows',
-                      'Відкрийте Tauri OS у Windows'
+                      'Open TauriOS on Windows',
+                      'Откройте TauriOS на Windows',
+                      'Відкрийте TauriOS у Windows'
                     )}
               </h2>
               <p className="mt-3 text-xs leading-relaxed text-muted">{bootError}</p>

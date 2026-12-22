@@ -1,0 +1,52 @@
+name: PR
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [metadata, types, frontend, node, prettier, rustfmt, rust, clippy, windows-runtime]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+          cache: npm
+      - run: npm.cmd ci
+      - if: contains(fromJSON('["rust","rustfmt","clippy","windows-runtime"]'), matrix.check)
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup override set 1.100.1
+      - if: matrix.check == 'metadata'
+        run: npm.cmd run check:metadata
+      - if: matrix.check == 'types'
+        run: npm.cmd run typecheck
+      - if: matrix.check == 'node'
+        run: npm.cmd test
+      - if: matrix.check == 'prettier'
+        run: npm.cmd run format:check
+      - if: contains(fromJSON('["frontend","rust","clippy"]'), matrix.check)
+        run: |
+          npm.cmd run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path dist/index.html)) { throw 'missing dist/index.html' }
+      - if: matrix.check == 'frontend'
+        run: npm.cmd run test:ui
+      - if: matrix.check == 'rust'
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - if: matrix.check == 'rustfmt'
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - if: matrix.check == 'clippy'
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - if: matrix.check == 'windows-runtime'
+        run: npm.cmd run test:windows
+  required:
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.checks.result }}" = success
