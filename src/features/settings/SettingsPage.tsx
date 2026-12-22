@@ -24,10 +24,12 @@ import { customBanksService } from '../../services/banking/CustomBanksService';
 import { MonthlySummary } from '../../types/analytics';
 import { AccountWithBalance, CategorizationRule, Category } from '../../types/finance';
 import { MonthlyBudgetModal } from '../finance/MonthlyBudgetModal';
+import { useSyncStore } from '../../stores';
 import { BackupSettings } from './components/BackupSettings';
 import { BankingSettings } from './components/BankingSettings';
 import { CategoriesSettings } from './components/CategoriesSettings';
 import { GeneralSettings } from './components/GeneralSettings';
+import { GoogleDriveSettings } from './components/GoogleDriveSettings';
 import { HotkeysSettings } from './components/HotkeysSettings';
 import { MessengerSettings } from './components/MessengerSettings';
 import { RulesSettings } from './components/RulesSettings';
@@ -42,6 +44,8 @@ export const SettingsPage: React.FC = () => {
   const { locale, displayCurrency, fxRates } = usePreferences();
   const { monobank, privatbank, messengersState } = useIntegrations();
   const { pendingIntent, consumeIntent, bumpRevision, revision } = useWorkspace();
+  const googleConnected = useSyncStore((s) => Boolean(s.googleAccount?.connected));
+  const driveSyncing = useSyncStore((s) => s.status === 'syncing');
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -203,6 +207,7 @@ export const SettingsPage: React.FC = () => {
   const connectedBanksCount =
     (monobank.connected ? 1 : 0) + (privatbank.connected ? 1 : 0) + customBanksCount;
   const enabledMessengersCount = Object.values(messengersState.channels).filter((ch) => ch.enabled).length;
+  const connectedSyncCount = enabledMessengersCount + (googleConnected && !messengersState.channels.gmail.enabled ? 1 : 0);
 
   const tabs: { id: SettingsTab; icon: typeof User; label: string; badge?: string }[] = [
     { id: 'profile', icon: User, label: t('Profile & Appearance', 'Профиль и фон', 'Профіль і фон') },
@@ -215,8 +220,8 @@ export const SettingsPage: React.FC = () => {
     {
       id: 'sync',
       icon: RefreshCw,
-      label: t('Sync', 'Синхронизация', 'Синхронізація'),
-      badge: enabledMessengersCount > 0 ? String(enabledMessengersCount) : undefined,
+      label: t('Sync & Cloud', 'Синхронизация', 'Синхронізація'),
+      badge: connectedSyncCount > 0 ? String(connectedSyncCount) : undefined,
     },
     {
       id: 'categories',
@@ -274,11 +279,13 @@ export const SettingsPage: React.FC = () => {
           })}
         </div>
 
-        {(loading || busy || syncingBanks) && (
+        {(loading || busy || syncingBanks || driveSyncing) && (
           <p role="status" className="flex items-center gap-2 text-xs text-muted">
             <LoaderCircle size={14} className="animate-spin" />
             {loading
               ? t('Loading…', 'Загрузка…', 'Завантаження…')
+              : driveSyncing
+              ? t('Syncing Drive…', 'Синхронизация Drive…', 'Синхронізація Drive…')
               : syncingBanks
               ? t('Syncing bank…', 'Синхронизация банка…', 'Синхронізація банку…')
               : t('Saving…', 'Сохранение…', 'Збереження…')}
@@ -337,6 +344,7 @@ export const SettingsPage: React.FC = () => {
               disabled={disabled}
               runAction={runAction}
               onOpenImport={() => setShowImport(true)}
+              onOpenCloudSync={() => setActiveTab('sync')}
               onNotify={notify}
               onError={handleError}
             />
@@ -356,11 +364,18 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {activeTab === 'sync' && (
-        <MessengerSettings
-          onNotify={notify}
-          onError={handleError}
-          onClearStatus={clearStatus}
-        />
+        <div className="space-y-4">
+          <GoogleDriveSettings
+            onNotify={notify}
+            onError={handleError}
+            onClearStatus={clearStatus}
+          />
+          <MessengerSettings
+            onNotify={notify}
+            onError={handleError}
+            onClearStatus={clearStatus}
+          />
+        </div>
       )}
 
       {activeTab === 'categories' && (

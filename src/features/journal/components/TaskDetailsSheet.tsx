@@ -5,6 +5,7 @@ import { usePreferences, useWorkspace } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect, SoftTimeSelect } from '../../../components/ui/SoftSelect';
+import { AttachmentsSection } from '../../../components/attachments/AttachmentsSection';
 import { reminderRepository } from '../../../repositories/ReminderRepository';
 import { tagRepository, taskRepository } from '../../../repositories/TaskRepository';
 import {
@@ -445,6 +446,13 @@ export const TaskDetailsSheet: React.FC<TaskDetailsSheetProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Attachments */}
+        {task && (
+          <div className="pt-1 border-t border-line/60">
+            <AttachmentsSection entityType="task" entityId={task.id} />
+          </div>
+        )}
       </div>
     </SoftModal>
   );

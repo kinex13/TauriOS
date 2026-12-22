@@ -6,14 +6,15 @@ export const SYNCABLE_TABLES = [
   'tags',
   'task_tags',
   'daily_notes',
-  'notes',
   'reminders',
   'accounts',
   'categories',
   'categorization_rules',
   'import_batches',
   'transactions',
+  'notes',
   'app_settings',
+  'attachments',
 ] as const;
 
 export type SyncableTable = (typeof SYNCABLE_TABLES)[number];

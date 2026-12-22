@@ -15,6 +15,7 @@ import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../../app/i18n';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
+import { AttachmentsSection } from '../../../components/attachments/AttachmentsSection';
 import { dbClient } from '../../../db/client';
 import { categoryRepository } from '../../../repositories/CategoryRepository';
 import { noteRepository } from '../../../repositories/NoteRepository';
@@ -752,6 +753,11 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
               }
               className="w-full rounded-xl bg-inset border border-line p-3 text-xs text-ink leading-relaxed outline-none focus:border-accent-ink/60 resize-y"
             />
+          </div>
+
+          {/* Attachments */}
+          <div className="pt-2 border-t border-line/60">
+            <AttachmentsSection entityType="transaction" entityId={tx.id} />
           </div>
 
           {/* Read-only provenance metadata */}

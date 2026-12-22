@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { Database, Download, FileJson, RotateCcw, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { format } from 'date-fns';
+import { ArrowRight, Cloud, Database, Download, FileJson, Lock, RotateCcw, Upload } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { backupService, ParsedJsonSnapshot } from '../../../services/BackupService';
-import { useUIStore } from '../../../stores';
+import { useSyncStore, useUIStore } from '../../../stores';
 
 interface BackupSettingsProps {
   dbPath: string;
@@ -13,6 +14,7 @@ interface BackupSettingsProps {
   disabled: boolean;
   runAction: (action: () => Promise<void>) => Promise<void>;
   onOpenImport: () => void;
+  onOpenCloudSync?: () => void;
   onNotify: (msg: string) => void;
   onError: (msg: string | null) => void;
 }
@@ -23,11 +25,31 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
   disabled,
   runAction,
   onOpenImport,
+  onOpenCloudSync,
   onNotify,
   onError,
 }) => {
   const { locale } = usePreferences();
   const [restoreCandidate, setRestoreCandidate] = useState<ParsedJsonSnapshot | null>(null);
+  const googleAccount = useSyncStore((s) => s.googleAccount);
+  const backups = useSyncStore((s) => s.backups);
+  const encryption = useSyncStore((s) => s.encryption);
+  const hydrateSync = useSyncStore((s) => s.hydrate);
+
+  useEffect(() => {
+    if (googleAccount === null) {
+      void hydrateSync();
+    }
+  }, [googleAccount, hydrateSync]);
+
+  const latestCloudBackup = backups[0] ?? null;
+  const handleOpenCloudSync = () => {
+    if (onOpenCloudSync) {
+      onOpenCloudSync();
+    } else {
+      useUIStore.getState().openSyncSettings();
+    }
+  };
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -154,6 +176,54 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{t('Restore', 'Восстановить', 'Відновити')}</span>
+          </button>
+        </div>
+
+        {/* Cloud Backup Integration Summary */}
+        <div className="bento-inner px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cloud className="w-3.5 h-3.5 text-accent-ink shrink-0" />
+            <div className="min-w-0 text-[11px]">
+              {googleAccount?.connected ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-ink">
+                  <span className="font-medium">
+                    {t('Google Drive Cloud Backups', 'Облачные бэкапы Google Drive', 'Хмарні бекапи Google Drive')}
+                  </span>
+                  <span className="text-muted tabular-nums">
+                    · {backups.length}/7
+                    {latestCloudBackup && !Number.isNaN(Date.parse(latestCloudBackup.modifiedTime))
+                      ? ` (${format(new Date(latestCloudBackup.modifiedTime), 'yyyy-MM-dd')})`
+                      : ''}
+                  </span>
+                  {encryption.enabled && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-accent/20 text-accent-ink text-[10px]">
+                      <Lock className="w-2.5 h-2.5" />
+                      AES-256
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-muted">
+                  {t(
+                    'Connect Google Drive for automatic 7-day encrypted cloud backups.',
+                    'Подключите Google Drive для автоматических 7-дневных облачных бэкапов.',
+                    'Підключіть Google Drive для автоматичних 7-денних хмарних бекапів.'
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenCloudSync}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline shrink-0"
+          >
+            <span>
+              {googleAccount?.connected
+                ? t('Manage Cloud Backups', 'Управление бэкапами', 'Керування бекапами')
+                : t('Set up Google Drive', 'Настроить Google Drive', 'Налаштувати Google Drive')}
+            </span>
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
       </BentoCard>

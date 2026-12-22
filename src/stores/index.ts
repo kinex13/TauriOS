@@ -14,3 +14,6 @@ export type {
 
 export { useNotesStore } from './useNotesStore';
 export type { NotesStoreState } from './useNotesStore';
+
+export { useSyncStore } from './useSyncStore';
+export type { SyncStoreState } from './useSyncStore';

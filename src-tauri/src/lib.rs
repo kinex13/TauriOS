@@ -1,3 +1,6 @@
+mod attachments;
+mod crypto;
+mod google_drive;
 mod notifications;
 mod oauth;
 mod secure_store;
@@ -135,6 +138,12 @@ pub fn migrations_list() -> Vec<Migration> {
             version: 4,
             description: "transaction_details_and_triage",
             sql: include_str!("../../src/db/migrations/004_transaction_details.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 5,
+            description: "attachments_and_drive_sync",
+            sql: include_str!("../../src/db/migrations/005_attachments_and_drive_sync.sql"),
             kind: MigrationKind::Up,
         },
     ]
@@ -654,9 +663,30 @@ pub fn run() {
             secure_store::secret_get,
             secure_store::secret_delete,
             secure_store::secrets_status,
+            oauth::google_oauth_start,
+            oauth::google_oauth_cancel,
+            oauth::google_oauth_status,
+            oauth::google_oauth_disconnect,
             oauth::gmail_oauth_start,
             oauth::gmail_oauth_cancel,
-            oauth::gmail_oauth_sync
+            oauth::gmail_oauth_sync,
+            crypto::drive_encryption_status,
+            crypto::drive_encryption_set_passphrase,
+            crypto::drive_encryption_disable,
+            google_drive::drive_ensure_structure,
+            google_drive::drive_list_files,
+            google_drive::drive_upload_text,
+            google_drive::drive_download_text,
+            google_drive::drive_upload_file,
+            google_drive::drive_download_file,
+            google_drive::drive_delete_file,
+            google_drive::drive_create_db_backup,
+            google_drive::drive_restore_db_backup,
+            attachments::attachment_save_from_path,
+            attachments::attachment_save_bytes,
+            attachments::attachment_read_base64,
+            attachments::attachment_open_external,
+            attachments::attachment_delete_local
         ])
         .setup(|app| {
             // System tray setup so reminders continue firing in the background
@@ -850,10 +880,10 @@ mod tests {
     #[test]
     fn migrations_are_ordered_and_preserve_local_first_sync_columns() {
         let list = migrations_list();
-        assert_eq!(list.len(), 4);
+        assert_eq!(list.len(), 5);
         assert_eq!(
             list.iter().map(|m| m.version).collect::<Vec<_>>(),
-            vec![1, 2, 3, 4]
+            vec![1, 2, 3, 4, 5]
         );
         for m in &list {
             assert!(!m.sql.trim().is_empty());
@@ -866,6 +896,9 @@ mod tests {
                 required_col
             );
         }
+        let v5_sql = list[4].sql;
+        assert!(v5_sql.contains("CREATE TABLE IF NOT EXISTS attachments"));
+        assert!(v5_sql.contains("CREATE TABLE IF NOT EXISTS sync_state"));
     }
 
     #[test]
@@ -925,6 +958,31 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(existing.len(), 1);
+
+            // Verify migration 005 attachments and sync_state tables
+            sqlx::query(
+                "INSERT INTO attachments (id, entity_type, entity_id, file_name, mime_type, size_bytes, sha256, drive_folder, upload_status, created_at, updated_at, sync_status)
+                 VALUES ('att-1', 'transaction', 'tx-1', 'receipt.pdf', 'application/pdf', 1024, 'abc123', 'transactions', 'pending', ?1, ?1, 'pending')"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            sqlx::query(
+                "INSERT INTO sync_state (id, provider, device_id, encryption_enabled, updated_at)
+                 VALUES ('default', 'google_drive', 'dev-1', 0, ?1)"
+            )
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let att_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(att_count, 1);
 
             pool.close().await;
         });

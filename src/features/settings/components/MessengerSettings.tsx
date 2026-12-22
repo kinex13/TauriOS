@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ExternalLink,
+  HardDrive,
   KeyRound,
   LoaderCircle,
   Lock,
@@ -30,7 +31,7 @@ import {
   QrLinkSession,
   SyncIntervalMinutes,
 } from '../../../services/messaging/MessengerSyncService';
-import { useUIStore } from '../../../stores';
+import { useSyncStore, useUIStore } from '../../../stores';
 
 interface MessengerSettingsProps {
   onNotify: (msg: string) => void;
@@ -88,6 +89,13 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   const clearMessengerMessages = useUIStore((s) => s.clearMessengerMessages);
   const pushTestMessengerMessage = useUIStore((s) => s.pushTestMessengerMessage);
 
+  const googleAccount = useSyncStore((s) => s.googleAccount);
+  const connectingGoogle = useSyncStore((s) => s.connectingGoogle);
+  const refreshGoogleAccount = useSyncStore((s) => s.refreshGoogleAccount);
+  const connectGoogle = useSyncStore((s) => s.connectGoogle);
+  const cancelGoogleConnect = useSyncStore((s) => s.cancelGoogleConnect);
+  const disconnectGoogle = useSyncStore((s) => s.disconnectGoogle);
+
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
@@ -135,7 +143,8 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   useEffect(() => {
     void messengerSyncService.migrateLegacySecrets().then(() => refreshMessengersState());
     void messengerSyncService.getGmailClientSecretExists().then(setGmailHasSecret);
-  }, [refreshMessengersState]);
+    void refreshGoogleAccount();
+  }, [refreshMessengersState, refreshGoogleAccount]);
 
   // Poll active QR linking sessions every 2.5s until connected / expired / cancelled
   useEffect(() => {
@@ -216,6 +225,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
         return next;
       });
     }
+    if (channel === 'gmail') {
+      await disconnectGoogle().catch(() => {});
+    }
     await messengerSyncService.disconnectChannel(channel);
     refreshMessengersState();
     onNotify(t('Disconnected securely.', 'Сессия отключена и ключи удалены.', 'Сесію відключено, ключі видалено.'));
@@ -280,7 +292,9 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
       setTgCode('');
       setTg2fa('');
     }
-    if (channel !== 'gmail') {
+    if (channel === 'gmail') {
+      void cancelGoogleConnect();
+    } else {
       setQrSessions((prev) => {
         const next = { ...prev };
         delete next[channel];
@@ -292,6 +306,12 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
   };
 
   const gmailCfg = messengersState.channels.gmail;
+  const effectiveGmailStatus: ChannelAuthStatus = connectingGoogle
+    ? 'connecting'
+    : googleAccount?.connected
+    ? 'connected'
+    : gmailCfg.authStatus;
+  const effectiveGmailEmail = googleAccount?.email || gmailCfg.accountLabel || gmailCfg.email;
   const tgCfg = messengersState.channels.telegram;
   const waCfg = messengersState.channels.whatsapp;
   const sigCfg = messengersState.channels.signal;
@@ -374,7 +394,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
       </BentoCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-        {/* GMAIL — OAuth 2.0 Loopback + PKCE */}
+        {/* GMAIL — Unified Google OAuth 2.0 (Drive + Gmail) */}
         <BentoCard className="p-5 flex flex-col justify-between gap-3.5">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -383,16 +403,23 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   <Mail className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-sm font-medium text-ink">Gmail</h2>
+                  <h2 className="text-sm font-medium text-ink">
+                    {t('Gmail · Google Account', 'Gmail · Аккаунт Google', 'Gmail · Акаунт Google')}
+                  </h2>
                   <p className="text-[11px] text-muted truncate">
-                    {gmailCfg.accountLabel || 'Google OAuth 2.0 (Loopback + PKCE)'}
+                    {effectiveGmailEmail ||
+                      t(
+                        'Unified Google OAuth 2.0 (Drive + Gmail)',
+                        'Единый Google OAuth 2.0 (Drive + Gmail)',
+                        'Єдиний Google OAuth 2.0 (Drive + Gmail)'
+                      )}
                   </p>
                 </div>
               </div>
-              <StatusPill status={gmailCfg.authStatus} t={t} />
+              <StatusPill status={effectiveGmailStatus} t={t} />
             </div>
 
-            {gmailCfg.authStatus === 'connecting' ? (
+            {effectiveGmailStatus === 'connecting' ? (
               <div className="bento-inner p-4 text-center space-y-2.5">
                 <LoaderCircle className="w-6 h-6 text-info animate-spin mx-auto" />
                 <div className="text-xs font-medium text-ink">
@@ -417,25 +444,37 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   {t('Cancel', 'Отмена', 'Скасувати')}
                 </button>
               </div>
-            ) : gmailCfg.authStatus === 'connected' ? (
-              <div className="bento-inner p-3.5 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
-                  <span className="truncate font-medium text-ink">{gmailCfg.accountLabel || gmailCfg.email}</span>
+            ) : effectiveGmailStatus === 'connected' ? (
+              <div className="bento-inner p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-accent-ink shrink-0" />
+                    <span className="truncate font-medium text-ink">{effectiveGmailEmail}</span>
+                  </div>
+                  {gmailCfg.lastSyncAt && (
+                    <span className="text-[11px] text-muted tabular-nums shrink-0">
+                      {format(new Date(gmailCfg.lastSyncAt), 'HH:mm')}
+                    </span>
+                  )}
                 </div>
-                {gmailCfg.lastSyncAt && (
-                  <span className="text-[11px] text-muted tabular-nums shrink-0">
-                    {format(new Date(gmailCfg.lastSyncAt), 'HH:mm')}
+                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/20 text-accent-ink border border-accent/50">
+                    <HardDrive className="w-2.5 h-2.5" />
+                    {t('Shared with Google Drive', 'Общий с Google Drive', 'Спільний із Google Drive')}
                   </span>
-                )}
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-inset text-muted border border-line">
+                    <Mail className="w-2.5 h-2.5" />
+                    Gmail readonly
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="space-y-2.5">
                 <p className="text-xs text-muted leading-relaxed">
                   {t(
-                    'Sign in securely via Google OAuth 2.0 without entering raw passwords or API tokens.',
-                    'Безопасный вход через Google OAuth 2.0 в браузере без ручного ввода паролей и токенов.',
-                    'Безпечний вхід через Google OAuth 2.0 у браузері без ручного введення паролів і токенів.'
+                    'Uses the unified Google Account sign-in (Drive + Gmail) stored in Windows DPAPI vault.',
+                    'Использует единый вход Google Account (Drive + Gmail) с хранением токенов в Windows DPAPI.',
+                    'Використовує єдиний вхід Google Account (Drive + Gmail) зі збереженням токенів у Windows DPAPI.'
                   )}
                 </p>
 
@@ -482,7 +521,7 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {gmailCfg.authStatus === 'connected' ? (
+            {effectiveGmailStatus === 'connected' ? (
               <>
                 <button
                   type="button"
@@ -512,18 +551,17 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   {t('Disconnect', 'Отключить', 'Відключити')}
                 </button>
               </>
-            ) : gmailCfg.authStatus !== 'connecting' ? (
+            ) : effectiveGmailStatus !== 'connecting' ? (
               <>
                 <button
                   type="button"
-                  disabled={gmailBusy}
+                  disabled={gmailBusy || connectingGoogle}
                   onClick={() => {
-                    if (gmailBusy) return;
+                    if (gmailBusy || connectingGoogle) return;
                     setGmailBusy(true);
                     onClearStatus();
                     onError(null);
-                    void messengerSyncService
-                      .startGmailOAuth(gmailCfg.oauthClientId, gmailClientSecret || undefined, locale)
+                    void connectGoogle(gmailCfg.oauthClientId, gmailClientSecret || undefined)
                       .then((res) => {
                         if (!mountedRef.current) return;
                         setGmailClientSecret('');
@@ -531,12 +569,16 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                           if (mountedRef.current) setGmailHasSecret(exists);
                         });
                         refreshMessengersState();
-                        if (res.ok) onNotify(res.message);
-                        else onError(res.message);
+                        onNotify(
+                          `${t('Google Account connected (Drive & Gmail):', 'Аккаунт Google подключён (Drive и Gmail):', 'Акаунт Google підключено (Drive та Gmail):')} ${res.email}`
+                        );
                       })
                       .catch((err) => {
                         if (mountedRef.current) {
-                          onError(err instanceof Error ? err.message : String(err));
+                          const msg = err instanceof Error ? err.message : String(err);
+                          if (!msg.toLowerCase().includes('cancel')) {
+                            onError(msg);
+                          }
                         }
                       })
                       .finally(() => {
@@ -1191,6 +1233,12 @@ export const MessengerSettings: React.FC<MessengerSettingsProps> = ({
                   'All cached notifications in the inbox will be removed.',
                   'Все сохранённые уведомления в ленте будут удалены.',
                   'Усі збережені сповіщення у стрічці буде видалено.'
+                )
+              : confirmAction?.kind === 'disconnect' && confirmAction.channel === 'gmail'
+              ? t(
+                  'Disconnecting Gmail also signs out of the unified Google Account (Google Drive + Gmail) and removes tokens from Windows DPAPI vault.',
+                  'Отключение Gmail также выйдет из единого аккаунта Google (Google Drive + Gmail) и удалит токены из Windows DPAPI.',
+                  'Відключення Gmail також виконає вихід із єдиного акаунта Google (Google Drive + Gmail) і видалить токени з Windows DPAPI.'
                 )
               : t(
                   'Local session tokens for this channel will be removed from Windows DPAPI vault.',

@@ -16,6 +16,7 @@ import { usePreferences, useWorkspace } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
+import { AttachmentsSection } from '../../../components/attachments/AttachmentsSection';
 import { useUIStore } from '../../../stores';
 import { NoteItem } from '../../../types/notes';
 import { NoteDraft } from '../NoteDraftStore';
@@ -281,6 +282,12 @@ export const NoteEditorPanel: React.FC<NoteEditorPanelProps> = memo(({
               emptyLabel={t('Nothing to preview yet.', 'Пока нечего отображать.', 'Поки немає чого відображати.')}
               onToggleCheckbox={handleToggleCheckbox}
             />
+          </div>
+        )}
+
+        {activeNote && (
+          <div className="pt-2 border-t border-line/60 shrink-0">
+            <AttachmentsSection entityType="note" entityId={activeNote.id} compact />
           </div>
         )}
 

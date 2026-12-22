@@ -4,6 +4,8 @@ import { customBanksService } from '../../services/banking/CustomBanksService';
 import { monobankSyncService } from '../../services/banking/MonobankSyncService';
 import { privatBankSyncService } from '../../services/banking/PrivatBankSyncService';
 import { messengerSyncService } from '../../services/messaging/MessengerSyncService';
+import { googleDriveSyncAdapter } from '../../services/sync/GoogleDriveSyncAdapter';
+import { syncOrchestrator } from '../../services/sync/SyncOrchestrator';
 import { useFinanceStore, useUIStore } from '../../stores';
 
 // Module-level guards prevent React StrictMode double-mount from starting duplicate syncs.
@@ -47,7 +49,15 @@ async function runStartupSync(): Promise<void> {
         (ch) => ch.enabled && ('authStatus' in ch ? ch.authStatus === 'connected' : true)
       );
 
-    if (!monoConnected && !pbConnected && !anyMessengerConnected) {
+    let driveConnected = false;
+    try {
+      const oauthStatus = await googleDriveSyncAdapter.checkOAuthStatus();
+      driveConnected = Boolean(oauthStatus.connected && oauthStatus.driveEnabled);
+    } catch {
+      driveConnected = false;
+    }
+
+    if (!monoConnected && !pbConnected && !anyMessengerConnected && !driveConnected) {
       uiStore.setGlobalSyncState({
         globalSyncStatus: 'idle',
         globalSyncError: null,
@@ -112,6 +122,21 @@ async function runStartupSync(): Promise<void> {
         }
       } catch (err) {
         errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    // 4. Google Drive incremental sync + 5-minute periodic pull
+    if (driveConnected) {
+      try {
+        const driveRes = await syncOrchestrator.syncNow();
+        syncedAnything = true;
+        if (driveRes.errors.length > 0) {
+          errors.push(`Google Drive: ${driveRes.errors.join(' · ')}`);
+        }
+      } catch (err) {
+        errors.push(`Google Drive: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        syncOrchestrator.startPeriodicPull();
       }
     }
 
