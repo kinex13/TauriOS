@@ -1,14 +1,16 @@
-@layer utilities {
+/* macOS Sequoia Soft Glass 2.0 — Surfaces, Hairlines, Tone Semantics & Motion */
+@layer components {
   .titlebar-drag {
     -webkit-app-region: drag;
     app-region: drag;
   }
+
   .titlebar-no-drag {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
 
-  /* Diagonal hatching — chart remainders and the performance strip */
+  /* Diagonal hatching — chart remainders and progress strips */
   .bento-hatch {
     background-image: repeating-linear-gradient(
       -45deg,
@@ -20,87 +22,174 @@
   .bento-divider {
     height: 1px;
     width: 100%;
-    background: rgb(var(--line));
+    background: var(--soft-glass-border);
   }
 
-  /* Card — decorative surface on ::before so 3D tilt never resamples card text or shifts hit targets */
+  /*
+   * Unified calm Soft Glass panel.
+   * No ::before backdrop-filter and no 3D perspective tilt on static/scrollable cards
+   * so WebView2 compositing never flickers or clips during scroll.
+   */
   .bento-card,
   .bento-card-emerald {
     position: relative;
-    z-index: 0;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 22px;
-    box-shadow: none;
-  }
-  .bento-card::before,
-  .bento-card-emerald::before {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-    z-index: -1;
-    pointer-events: none;
-    background: rgb(var(--card));
-    border: 1px solid rgb(var(--line) / 0.7);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
+    border-radius: var(--radius-card);
+    background: rgb(var(--surface) / var(--card-alpha, 0.92));
+    border: 1px solid var(--soft-glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--soft-glass-rim),
+      0 1px 2px rgb(0 0 0 / 0.04);
     transition:
-      border-color 0.16s ease,
-      box-shadow 0.16s ease;
-  }
-  .bento-card:hover::before,
-  .bento-card-emerald:hover::before {
-    border-color: rgb(var(--line));
-    box-shadow: 0 6px 24px -14px rgb(0 0 0 / 0.18);
+      border-color 180ms ease,
+      background-color 180ms ease,
+      box-shadow 180ms ease;
   }
 
-  /* Nested surface (quick actions, inputs, inner panels) */
-  .bento-inner {
-    background: rgb(var(--inset));
-    border: 1px solid rgb(var(--line) / 0.6);
-    border-radius: 14px;
-    transition: border-color 0.15s ease;
+  .bento-card:hover,
+  .bento-card-emerald:hover {
+    border-color: var(--soft-glass-border-hover);
   }
+
+  :root[data-backdrop='solid'] .bento-card,
+  :root[data-backdrop='solid'] .bento-card-emerald {
+    background: rgb(var(--surface));
+  }
+
+  /* Semantic data-tone mapping — strictly for indicators, icons, badges, and focus rings */
+  .bento-card[data-tone='balance'],
+  .bento-card[data-tone='income'] {
+    --tone-accent: var(--accent-ink);
+  }
+
+  .bento-card[data-tone='expense'] {
+    --tone-accent: var(--danger);
+  }
+
+  .bento-card[data-tone='tasks'],
+  .bento-card[data-tone='analytics'] {
+    --tone-accent: var(--info);
+  }
+
+  .bento-card[data-tone='notes'],
+  .bento-card[data-tone='settings'] {
+    --tone-accent: var(--muted);
+  }
+
+  .bento-tone-badge {
+    color: rgb(var(--tone-accent, var(--accent-ink)));
+    background: rgb(var(--tone-accent, var(--accent-ink)) / 0.14);
+  }
+
+  .bento-tone-icon {
+    color: rgb(var(--tone-accent, var(--accent-ink)));
+  }
+
+  /* Nested inset surface (12px control tier — never double-nested glass) */
+  .bento-inner {
+    background: rgb(var(--surface-elevated) / var(--inset-alpha, 0.78));
+    border: 1px solid var(--soft-glass-border);
+    border-radius: var(--radius-control);
+    transition:
+      border-color 180ms ease,
+      background-color 180ms ease;
+  }
+
   .bento-inner:hover {
-    border-color: rgb(var(--line));
+    border-color: var(--soft-glass-border-hover);
   }
 
   .bento-row {
-    border-radius: 12px;
-    transition: background-color 0.15s ease;
-  }
-  .bento-row:hover {
-    background: rgb(var(--inset));
+    border-radius: var(--radius-control);
+    transition: background-color 150ms ease;
   }
 
-  /* Small pill used for "Last 7 Days" selectors and filters */
+  .bento-row:hover {
+    background: var(--soft-glass-hover);
+  }
+
+  /* Compact selector/filter chip (12px control tier) */
   .soft-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     padding: 5px 10px;
     font-size: 12px;
-    background: rgb(var(--inset));
+    font-weight: 500;
+    background: rgb(var(--surface-elevated) / var(--inset-alpha, 0.8));
     color: rgb(var(--muted));
-    border: 1px solid rgb(var(--line) / 0.7);
+    border: 1px solid var(--soft-glass-border);
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease,
+      color 160ms ease;
   }
 
+  .soft-pill:hover {
+    border-color: var(--soft-glass-border-hover);
+    color: rgb(var(--ink));
+  }
+
+  /* Navigation rail & top bar chrome */
   .glass-bar {
-    background: rgb(var(--card));
-    border-color: rgb(var(--line) / 0.7);
+    background: rgb(var(--surface) / 0.88);
+    border-color: var(--soft-glass-border);
+  }
+
+  :root[data-backdrop='rich'] .glass-bar {
+    background: rgb(var(--surface) / var(--rail-alpha, 0.72));
+    backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
+    -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
+    border-color: var(--soft-glass-border);
+  }
+
+  /* Popovers, dropdown menus, and modal dialogs */
+  .glass-popover {
+    background: rgb(var(--surface) / 0.94);
+    border-color: var(--soft-glass-border);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow:
+      inset 0 1px 0 var(--soft-glass-rim),
+      0 16px 40px -14px rgb(0 0 0 / 0.28);
+  }
+
+  :root.dark .glass-popover {
+    background: rgb(var(--surface) / 0.9);
+    box-shadow:
+      inset 0 1px 0 var(--soft-glass-rim),
+      0 20px 48px -12px rgb(0 0 0 / 0.55);
+  }
+
+  [role='dialog'][aria-modal='true'] {
+    border-radius: var(--radius-modal);
+    border-color: var(--soft-glass-border);
   }
 }
 
-:root[data-backdrop='rich'] .glass-bar {
-  background: rgb(var(--card) / var(--rail-alpha, 0.62));
-  backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
-  border-color: rgb(var(--ink) / 0.11);
-}
+/* Subtle pointer sheen strictly for explicitly interactive tiles/cards */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-interactive-card='true'] {
+    transition:
+      border-color 180ms ease,
+      background-color 180ms ease,
+      box-shadow 180ms ease;
+  }
 
-.glass-popover {
-  background: rgb(var(--card) / 0.92);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  [data-interactive-card='true'][data-sheen='true'] {
+    background-image: radial-gradient(
+      circle at var(--sheen-x, 50%) var(--sheen-y, 50%),
+      rgb(255 255 255 / 0.1),
+      transparent 65%
+    );
+    border-color: var(--soft-glass-border-hover);
+  }
+
+  :root:not(.dark) [data-interactive-card='true'][data-sheen='true'] {
+    background-image: radial-gradient(
+      circle at var(--sheen-x, 50%) var(--sheen-y, 50%),
+      rgb(255 255 255 / 0.55),
+      transparent 68%
+    );
+  }
 }

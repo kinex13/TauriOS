@@ -1,6 +1,10 @@
-const cards = '.bento-card, .bento-card-emerald';
-const editing = 'input, textarea, select, [contenteditable]:not([contenteditable=false]), [data-soft-select]';
+const INTERACTIVE_SELECTOR = '[data-interactive-card="true"]';
 
+/**
+ * Lightweight pointer sheen strictly for explicitly interactive tiles/cards (`data-interactive-card="true"`).
+ * Static and scrollable BentoCards never receive 3D tilt, perspective transforms, or scroll-reset listeners,
+ * keeping WebView2 compositing crisp and flicker-free.
+ */
 export function installCardMotion() {
   const media = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   const controller = new AbortController();
@@ -10,11 +14,12 @@ export function installCardMotion() {
 
   function reset() {
     cancelAnimationFrame(frame);
-    active?.style.removeProperty('--card-tilt');
-    active?.style.removeProperty('--card-glow-x');
-    active?.style.removeProperty('--card-glow-y');
-    active?.removeAttribute('data-tilting');
-    active = null;
+    if (active) {
+      active.style.removeProperty('--sheen-x');
+      active.style.removeProperty('--sheen-y');
+      active.removeAttribute('data-sheen');
+      active = null;
+    }
   }
 
   function trackPointer(event: PointerEvent) {
@@ -26,39 +31,39 @@ export function installCardMotion() {
 
   function move(event: PointerEvent) {
     const target = event.target;
-    if (!media.matches || event.pointerType !== 'mouse' || event.buttons || !(target instanceof Element))
-      return reset();
-    const card = target.closest<HTMLElement>(cards);
-    if (card !== active) reset();
-    if (
-      !card ||
-      card.hasAttribute('data-static-card') ||
-      target.closest(editing) ||
-      card.querySelector(':is(' + editing + '):focus, [aria-expanded=true], [aria-grabbed=true]')
-    )
-      return reset();
+    if (!media.matches || event.pointerType !== 'mouse' || event.buttons || !(target instanceof Element)) {
+      if (active) reset();
+      return;
+    }
 
-    active = card;
+    const tile = target.closest<HTMLElement>(INTERACTIVE_SELECTOR);
+    if (tile !== active) reset();
+    if (!tile || tile.hasAttribute('disabled') || tile.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+
+    active = tile;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      const rect = card.getBoundingClientRect();
+      if (active !== tile) return;
+      const rect = tile.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
       const fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-      const x = 4 * fx - 2;
-      const y = 4 * fy - 2;
-      card.style.setProperty('--card-tilt', `rotateX(${-y}deg) rotateY(${x}deg)`);
-      card.style.setProperty('--card-glow-x', `${Math.round(fx * 100)}%`);
-      card.style.setProperty('--card-glow-y', `${Math.round(fy * 100)}%`);
-      card.toggleAttribute('data-tilting', true);
+      tile.style.setProperty('--sheen-x', `${Math.round(fx * 100)}%`);
+      tile.style.setProperty('--sheen-y', `${Math.round(fy * 100)}%`);
+      tile.setAttribute('data-sheen', 'true');
     });
   }
 
   document.addEventListener('pointermove', move, options);
-  for (const type of ['pointerdown', 'pointercancel', 'dragstart', 'focusin', 'scroll'])
+  for (const type of ['pointerdown', 'pointercancel', 'dragstart']) {
     document.addEventListener(type, reset, options);
+  }
   document.documentElement.addEventListener('pointerleave', reset, options);
   window.addEventListener('blur', reset, options);
   media.addEventListener('change', reset, options);
+
   return () => {
     controller.abort();
     document.body.removeAttribute('data-mouse');

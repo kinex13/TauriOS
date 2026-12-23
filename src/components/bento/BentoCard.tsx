@@ -1,17 +1,34 @@
 import React, { memo } from 'react';
 
-interface BentoCardProps {
+export type BentoCardTone =
+  | 'default'
+  | 'balance'
+  | 'income'
+  | 'expense'
+  | 'tasks'
+  | 'notes'
+  | 'analytics'
+  | 'settings';
+
+export interface BentoCardProps {
   children: React.ReactNode;
-  /** Kept for compatibility: "emerald" now renders the same calm card. */
+  /** Semantic domain tone for indicators, icons, badges, and focus rings (never full-card rainbow fills). */
+  tone?: BentoCardTone;
+  /** Enables subtle pointer sheen strictly on interactive clickable cards; defaults to calm static surface. */
+  interactive?: boolean;
+  /** Kept for backward compatibility; renders the same calm Soft Glass surface. */
   accent?: 'default' | 'emerald';
   className?: string;
+  /** Kept for backward compatibility; static and scrollable cards never use 3D tilt. */
   hoverLift?: boolean;
 }
 
 export const BentoCard: React.FC<BentoCardProps> = memo(
-  ({ children, accent = 'default', className = '', hoverLift = true }) => (
+  ({ children, tone = 'default', interactive = false, accent = 'default', className = '' }) => (
     <section
-      data-static-card={hoverLift ? undefined : ''}
+      data-tone={tone !== 'default' ? tone : undefined}
+      data-interactive-card={interactive ? 'true' : undefined}
+      data-static-card={interactive ? undefined : ''}
       className={`${accent === 'emerald' ? 'bento-card-emerald' : 'bento-card'} ${className}`}
     >
       {children}
@@ -21,11 +38,14 @@ export const BentoCard: React.FC<BentoCardProps> = memo(
 BentoCard.displayName = 'BentoCard';
 
 /** Card heading row: title on the left, optional control (period pill, link) on the right. */
-export const CardHeader: React.FC<{ title: React.ReactNode; action?: React.ReactNode; className?: string }> =
-  memo(({ title, action, className = '' }) => (
-    <div className={`flex items-center justify-between gap-3 ${className}`}>
-      <h2 className="text-[17px] font-normal text-ink">{title}</h2>
-      {action}
-    </div>
-  ));
+export const CardHeader: React.FC<{
+  title: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}> = memo(({ title, action, className = '' }) => (
+  <div className={`flex items-center justify-between gap-3 ${className}`}>
+    <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
+    {action}
+  </div>
+));
 CardHeader.displayName = 'CardHeader';

@@ -144,15 +144,18 @@ export const SoftModal: React.FC<SoftModalProps> = ({
             style={{ willChange: 'transform, opacity' }}
             className={
               isRight
-                ? 'w-full sm:w-[420px] h-full max-h-full flex flex-col rounded-none sm:rounded-[22px] glass-popover border border-line shadow-pop overflow-hidden outline-none'
-                : `w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-[22px] glass-popover border border-line shadow-pop overflow-hidden outline-none`
+                ? 'w-full sm:w-[420px] h-full max-h-full flex flex-col rounded-none sm:rounded-modal glass-popover border overflow-hidden outline-none'
+                : `w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-modal glass-popover border overflow-hidden outline-none`
             }
           >
             {(title || headerRight) && (
-              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0 border-b border-line/60">
+              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0 border-b border-hairline/60">
                 <div className="min-w-0">
                   {title && (
-                    <h2 id={titleId} className="text-[17px] font-medium text-ink leading-snug truncate">
+                    <h2
+                      id={titleId}
+                      className="text-[17px] font-semibold tracking-[-0.015em] text-ink leading-snug truncate"
+                    >
                       {title}
                     </h2>
                   )}
@@ -164,7 +167,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
                     type="button"
                     onClick={onClose}
                     aria-label={tr(locale, 'Close', 'Закрыть', 'Закрити')}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-muted hover:bg-inset hover:text-ink transition-colors"
+                    className="w-8 h-8 rounded-control flex items-center justify-center text-muted hover:bg-surface-elevated hover:text-ink transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -173,7 +176,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
             )}
             <div className="px-5 py-4 overflow-y-auto flex-1 min-h-0">{children}</div>
             {footer && (
-              <div className="px-5 py-3.5 border-t border-line/70 shrink-0 bg-card/40">{footer}</div>
+              <div className="px-5 py-3.5 border-t border-hairline/70 shrink-0 bg-surface/40">{footer}</div>
             )}
           </motion.div>
         </motion.div>
