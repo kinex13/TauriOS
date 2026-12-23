@@ -1,5 +1,9 @@
+/* Override the body utility background only after DWM accepts Acrylic. */
+html[data-acrylic='true'] body {
+  background: transparent !important;
+}
+
 html[data-acrylic='true'],
-html[data-acrylic='true'] body,
 html[data-acrylic='true'] #root {
   background: transparent;
 }
