@@ -32,7 +32,7 @@ export const StatCard: React.FC<{
   <button
     type="button"
     onClick={onClick}
-    className="w-full bento-card text-left p-5 md:p-6 flex flex-col min-h-[148px] transition-transform duration-150 hover:-translate-y-0.5"
+    className="w-full bento-card text-left p-5 md:p-6 flex flex-col min-h-[148px]"
   >
     <span className="text-[15px] text-muted">{title}</span>
     <span className="mt-2 text-[30px] md:text-[34px] leading-none font-normal tabular truncate max-w-full">
@@ -52,7 +52,7 @@ export const QuickAction: React.FC<{
   <button
     type="button"
     onClick={onClick}
-    className="bento-inner flex-1 min-h-[92px] flex flex-col items-center justify-center gap-1.5 px-3 py-4 text-center hover:bg-card transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.99]"
+    className="bento-inner flex-1 min-h-[92px] flex flex-col items-center justify-center gap-1.5 px-3 py-4 text-center hover:bg-card transition-colors duration-150"
   >
     <span className="w-8 h-8 rounded-full border border-line bg-card flex items-center justify-center text-ink">
       {icon}

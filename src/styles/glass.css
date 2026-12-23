@@ -23,19 +23,33 @@
     background: rgb(var(--line));
   }
 
-  /* Card — soft, rounded, quiet border (no transform transition conflict with JS animations) */
+  /* Card — decorative surface on ::before so 3D tilt never resamples card text or shifts hit targets */
   .bento-card,
   .bento-card-emerald {
+    position: relative;
+    z-index: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 22px;
+    box-shadow: none;
+  }
+  .bento-card::before,
+  .bento-card-emerald::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    z-index: -1;
+    pointer-events: none;
     background: rgb(var(--card));
     border: 1px solid rgb(var(--line) / 0.7);
-    border-radius: 22px;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
     transition:
       border-color 0.16s ease,
       box-shadow 0.16s ease;
   }
-  .bento-card:hover,
-  .bento-card-emerald:hover {
+  .bento-card:hover::before,
+  .bento-card-emerald:hover::before {
     border-color: rgb(var(--line));
     box-shadow: 0 6px 24px -14px rgb(0 0 0 / 0.18);
   }

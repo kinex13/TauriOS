@@ -1,8 +1,13 @@
 :root body .lifeos-shell :is(.bento-card, .bento-card-emerald) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 22px;
+}
+:root body .lifeos-shell :is(.bento-card, .bento-card-emerald)::before {
   background: rgb(var(--shade) / calc(var(--card-alpha, 0.88) * 0.135));
   border: 1px solid #ffffff09;
   box-shadow: none;
-  border-radius: 22px;
 }
 :root body .lifeos-shell :is(.bento-inner, .glass-bar, .soft-pill) {
   background: rgb(var(--shade) / calc(var(--rail-alpha, 0.64) * 0.22));
@@ -12,6 +17,9 @@
 :root body .lifeos-shell :is(.glass-bar, .soft-pill) {
   border-radius: 99px;
 }
-:root body .lifeos-shell button:is(.bento-inner, .bento-card, .glass-bar, .soft-pill):hover {
+:root body .lifeos-shell button:is(.bento-inner, .glass-bar, .soft-pill):hover {
+  background: #ffffff1c;
+}
+:root body .lifeos-shell button:is(.bento-card, .bento-card-emerald):hover::before {
   background: #ffffff1c;
 }

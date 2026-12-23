@@ -93,7 +93,16 @@
     --rim: rgb(243 240 255 / 14%);
   }
 
-  body .lifeos-shell :is(.bento-card, .bento-card-emerald, .sky-balance, .spending-category-widget) {
+  body .lifeos-shell :is(.bento-card, .bento-card-emerald) {
+    --glass-center: radial-gradient(ellipse at center, #0c081e30, transparent 78%);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--glass-radius);
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  body .lifeos-shell :is(.bento-card, .bento-card-emerald)::before,
+  body .lifeos-shell :is(.sky-balance, .spending-category-widget) {
     --glass-center: radial-gradient(ellipse at center, #0c081e30, transparent 78%);
     background:
       var(--glass-center), rgb(var(--surface, var(--shade)) / calc(var(--card-alpha) * var(--glass-opacity)));
@@ -105,7 +114,8 @@
       inset 0 0 24px var(--rim),
       0 6px 18px #0a07151c;
   }
-  body .lifeos-shell button:is(.bento-card, .bento-card-emerald, .sky-balance):hover {
+  body .lifeos-shell button:is(.bento-card, .bento-card-emerald):hover::before,
+  body .lifeos-shell button.sky-balance:hover {
     background-image: linear-gradient(var(--soft-glass-hover), var(--soft-glass-hover)), var(--glass-center);
     background-color: rgb(var(--surface, var(--shade)) / calc(var(--card-alpha) * var(--glass-opacity)));
   }

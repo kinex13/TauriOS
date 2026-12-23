@@ -83,3 +83,23 @@ export async function contrast(page, label, failures) {
       failures.push(label + ' ' + text + ' contrast ' + ratio.toFixed(2) + ' below ' + minimum);
   }
 }
+
+// Relative edge sharpness indicator (ΣΔ² / ΣΔ over green-channel deltas > 5); higher is sharper.
+export function sharpness(buffer) {
+  const { width, height, data } = PNG.sync.read(buffer);
+  let sum = 0;
+  let square = 0;
+  for (let y = 1; y < height; y++) {
+    for (let x = 1; x < width; x++) {
+      const i = 4 * (width * y + x);
+      for (const offset of [4, 4 * width]) {
+        const delta = Math.abs(data[i + 1] - data[i + 1 - offset]);
+        if (delta > 5) {
+          sum += delta;
+          square += delta * delta;
+        }
+      }
+    }
+  }
+  return sum ? Math.round((square / sum) * 10) / 10 : 0;
+}

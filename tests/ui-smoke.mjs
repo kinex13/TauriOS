@@ -1,4 +1,4 @@
-import { compare, contrast } from './visual.mjs';
+import { compare, contrast, sharpness } from './visual.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -398,6 +398,114 @@ try {
       }
     }
   }
+  // UI-03: Verify real-DOM hover clarity and surface-only tilt with motion enabled at 125% DPI.
+  const motionPage = await browser.newPage({
+    timezoneId: 'UTC',
+    locale: 'en-US',
+    serviceWorkers: 'block',
+    viewport: { width: 1440, height: 880 },
+    deviceScaleFactor: 1.25,
+    reducedMotion: 'no-preference',
+  });
+  try {
+    await motionPage.route('**/*', (route) =>
+      new URL(route.request().url()).origin ===
+      new URL(process.env.LIFEOS_TEST_URL ?? 'http://127.0.0.1:1420').origin
+        ? route.continue()
+        : route.abort()
+    );
+    await motionPage.exposeFunction('__testInvoke', (command, args = {}) => {
+      if (command === 'set_acrylic') return false;
+      if (command === 'plugin:sql|load') return args.db;
+      if (command === 'get_db_path') return 'Isolated UI test database';
+      if (command === 'plugin:event|listen') return 1;
+      if (command === 'plugin:event|unlisten') return;
+      if (command === 'reminder_failures') return null;
+      if (command === 'secret_get') return null;
+      if (command === 'secret_set' || command === 'secret_delete') return true;
+      if (command === 'secrets_status') return {};
+      if (command === 'fetch_exchange_rates') return JSON.stringify({ source: 'NBU', data: [] });
+      if (command.startsWith('plugin:window|')) return;
+      if (command === 'plugin:sql|select' || command === 'plugin:sql|execute') {
+        const values = Object.fromEntries((args.values ?? []).map((value, i) => [`$${i + 1}`, value]));
+        const query = database.prepare(args.query);
+        if (command.endsWith('select')) return query.all(values);
+        const result = query.run(values);
+        return [Number(result.changes), Number(result.lastInsertRowid)];
+      }
+      throw new Error(`Unexpected native command: ${command}`);
+    });
+    await motionPage.addInitScript(() => {
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: (command, args) => window.__testInvoke(command, args),
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      };
+      localStorage.setItem('lifeos_locale', 'ru');
+      localStorage.setItem('lifeos_theme_mode', 'dark');
+      localStorage.setItem('lifeos_backdrop_v1', JSON.stringify({ preset: 'bloom' }));
+    });
+    await motionPage.goto(process.env.LIFEOS_TEST_URL ?? 'http://127.0.0.1:1420');
+    const hoverCard = motionPage.locator('.sky-meter').first();
+    const hoverCaption = motionPage.locator('.sky-caption').first();
+    await hoverCaption.waitFor();
+    await motionPage.evaluate(() => document.fonts.ready);
+    await motionPage.mouse.move(2, 2);
+    await motionPage.waitForTimeout(350);
+    const restRect = await hoverCaption.boundingBox();
+    const restCaptionShot = await hoverCaption.screenshot({ scale: 'device' });
+    const restCardShot = await hoverCard.screenshot({ scale: 'device' });
+    const restSharpness = sharpness(restCaptionShot);
+    const cardBox = await hoverCard.boundingBox();
+    await motionPage.mouse.move(cardBox.x + cardBox.width * 0.85, cardBox.y + cardBox.height * 0.74);
+    await motionPage.waitForSelector('.sky-meter[data-tilting]', { timeout: 3000 });
+    await motionPage.waitForTimeout(350);
+    const [cardTransform, surfaceTransform] = await hoverCard.evaluate((el) => [
+      getComputedStyle(el).transform,
+      getComputedStyle(el, '::before').transform,
+    ]);
+    assert.equal(cardTransform, 'none', 'Card container must remain untransformed during tilt');
+    assert.notEqual(surfaceTransform, 'none', 'Card decorative ::before surface must visibly tilt');
+    const tiltRect = await hoverCaption.boundingBox();
+    for (const key of ['x', 'y', 'width', 'height']) {
+      assert.ok(
+        Math.abs(tiltRect[key] - restRect[key]) < 0.01,
+        `Caption ${key} shifted during tilt (${restRect[key]} -> ${tiltRect[key]})`
+      );
+    }
+    const tiltCaptionShot = await hoverCaption.screenshot({ scale: 'device' });
+    const tiltCardShot = await hoverCard.screenshot({ scale: 'device' });
+    const tiltSharpness = sharpness(tiltCaptionShot);
+    assert.ok(!tiltCardShot.equals(restCardShot), 'Card surface pixels did not change during hover tilt');
+    assert.ok(
+      tiltSharpness >= restSharpness * 0.9,
+      `Caption sharpness dropped over 10% during tilt (${restSharpness} -> ${tiltSharpness})`
+    );
+    await motionPage.locator('.sky-balance').hover();
+    assert.equal(
+      await motionPage.locator('.sky-balance').evaluate((el) => getComputedStyle(el).scale),
+      'none',
+      'Text button must not scale on hover'
+    );
+    await motionPage.locator('button.rail-logo').hover();
+    await motionPage.waitForFunction(
+      () => getComputedStyle(document.querySelector('button.rail-logo')).scale === '1.08'
+    );
+    await motionPage.mouse.move(2, 2);
+    await motionPage.waitForFunction(
+      () => getComputedStyle(document.querySelector('.sky-meter'), '::before').transform === 'none'
+    );
+    await motionPage.waitForTimeout(350);
+    const resetSharpness = sharpness(await hoverCaption.screenshot({ scale: 'device' }));
+    assert.ok(
+      resetSharpness >= restSharpness * 0.95,
+      `Caption sharpness did not recover after hover reset (${restSharpness} -> ${resetSharpness})`
+    );
+  } finally {
+    await motionPage.close();
+  }
+
   assert.deepEqual(failures, []);
   console.log('UI checks passed. Screenshots:', output);
 } finally {

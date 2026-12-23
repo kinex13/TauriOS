@@ -11,6 +11,8 @@ export function installCardMotion() {
   function reset() {
     cancelAnimationFrame(frame);
     active?.style.removeProperty('--card-tilt');
+    active?.style.removeProperty('--card-glow-x');
+    active?.style.removeProperty('--card-glow-y');
     active?.removeAttribute('data-tilting');
     active = null;
   }
@@ -40,10 +42,13 @@ export function installCardMotion() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       const rect = card.getBoundingClientRect();
-      const angle = (fraction: number) => Math.min(2, Math.max(-2, 4 * fraction - 2));
-      const x = angle((event.clientX - rect.left) / rect.width);
-      const y = angle((event.clientY - rect.top) / rect.height);
+      const fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      const fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+      const x = 4 * fx - 2;
+      const y = 4 * fy - 2;
       card.style.setProperty('--card-tilt', `rotateX(${-y}deg) rotateY(${x}deg)`);
+      card.style.setProperty('--card-glow-x', `${Math.round(fx * 100)}%`);
+      card.style.setProperty('--card-glow-y', `${Math.round(fy * 100)}%`);
       card.toggleAttribute('data-tilting', true);
     });
   }

@@ -33,11 +33,13 @@
 }
 .sky-nav nav button,
 .sky-meter,
-.sky-caption,
 .sky-intro p,
 .sky-charts h2,
 .sky-actions h2 {
   font-weight: 345;
+}
+.sky-caption {
+  font-weight: 400;
 }
 .sky-nav nav button .rail-label {
   font-size: 14px;
