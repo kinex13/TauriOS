@@ -1,100 +1,315 @@
-﻿.spending-category-widget {
+﻿/* SpendingCategoryWidget — Wheel on Top, Transparent inside BentoCard, Single Scroll */
+.spending-category-widget {
   container-type: inline-size;
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
 }
+
 .spending-category-widget .spending-layout {
-  display: grid;
-  grid-template-columns: min(39%, 172px) minmax(0, 1fr);
-  align-items: center;
-  justify-content: center;
-  gap: 3%;
-  min-height: 100%;
-  max-width: 560px;
-  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  min-height: 0;
+  flex: 1 1 auto;
+  width: 100%;
 }
+
+/* Top centered wheel (184–200px, scales gently with narrow containers) */
 .spending-category-widget .spending-ring {
   position: relative;
+  width: clamp(160px, 66cqi, 196px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  flex-shrink: 0;
   container-type: inline-size;
 }
-.spending-category-widget svg {
+
+.spending-category-widget .spending-svg {
   display: block;
   width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.spending-category-widget .spending-arc {
+  pointer-events: none;
+  transition:
+    stroke-width 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms ease;
+}
+
+.spending-category-widget .spending-hit-arc {
   cursor: pointer;
 }
-.spending-category-widget .spending-ring div {
+
+/* Center readout inside the ring */
+.spending-category-widget .spending-center {
   position: absolute;
   inset: 0 16%;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 2px;
   text-align: center;
   pointer-events: none;
-  font-size: clamp(10px, 9cqi, 13px);
-  line-height: 1.25;
 }
-.spending-category-widget strong {
-  font-size: 16cqi;
+
+.spending-category-widget .spending-center-pct {
+  font-size: clamp(22px, 14.5cqi, 28px);
   font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: rgb(var(--ink));
+  font-variant-numeric: tabular-nums;
 }
-.spending-category-widget .spending-ring span {
+
+.spending-category-widget .spending-center-name {
+  font-size: clamp(10.5px, 6.2cqi, 12px);
+  font-weight: 500;
+  line-height: 1.25;
+  color: rgb(var(--ink));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  max-width: 100%;
 }
+
+.spending-category-widget .spending-center-amt {
+  font-size: clamp(10px, 5.8cqi, 11.5px);
+  font-weight: 500;
+  line-height: 1.2;
+  color: rgb(var(--muted));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Single scroll container for the category list below the wheel */
 .spending-category-widget .spending-legend {
-  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  flex: 1 1 auto;
+  max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 2px;
 }
-.spending-category-widget button {
+
+.spending-category-widget .spending-legend[data-fade-top='true'][data-fade-bottom='false'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18px, #000 100%);
+}
+
+.spending-category-widget .spending-legend[data-fade-top='false'][data-fade-bottom='true'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 18px), transparent 100%);
+}
+
+.spending-category-widget .spending-legend[data-fade-top='true'][data-fade-bottom='true'] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+/* Legend rows */
+.spending-category-widget .spending-row {
   width: 100%;
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) fit-content(59%);
-  gap: 6px;
-  padding: 7px;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px 8px;
   align-items: center;
   text-align: left;
-  border-radius: 10px;
-  font-size: 12px;
+  border-radius: var(--radius-control, 12px);
+  font-size: 12.5px;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  color: rgb(var(--ink));
+  background: transparent;
+  border: 1px solid transparent;
   font-variant-numeric: tabular-nums;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
-.spending-category-widget button[data-child='true'] {
-  padding-left: 16px;
+
+.spending-category-widget .spending-row[data-child='true'] {
+  padding-left: 22px;
+  font-size: 12px;
 }
-.spending-category-widget button[data-active='true'] {
-  background: rgb(var(--ink) / 0.1);
+
+.spending-category-widget .spending-row[data-active='true'] {
+  background: var(--soft-glass-hover, rgb(var(--ink) / 0.06));
 }
-.spending-category-widget button:focus-visible {
-  outline: 2px solid currentColor;
+
+.spending-category-widget .spending-row[data-pinned='true'] {
+  background: var(--soft-glass-field, rgb(var(--ink) / 0.06));
+  border-color: var(--soft-glass-border, rgb(var(--hairline)));
+}
+
+.spending-category-widget .spending-row:focus-visible {
+  outline: 2px solid rgb(var(--focus, var(--info)));
   outline-offset: -2px;
 }
-.spending-category-widget i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+
+.spending-category-widget .spending-icon-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
-@container (max-width: 330px) {
-  .spending-category-widget button {
-    grid-template-columns: 8px minmax(0, 1fr);
+
+.spending-category-widget .spending-icon-emoji {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.spending-category-widget .spending-dot-wrap {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.spending-category-widget .spending-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: block;
+}
+
+.spending-category-widget .spending-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.spending-category-widget .spending-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spending-category-widget .spending-row-other-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: rgb(var(--muted));
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.spending-category-widget .spending-row-amount {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(var(--ink));
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty state */
+.spending-category-widget.spending-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.spending-category-widget .spending-empty-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spending-category-widget .spending-empty-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.spending-category-widget .spending-empty-zero {
+  position: absolute;
+  font-size: 20px;
+  font-weight: 600;
+  color: rgb(var(--faint));
+  font-variant-numeric: tabular-nums;
+}
+
+.spending-category-widget .spending-empty-text {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgb(var(--muted));
+  max-width: 24ch;
+  line-height: 1.35;
+}
+
+.spending-category-widget .spending-empty-cta {
+  margin-top: 2px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control, 12px);
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(var(--accent-ink));
+  background: rgb(var(--accent) / 0.14);
+  border: 1px solid rgb(var(--accent) / 0.32);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.spending-category-widget .spending-empty-cta:hover {
+  background: rgb(var(--accent) / 0.22);
+  border-color: rgb(var(--accent) / 0.48);
+}
+
+.spending-category-widget .spending-empty-cta:focus-visible {
+  outline: 2px solid rgb(var(--focus, var(--info)));
+  outline-offset: 2px;
+}
+
+/* Narrow container fallback: wrap amount cleanly if needed */
+@container (max-width: 240px) {
+  .spending-category-widget .spending-row {
+    grid-template-columns: 22px minmax(0, 1fr);
     row-gap: 2px;
   }
-  .spending-category-widget button span:nth-child(3) {
+
+  .spending-category-widget .spending-row-amount {
     grid-column: 2;
-  }
-}
-@container (max-width: 249px) {
-  .spending-category-widget .spending-layout {
-    grid-template-columns: 100%;
-    gap: 8px;
-  }
-  .spending-category-widget .spending-ring {
-    width: min(135px, 100%);
-    margin: auto;
+    text-align: left;
+    color: rgb(var(--muted));
+    font-size: 11.5px;
   }
 }

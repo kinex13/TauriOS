@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -10,7 +10,7 @@ export interface HatchedBarDetail {
 
 export interface HatchedBarItem {
   label: string;
-  /** Filled (green) height, 0..100 of the chart. */
+  /** Filled (accent) height, 0..100 of the chart. */
   percent: number;
   /** Optional hatched cap height, 0..100 (e.g. planned vs done). Defaults to the full track. */
   cap?: number;
@@ -19,7 +19,7 @@ export interface HatchedBarItem {
   details?: HatchedBarDetail[];
 }
 
-interface HatchedBarChartProps {
+export interface HatchedBarChartProps {
   items: HatchedBarItem[];
   /** Y-axis tick labels from bottom to top, e.g. [0, 10, 20, 30, 40]. Defaults to [0, 25, 50, 75, 100]. */
   ticks?: (string | number)[] | false;
@@ -48,6 +48,7 @@ const BAR_EASE = [0.16, 1, 0.3, 1] as const;
 
 export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
   ({ items, ticks = DEFAULT_TICKS, height = 168, showValues = false }) => {
+    const hatchId = useId().replace(/:/g, '');
     const [hover, setHover] = useState<number | null>(null);
     const [anchor, setAnchor] = useState<TooltipAnchor | null>(null);
     const [containerWidth, setContainerWidth] = useState<number>(0);
@@ -77,12 +78,14 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const capTopY = rect.bottom - (cap / 100) * rect.height;
-      const flipBelow = capTopY < 76;
-      setAnchor({
-        x: rect.left + rect.width / 2,
-        y: flipBelow ? rect.bottom + 8 : capTopY - 10,
-        flipBelow,
-      });
+      const flipBelow = capTopY < 80;
+      const nextX = Math.round(rect.left + rect.width / 2);
+      const nextY = Math.round(flipBelow ? rect.bottom + 8 : capTopY - 10);
+      setAnchor((prev) =>
+        prev && prev.x === nextX && prev.y === nextY && prev.flipBelow === flipBelow
+          ? prev
+          : { x: nextX, y: nextY, flipBelow }
+      );
     }, []);
 
     const clearHover = useCallback(() => {
@@ -127,7 +130,7 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
     const { clampedX, arrowOffset } = useMemo(() => {
       if (!anchor) return { clampedX: 0, arrowOffset: 0 };
       const cx =
-        typeof window !== 'undefined' ? Math.max(108, Math.min(window.innerWidth - 108, anchor.x)) : anchor.x;
+        typeof window !== 'undefined' ? Math.max(112, Math.min(window.innerWidth - 112, anchor.x)) : anchor.x;
       return {
         clampedX: cx,
         arrowOffset: Math.max(-64, Math.min(64, anchor.x - cx)),
@@ -137,13 +140,35 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
     return (
       <div
         ref={containerRef}
-        className={`flex ${isCompact ? 'gap-2' : 'gap-3'} select-none`}
+        className={`relative flex ${isCompact ? 'gap-2' : 'gap-3'} select-none`}
         style={{ height: height + 26 }}
       >
+        {/* Shared DPI-crisp diagonal hatch SVG pattern definition */}
+        <svg width={0} height={0} className="absolute pointer-events-none" aria-hidden="true">
+          <defs>
+            <pattern
+              id={`hatch-${hatchId}`}
+              width={7}
+              height={7}
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-45)"
+            >
+              <line
+                x1={0}
+                y1={0}
+                x2={0}
+                y2={7}
+                stroke="rgb(var(--hatch) / var(--hatch-alpha, 0.14))"
+                strokeWidth={1.35}
+              />
+            </pattern>
+          </defs>
+        </svg>
+
         {ticks && (
-          <div className="flex flex-col-reverse justify-between text-[11px] text-faint tabular pb-[26px] -mt-1.5 -mb-1.5">
+          <div className="flex flex-col-reverse justify-between text-[11px] text-faint tabular-nums pb-[26px] -mt-1.5 -mb-1.5">
             {ticks.map((t, i) => (
-              <span key={i} className="leading-3">
+              <span key={i} className="leading-3 text-right">
                 {t}
               </span>
             ))}
@@ -159,7 +184,7 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
             return (
               <div
                 key={`${item.label}-${idx}`}
-                className="relative flex-1 h-full flex flex-col items-center min-w-0"
+                className="relative flex-1 h-full flex flex-col items-center min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
                 onMouseEnter={() => {
                   setHover(idx);
                   measureAnchor(idx, item.capPct);
@@ -180,33 +205,40 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
                     isCompact ? 'max-w-[34px]' : 'max-w-[46px]'
                   } flex-1 flex flex-col justify-end`}
                 >
-                  {/* Hatched cap (remaining / planned) */}
+                  {/* Hatched cap (remaining / planned) using DPI-sharp SVG pattern */}
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${item.capPct}%` }}
                     transition={{ duration: 0.36, delay: idx * 0.02, ease: BAR_EASE }}
-                    className="absolute bottom-0 inset-x-0 rounded-[10px] bento-hatch"
-                  />
+                    className={`absolute bottom-0 inset-x-0 rounded-[10px] overflow-hidden border transition-colors duration-150 ${
+                      active ? 'border-[var(--soft-glass-border-hover)]' : 'border-[var(--soft-glass-border)]'
+                    }`}
+                  >
+                    <svg className="block w-full h-full pointer-events-none" aria-hidden="true">
+                      <rect width="100%" height="100%" fill={`url(#hatch-${hatchId})`} />
+                    </svg>
+                  </motion.div>
+
                   {/* Filled value */}
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${item.pct}%` }}
                     transition={{ duration: 0.4, delay: idx * 0.02 + 0.02, ease: BAR_EASE }}
-                    className={`relative rounded-[10px] transition-colors ${
+                    className={`relative rounded-[10px] transition-colors duration-150 ${
                       active || item.highlight ? 'bg-accent' : 'bg-accent/80'
                     } flex items-start justify-center`}
                   >
                     {showValues && !isCompact && item.pct >= 14 && (
-                      <span className="pt-1.5 text-[10px] font-medium text-ink/70 tabular">
+                      <span className="pt-1.5 text-[10px] font-medium text-ink/75 tabular-nums">
                         {item.roundedPct}%
                       </span>
                     )}
                   </motion.div>
                 </div>
                 <span
-                  className={`h-[26px] pt-2 ${
+                  className={`h-[26px] pt-2 transition-colors duration-150 ${
                     isCompact ? 'text-[10.5px]' : 'text-[11.5px]'
-                  } truncate max-w-full ${active || item.highlight ? 'text-ink' : 'text-muted'}`}
+                  } truncate max-w-full ${active || item.highlight ? 'text-ink font-medium' : 'text-muted'}`}
                 >
                   {item.label}
                 </span>
@@ -221,11 +253,11 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
               {activeItem && anchor && (
                 <motion.div
                   key={`hatch-tip-${hover}`}
-                  initial={{ opacity: 0, y: anchor.flipBelow ? -4 : 4, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: anchor.flipBelow ? -4 : 4, scale: 0.96 }}
-                  transition={{ duration: 0.14, ease: BAR_EASE }}
-                  className="pointer-events-none fixed z-[110] whitespace-nowrap rounded-xl px-3 py-2 text-[11.5px] glass-popover border border-line text-ink shadow-pop"
+                  initial={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
+                  transition={{ duration: 0.13, ease: BAR_EASE }}
+                  className="pointer-events-none fixed z-[60] whitespace-nowrap rounded-xl px-3 py-2 text-[11.5px] glass-popover border text-ink"
                   style={{
                     left: clampedX,
                     top: anchor.y,
@@ -240,7 +272,9 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
                           <span className="inline-flex items-center gap-2">
                             <span
                               className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${
-                                d.swatch === 'hatch' ? 'opacity-75' : 'bg-accent'
+                                d.swatch === 'hatch'
+                                  ? 'border border-[var(--soft-glass-border)] opacity-85'
+                                  : 'bg-accent'
                               }`}
                               style={
                                 d.swatch === 'hatch'
@@ -253,15 +287,15 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
                             />
                             <span className="text-muted">{d.label}</span>
                           </span>
-                          <span className="font-medium tabular text-ink">{d.value}</span>
+                          <span className="font-medium tabular-nums text-ink">{d.value}</span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <span className="text-ink">{activeItem.ariaText}</span>
+                    <span className="text-ink tabular-nums">{activeItem.ariaText}</span>
                   )}
                   <span
-                    className={`absolute w-2.5 h-2.5 rotate-45 bg-card border-line ${
+                    className={`absolute w-2.5 h-2.5 rotate-45 bg-[rgb(var(--surface)/0.94)] border-[var(--soft-glass-border)] ${
                       anchor.flipBelow ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-r border-b'
                     }`}
                     style={{
