@@ -125,13 +125,13 @@ async fn find_or_create_folder(
         ])
         .send()
         .await
-        .map_err(|e| format!("Drive folder lookup network error: {}", e))?;
+        .map_err(|e| format!("Drive folder lookup network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Drive folder lookup read error: {}", e))?;
+        .map_err(|e| format!("Drive folder lookup read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
     }
@@ -157,13 +157,13 @@ async fn find_or_create_folder(
         .json(&meta)
         .send()
         .await
-        .map_err(|e| format!("Drive folder create network error: {}", e))?;
+        .map_err(|e| format!("Drive folder create network error: {}", e.without_url()))?;
 
     let create_status = create_resp.status();
     let create_body = create_resp
         .text()
         .await
-        .map_err(|e| format!("Drive folder create read error: {}", e))?;
+        .map_err(|e| format!("Drive folder create read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(create_status.as_u16(), &create_body, false) {
         return Err(err);
     }
@@ -210,13 +210,13 @@ async fn find_file_in_folder(
         ])
         .send()
         .await
-        .map_err(|e| format!("Drive file lookup network error: {}", e))?;
+        .map_err(|e| format!("Drive file lookup network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Drive file lookup read error: {}", e))?;
+        .map_err(|e| format!("Drive file lookup read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
     }
@@ -294,13 +294,13 @@ async fn upload_bytes_to_folder(
         .body(body)
         .send()
         .await
-        .map_err(|e| format!("Drive upload network error: {}", e))?;
+        .map_err(|e| format!("Drive upload network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let resp_body = resp
         .text()
         .await
-        .map_err(|e| format!("Drive upload read error: {}", e))?;
+        .map_err(|e| format!("Drive upload read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(status.as_u16(), &resp_body, false) {
         return Err(err);
     }
@@ -327,13 +327,13 @@ async fn download_bytes_by_id(
         .timeout(std::time::Duration::from_secs(120))
         .send()
         .await
-        .map_err(|e| format!("Drive download network error: {}", e))?;
+        .map_err(|e| format!("Drive download network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let bytes = resp
         .bytes()
         .await
-        .map_err(|e| format!("Drive download read error: {}", e))?;
+        .map_err(|e| format!("Drive download read error: {}", e.without_url()))?;
     if !status.is_success() {
         let err_body = String::from_utf8_lossy(&bytes);
         if let Some(err) = crate::map_http_status_error(status.as_u16(), &err_body, false) {
@@ -366,13 +366,13 @@ async fn list_files_in_folder_id(
         ])
         .send()
         .await
-        .map_err(|e| format!("Drive list network error: {}", e))?;
+        .map_err(|e| format!("Drive list network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Drive list read error: {}", e))?;
+        .map_err(|e| format!("Drive list read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
     }
@@ -402,7 +402,7 @@ async fn delete_file_by_id(
         .bearer_auth(token)
         .send()
         .await
-        .map_err(|e| format!("Drive delete network error: {}", e))?;
+        .map_err(|e| format!("Drive delete network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
@@ -493,8 +493,11 @@ pub async fn drive_upload_file(
     mime_type: Option<String>,
     encrypt: Option<bool>,
 ) -> Result<DriveFileMetadata, String> {
-    let raw = std::fs::read(&local_path)
-        .map_err(|e| format!("Failed to read local file for upload: {}", e))?;
+    let root = crate::attachments::attachments_root_dir(&app)?;
+    let path =
+        crate::attachments::ensure_path_inside_root(&root, std::path::Path::new(&local_path))?;
+    let raw =
+        std::fs::read(path).map_err(|e| format!("Failed to read local file for upload: {}", e))?;
     let (payload, was_encrypted) = encrypt_bytes_if_enabled(&app, &raw, encrypt)?;
     let effective_mime = if was_encrypted {
         "application/octet-stream".to_string()
@@ -526,18 +529,14 @@ pub async fn drive_download_file(
     dest_path: String,
     decrypt: Option<bool>,
 ) -> Result<String, String> {
+    let root = crate::attachments::attachments_root_dir(&app)?;
+    let dest = PathBuf::from(&dest_path);
+    crate::attachments::check_cache_destination(&root, &dest)?;
     let token = get_valid_google_access_token(&app).await?;
     let client = crate::shared_http_client()?;
     let raw = download_bytes_by_id(client, &token, &file_id).await?;
     let plain = decrypt_bytes_if_needed(&app, &raw, decrypt)?;
 
-    let dest = PathBuf::from(&dest_path);
-    if let Some(parent) = dest.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create destination directory: {}", e))?;
-        }
-    }
     std::fs::write(&dest, &plain).map_err(|e| format!("Failed to write downloaded file: {}", e))?;
     Ok(dest.to_string_lossy().to_string())
 }
