@@ -1,0 +1,100 @@
+﻿.spending-category-widget {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.spending-category-widget .spending-layout {
+  display: grid;
+  grid-template-columns: min(39%, 172px) minmax(0, 1fr);
+  align-items: center;
+  justify-content: center;
+  gap: 3%;
+  min-height: 100%;
+  max-width: 560px;
+  margin: auto;
+}
+.spending-category-widget .spending-ring {
+  position: relative;
+  container-type: inline-size;
+}
+.spending-category-widget svg {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+.spending-category-widget .spending-ring div {
+  position: absolute;
+  inset: 0 16%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  font-size: clamp(10px, 9cqi, 13px);
+  line-height: 1.25;
+}
+.spending-category-widget strong {
+  font-size: 16cqi;
+  font-weight: 600;
+}
+.spending-category-widget .spending-ring span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.spending-category-widget .spending-legend {
+  max-height: 220px;
+  overflow-y: auto;
+}
+.spending-category-widget button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) fit-content(59%);
+  gap: 6px;
+  padding: 7px;
+  align-items: center;
+  text-align: left;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.spending-category-widget button[data-child='true'] {
+  padding-left: 16px;
+}
+.spending-category-widget button[data-active='true'] {
+  background: rgb(var(--ink) / 0.1);
+}
+.spending-category-widget button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.spending-category-widget i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+@container (max-width: 330px) {
+  .spending-category-widget button {
+    grid-template-columns: 8px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .spending-category-widget button span:nth-child(3) {
+    grid-column: 2;
+  }
+}
+@container (max-width: 249px) {
+  .spending-category-widget .spending-layout {
+    grid-template-columns: 100%;
+    gap: 8px;
+  }
+  .spending-category-widget .spending-ring {
+    width: min(135px, 100%);
+    margin: auto;
+  }
+}
