@@ -1,0 +1,7 @@
+@font-face {
+  font-family: 'Manrope Cyrillic';
+  src: url('/fonts/manrope/files/manrope-cyrillic-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491;
+}

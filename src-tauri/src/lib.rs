@@ -737,61 +737,98 @@ async fn profile_migrations(path: &Path) -> Result<Vec<Migration>, sqlx::Error> 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![
-            runtime_probe,
-            notifications::reminder_failures,
+    let context = tauri::generate_context!();
+    let identifier = &context.config().identifier;
+    let preview = identifier.starts_with("com.lifeos.preview.");
+    if preview || std::env::var_os("TAURIOS_PREVIEW").is_some() {
+        // Reject stale or mismatched binaries before Tauri creates any windows or files.
+        assert!(preview && std::env::var("TAURIOS_PREVIEW").as_ref() == Ok(identifier));
+        let suffix = identifier.strip_prefix("com.lifeos.preview.").unwrap();
+        assert!(suffix.len() == 32 && suffix.bytes().all(|b| b.is_ascii_hexdigit()));
+        let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA");
+        let webview = Path::new(&local).join(identifier).join("WebView");
+        assert_eq!(
+            std::env::var_os("WEBVIEW2_USER_DATA_FOLDER"),
+            Some(webview.into_os_string())
+        );
+    }
+
+    let builder = tauri::Builder::default();
+    let builder = if preview {
+        builder.invoke_handler(tauri::generate_handler![
             get_db_path,
-            backup_database,
-            monobank_get,
-            privatbank_get,
-            custom_bank_ping,
-            fetch_exchange_rates,
-            telegram_api_get,
-            gmail_fetch_feed,
-            messenger_http_get,
-            messenger_http_request,
-            messenger_fetch_qr,
-            secure_store::secret_set,
-            secure_store::secret_get,
-            secure_store::secret_delete,
-            secure_store::secrets_status,
-            oauth::google_oauth_start,
-            oauth::google_oauth_cancel,
-            oauth::google_oauth_status,
-            oauth::google_oauth_disconnect,
-            oauth::gmail_oauth_start,
-            oauth::gmail_oauth_cancel,
-            oauth::gmail_oauth_sync,
-            crypto::drive_encryption_status,
-            crypto::drive_encryption_set_passphrase,
-            crypto::drive_encryption_disable,
-            google_drive::drive_ensure_structure,
-            google_drive::drive_list_files,
-            google_drive::drive_upload_text,
-            google_drive::drive_download_text,
-            google_drive::drive_upload_file,
-            google_drive::drive_download_file,
-            google_drive::drive_delete_file,
-            google_drive::drive_create_db_backup,
-            google_drive::drive_restore_db_backup,
-            attachments::attachment_save_from_path,
-            attachments::attachment_save_bytes,
-            attachments::attachment_read_base64,
-            attachments::attachment_open_external,
-            attachments::attachment_delete_local
+            notifications::reminder_failures
         ])
-        .setup(|app| {
+    } else {
+        builder
+            .plugin(tauri_plugin_notification::init())
+            .plugin(tauri_plugin_dialog::init())
+            .plugin(tauri_plugin_fs::init())
+            .invoke_handler(tauri::generate_handler![
+                runtime_probe,
+                notifications::reminder_failures,
+                get_db_path,
+                backup_database,
+                monobank_get,
+                privatbank_get,
+                custom_bank_ping,
+                fetch_exchange_rates,
+                telegram_api_get,
+                gmail_fetch_feed,
+                messenger_http_get,
+                messenger_http_request,
+                messenger_fetch_qr,
+                secure_store::secret_set,
+                secure_store::secret_get,
+                secure_store::secret_delete,
+                secure_store::secrets_status,
+                oauth::google_oauth_start,
+                oauth::google_oauth_cancel,
+                oauth::google_oauth_status,
+                oauth::google_oauth_disconnect,
+                oauth::gmail_oauth_start,
+                oauth::gmail_oauth_cancel,
+                oauth::gmail_oauth_sync,
+                crypto::drive_encryption_status,
+                crypto::drive_encryption_set_passphrase,
+                crypto::drive_encryption_disable,
+                google_drive::drive_ensure_structure,
+                google_drive::drive_list_files,
+                google_drive::drive_upload_text,
+                google_drive::drive_download_text,
+                google_drive::drive_upload_file,
+                google_drive::drive_download_file,
+                google_drive::drive_delete_file,
+                google_drive::drive_create_db_backup,
+                google_drive::drive_restore_db_backup,
+                attachments::attachment_save_from_path,
+                attachments::attachment_save_bytes,
+                attachments::attachment_read_base64,
+                attachments::attachment_open_external,
+                attachments::attachment_delete_local
+            ])
+    };
+    builder
+        .setup(move |app| {
             let path = app.path().app_config_dir()?.join("life_organizer.db");
-            let migrations = tauri::async_runtime::block_on(profile_migrations(&path))?;
+            let mut migrations = tauri::async_runtime::block_on(profile_migrations(&path))?;
+            if preview {
+                migrations.push(Migration {
+                    version: 10000,
+                    description: "temporary_preview",
+                    sql: include_str!("../../scripts/preview.sql"),
+                    kind: MigrationKind::Up,
+                });
+            }
             app.handle().plugin(
                 tauri_plugin_sql::Builder::default()
                     .add_migrations(DB_NAME, migrations)
                     .build(),
             )?;
+
+            if preview {
+                return Ok(());
+            }
 
             // System tray setup so reminders continue firing in the background
             let show_item = MenuItem::with_id(app, "show", "Открыть TauriOS", true, None::<&str>)?;
@@ -841,14 +878,17 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
+            if preview {
+                return;
+            }
             // Minimize to tray instead of closing so background Windows notifications keep running
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
                 api.prevent_close();
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

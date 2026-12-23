@@ -1,3 +1,4 @@
+import { compare, contrast } from './visual.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,7 +27,20 @@ const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge',
   timeout: 20000,
 });
-const page = await browser.newPage({ viewport: { width: 1440, height: 880 }, reducedMotion: 'reduce' });
+const page = await browser.newPage({
+  timezoneId: 'UTC',
+  locale: 'en-US',
+  serviceWorkers: 'block',
+  viewport: { width: 1440, height: 880 },
+  reducedMotion: 'reduce',
+});
+await page.clock.setFixedTime(new Date('2026-06-17T12:00:00Z'));
+await page.route('**/*', (route) =>
+  new URL(route.request().url()).origin ===
+  new URL(process.env.LIFEOS_TEST_URL ?? 'http://127.0.0.1:1420').origin
+    ? route.continue()
+    : route.abort()
+);
 page.setDefaultTimeout(15000);
 const failures = [];
 page.on('pageerror', (error) => failures.push(error.message));
@@ -40,7 +54,7 @@ await page.exposeFunction('__testInvoke', (command, args = {}) => {
   if (command === 'secret_set' || command === 'secret_delete') return true;
   if (command === 'secrets_status') return {};
   if (command === 'fetch_exchange_rates')
-    return { base: 'UAH', rates: { UAH: 1, USD: 41.5, EUR: 45.0 }, updatedAt: new Date().toISOString() };
+    return JSON.stringify({ source: 'NBU', data: [{ cc: 'USD', rate: 41.5 }, { cc: 'EUR', rate: 45 }] });
   if (command.startsWith('plugin:window|')) return;
   if (command === 'plugin:sql|select' || command === 'plugin:sql|execute') {
     const values = Object.fromEntries((args.values ?? []).map((value, i) => [`$${i + 1}`, value]));
@@ -75,7 +89,12 @@ async function navigate(name) {
 async function inspect(label, overview = false) {
   if (overview) await page.locator('.sky-charts .recharts-wrapper > svg').nth(1).waitFor();
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: resolve(output, label + '.png'), animations: 'disabled' });
+  await page.mouse.move(0, 0);
+  const screenshot = await page.screenshot({ path: resolve(output, label + '.png'), animations: 'disabled' });
+  if (['overview-dark', 'overview-light', 'overview-390'].includes(label) || label.includes('-scale-')) {
+    compare(label, screenshot, output, failures);
+    await contrast(page, label, failures);
+  }
   const issues = await page.evaluate((overview) => {
     const errors = [];
     const rect = (el) => el.getBoundingClientRect();
@@ -181,6 +200,34 @@ try {
     await page.reload();
     await page.locator('.lifeos-shell[data-scene="' + preset + '"]').waitFor();
     await inspect('overview-' + preset, true);
+  }
+  const session = await page.context().newCDPSession(page);
+  for (const [locale, action, hint] of [
+    ['ru', 'Новая задача', 'Добавить в план на сегодня'],
+    ['uk', 'Нове завдання', 'Додати в план на сьогодні'],
+  ]) {
+    await page.evaluate((locale) => localStorage.setItem('lifeos_locale', locale), locale);
+    for (const scale of [1.25, 1.5]) {
+      const label = locale + '-scale-' + scale * 100;
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: Math.round(1440 / scale),
+        height: Math.round(900 / scale),
+        deviceScaleFactor: scale,
+        mobile: false,
+      });
+      await page.reload();
+      await button(action).first().waitFor();
+      assert.equal(await page.evaluate(() => devicePixelRatio), scale);
+      const longLabel = page.getByText(hint, { exact: true });
+      await longLabel.waitFor();
+      if (
+        await longLabel.evaluate(
+          (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+        )
+      )
+        failures.push(label + ' clipped ' + hint);
+      await inspect(label, true);
+    }
   }
   assert.deepEqual(failures, []);
   console.log('UI checks passed. Screenshots:', output);

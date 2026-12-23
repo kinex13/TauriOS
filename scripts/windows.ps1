@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $env:PATH="$env:USERPROFILE\.cargo\bin;$env:PATH"
 $id="com.lifeos.smoke.$([guid]::NewGuid().ToString('N'))"
+$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:LOCALAPPDATA "$id\WebView"
 $env:VITE_RUNTIME_PROBE=$id
 $env:TAURI_CONFIG=(@{identifier=$id;build=@{frontendDist="../dist/runtime"}} | ConvertTo-Json -Compress)
 $dirs=@($env:APPDATA,$env:LOCALAPPDATA) | ForEach-Object { Join-Path $_ $id }

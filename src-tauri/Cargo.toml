@@ -44,3 +44,6 @@ required-features = ["live"]
 [profile.smoke]
 inherits = "dev"
 debug = 0
+
+[profile.preview]
+inherits = "smoke"

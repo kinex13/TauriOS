@@ -1,0 +1,85 @@
+import { PNG } from 'pngjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const snapshots = resolve('tests/baselines');
+export function compare(label, buffer, output, failures) {
+  const path = resolve(snapshots, label + '.png');
+  if (process.argv.includes('--update-snapshots') && !process.env.CI) {
+    mkdirSync(snapshots, { recursive: true });
+    writeFileSync(path, buffer);
+    return;
+  }
+  if (!existsSync(path)) {
+    failures.push(label + ' missing baseline');
+    return;
+  }
+  const expectedBytes = readFileSync(path);
+  if (expectedBytes.equals(buffer)) return;
+  const expected = PNG.sync.read(expectedBytes);
+  const actual = PNG.sync.read(buffer);
+  const { width, height } = actual;
+  const saveExpected = () => writeFileSync(resolve(output, label + '-expected.png'), expectedBytes);
+  if (width !== expected.width || height !== expected.height) {
+    saveExpected();
+    failures.push(label + ' dimensions changed');
+    return;
+  }
+  const diff = new PNG({ width, height });
+  let changed = 0;
+  for (let i = 0; i < actual.data.length; i += 4) {
+    let delta = 0;
+    for (let c = 0; c < 3; c++) delta = Math.max(delta, Math.abs(actual.data[i + c] - expected.data[i + c]));
+    if (delta > 32) {
+      changed++;
+      diff.data[i] = diff.data[i + 3] = 255;
+    }
+  }
+  // Allow minor Edge rasterization differences across Windows builds.
+  if (changed > width * height * 0.005) {
+    saveExpected();
+    writeFileSync(resolve(output, label + '-diff.png'), PNG.sync.write(diff));
+    failures.push(label + ' changed ' + ((100 * changed) / (width * height)).toFixed(2) + '% of pixels');
+  }
+}
+
+function luminance(rgb) {
+  return rgb.reduce((sum, value, i) => {
+    const v = value / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+}
+
+// Sample painted backgrounds, including glass surfaces over the scene.
+export async function contrast(page, label, failures) {
+  const selector = 'main h1, main h2, .sky-intro p, .sky-dashboard button span.text-muted';
+  const samples = await page.locator(selector).evaluateAll((nodes) =>
+    nodes.flatMap((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      const size = parseFloat(style.fontSize);
+      const minimum = size >= 24 || (size >= 18.67 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
+      const [r, g, b, a = 1] = style.color.match(/[\d.]+/g).map(Number);
+      const cy = Math.floor(y + height / 2);
+      if (!width || cy < 0 || cy >= innerHeight) return [];
+      return [{ text: node.innerText, rgb: [r, g, b], a, minimum, cy, cx: Math.floor(x + width / 2) }];
+    })
+  );
+  if (samples.length < 2) failures.push(label + ' insufficient visible headings');
+  const bg = PNG.sync.read(
+    await page.screenshot({
+      animations: 'disabled',
+      scale: 'css',
+      style: selector + ' {visibility:hidden!important}',
+    })
+  );
+  for (const { text, rgb, a, minimum, cx, cy } of samples) {
+    const i = 4 * (cy * bg.width + cx);
+    const pixels = Array.from(bg.data.subarray(i, i + 3));
+    const back = luminance(pixels);
+    const front = luminance(rgb.map((v, c) => v * a + pixels[c] * (1 - a)));
+    const ratio = (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05);
+    if (ratio < minimum)
+      failures.push(label + ' ' + text + ' contrast ' + ratio.toFixed(2) + ' below ' + minimum);
+  }
+}
