@@ -6,7 +6,8 @@ import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { useIntegrations, usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
 import { BentoCard, CardHeader } from '../../components/bento/BentoCard';
-import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
+import { GlobalSearch } from '../../app/components/GlobalSearch';
+import { LineChart, Line, Tooltip, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { accountRepository } from '../../repositories/AccountRepository';
 import { noteRepository } from '../../repositories/NoteRepository';
 import { taskRepository } from '../../repositories/TaskRepository';
@@ -18,11 +19,47 @@ import { AccountWithBalance } from '../../types/finance';
 import { NoteItem } from '../../types/notes';
 import { TaskPriority, TaskWithDetails } from '../../types/tasks';
 import { NotificationsCard } from './components/NotificationsCard';
-import { Period, PeriodSelect, QuickAction, StatCard, UsageRow } from './components/OverviewPrimitives';
+import { Period, PeriodSelect, QuickAction, UsageRow } from './components/OverviewPrimitives';
 import { TaskComposerDialog } from './components/TaskComposerDialog';
 import { TodayTasksCard } from './components/TodayTasksCard';
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
+function Dial({ pct }: { pct: number | null }) {
+  const amount = Math.min(100, Math.max(0, pct ?? 0));
+  return (
+    <span className="dial">
+      <svg viewBox="0 0 240 124" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M6 123a114 114 0 0 1 228 0" opacity=".23" strokeWidth="3" />
+        <path
+          d="M13 123a107 107 0 0 1 214 0"
+          opacity=".29"
+          strokeWidth="5"
+          pathLength="500"
+          strokeDasharray=".8 4.2"
+        />
+        <path
+          d="M6 123a114 114 0 0 1 228 0"
+          strokeWidth="3"
+          pathLength="100"
+          strokeDasharray={amount + ' 100'}
+          style={{ transition: 'stroke-dasharray .45s' }}
+        />
+        {pct !== null && (
+          <path transform={'rotate(' + amount * 1.8 + ' 120 123)'} d="M1 123h18" strokeWidth="1.5" />
+        )}
+      </svg>
+      <span>
+        {pct === null ? (
+          '—'
+        ) : (
+          <>
+            {pct}
+            <small>%</small>
+          </>
+        )}
+      </span>
+    </span>
+  );
+}
 
 export const OverviewBentoPage: React.FC = () => {
   const { locale, displayCurrency, fxRates } = usePreferences();
@@ -89,8 +126,8 @@ export const OverviewBentoPage: React.FC = () => {
   const days = period === '7d' ? 7 : 28;
   const periodStart = format(subDays(new Date(), days - 1), 'yyyy-MM-dd');
   const periodTasks = useMemo(
-    () => tasks.filter((x) => x.scheduled_date >= periodStart),
-    [tasks, periodStart]
+    () => tasks.filter((x) => x.scheduled_date >= periodStart && x.scheduled_date <= todayStr),
+    [tasks, periodStart, todayStr]
   );
   const todayTasks = useMemo(() => tasks.filter((x) => x.scheduled_date === todayStr), [tasks, todayStr]);
 
@@ -142,22 +179,14 @@ export const OverviewBentoPage: React.FC = () => {
         });
       }
     }
-    const max = Math.max(4, ...buckets.map((b) => b.total));
-    const step = Math.ceil(max / 4);
-    const top = step * 4;
-    const items: HatchedBarItem[] = buckets.map((b, i) => ({
-      label: b.label,
-      percent: (b.done / top) * 100,
-      cap: (b.total / top) * 100,
-      highlight: i === buckets.length - 1,
-      tooltip: `${b.range}: ${b.done}/${b.total}`,
-      details: [
-        { label: t('Completed tasks', 'Выполнено', 'Виконано'), value: b.done, swatch: 'accent' },
-        { label: t('Planned', 'Запланировано', 'Заплановано'), value: b.total, swatch: 'hatch' },
-      ],
-    }));
-    return { items, ticks: [0, step, step * 2, step * 3, top] };
-  }, [tasks, period, dfLocale, t]);
+    let done = 0,
+      total = 0;
+    return buckets.map((b) => {
+      done += b.done;
+      total += b.total;
+      return { ...b, rate: total ? Math.round((100 * done) / total) : 0 };
+    });
+  }, [tasks, period, dfLocale]);
 
   const distribution = useMemo(() => {
     const map = new Map<string, { name: string; color: string; count: number }>();
@@ -367,62 +396,181 @@ export const OverviewBentoPage: React.FC = () => {
   }
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-6 xl:grid-cols-12 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-6 xl:grid-cols-12 gap-3">
       {error && (
         <p role="alert" className="col-span-full text-sm text-danger">
           {error}
         </p>
       )}
 
-      {/* ── KPI row ── */}
-      <div className="col-span-1 md:col-span-3 xl:col-span-3">
-        <StatCard
-          title={t('Total Tasks', 'Всего задач', 'Всього завдань')}
-          value={pad2(totalPeriod)}
-          caption={
-            period === '7d'
-              ? t('Scheduled in the last 7 days', 'За последние 7 дней', 'За останні 7 днів')
-              : t('Scheduled in the last 4 weeks', 'За последние 4 недели', 'За останні 4 тижні')
-          }
-          onClick={() => navigate('tasks')}
-        />
+      <div className="sky-dashboard col-span-full">
+        <div className="sky-intro">
+          <p>{format(new Date(), 'EEEE, d MMMM', { locale: dfLocale })}</p>
+          <h1>
+            {t('Daily', 'Обзор', 'Огляд')} <br />
+            {t('Overview', 'дня', 'дня')}
+          </h1>
+          <div className="flex gap-2 items-center">
+            <GlobalSearch />
+            <button
+              className="sky-add"
+              onClick={() => setComposerOpen(true)}
+              aria-label={t('New task', 'Новая задача', 'Нове завдання')}
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="sky-meters">
+          {[modules[0], modules[1], modules[3]].map((m, i) => {
+            const Icon = [ListChecks, Wallet, FileText][i];
+            return (
+              <button
+                key={m.key}
+                onClick={i === 1 && !budget.limit ? () => navigate('settings') : m.go}
+                className="bento-card sky-meter"
+              >
+                <span className="flex items-center gap-2">
+                  <Icon size={16} />
+                  {m.name}
+                  <span className="sky-arrow">
+                    <ArrowUpRight size={15} />
+                  </span>
+                </span>
+                <span className="sky-caption">
+                  <i style={{ background: m.ok ? '#c1ffa0' : '#ffc3c4' }} />
+                  {i === 0
+                    ? todayDone + ' / ' + todayTasks.length + ' · ' + m.sub
+                    : i === 2
+                      ? notesThisWeek +
+                        ' / ' +
+                        notes.length +
+                        ' · ' +
+                        t('This week', 'За неделю', 'За тиждень')
+                      : m.sub}
+                </span>
+                <Dial pct={i === 1 && !budget.limit ? null : m.pct} />
+              </button>
+            );
+          })}
+        </div>
+        <div className="sky-actions">
+          <button className="sky-balance" onClick={() => navigate('banking')}>
+            <span>
+              {t('Total Balance', 'Общий баланс', 'Загальний баланс')} · {displayCurrency}
+            </span>
+            <span className="sky-arrow">
+              <ArrowUpRight size={15} />
+            </span>
+            <strong>{fmtMoney(balance, 2)}</strong>
+          </button>
+          {/* ── Quick actions ── */}
+          <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-3">
+            <CardHeader title={t('Quick Action', 'Быстрые действия', 'Швидкі дії')} />
+            <QuickAction
+              icon={<Plus className="w-4 h-4" strokeWidth={1.75} />}
+              title={t('Create New Task', 'Новая задача', 'Нове завдання')}
+              hint={t("Add to today's plan", 'Добавить в план на сегодня', 'Додати в план на сьогодні')}
+              onClick={() => setComposerOpen(true)}
+            />
+            <QuickAction
+              icon={<Wallet className="w-4 h-4" strokeWidth={1.75} />}
+              title={t('Add Expense', 'Добавить расход', 'Додати витрату')}
+              hint={t('Log spending or income', 'Записать трату или доход', 'Записати витрату чи дохід')}
+              onClick={openQuickExpense}
+            />
+          </BentoCard>
+        </div>
+        <div className="sky-charts">
+          {[false, true].map((rate) => (
+            <BentoCard key={String(rate)} className="p-5 flex flex-col gap-4 min-w-0">
+              <CardHeader
+                title={
+                  rate
+                    ? t('Completion rate', 'Выполнение', 'Виконання')
+                    : t('Tasks Activity', 'Активность задач', 'Активність завдань')
+                }
+                action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
+              />
+              <div>
+                <div className="text-muted text-xs">
+                  {rate
+                    ? t('Cumulative', 'Нарастающим итогом', 'Наростаючим підсумком')
+                    : t('Completed / planned', 'Готово / запланировано', 'Готово / заплановано')}
+                </div>
+                <div className="text-[34px]">
+                  {rate ? (
+                    completionRate + '%'
+                  ) : (
+                    <>
+                      {counts.done}
+                      <span className="opacity-60"> / {totalPeriod}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <WidgetErrorBoundary>
+                <div className="h-36">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={activity} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
+                      <XAxis
+                        dataKey="label"
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={11}
+                        stroke="rgb(var(--muted))"
+                      />
+                      <YAxis
+                        width={34}
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={11}
+                        allowDecimals={false}
+                        domain={[0, rate ? 100 : Math.max(4, ...activity.map((b) => b.total))]}
+                        unit={rate ? '%' : ''}
+                        stroke="rgb(var(--muted))"
+                      />
+                      <Tooltip
+                        labelFormatter={(_, p) => p[0]?.payload.range}
+                        contentStyle={{ background: 'rgb(var(--card))', border: 'none', borderRadius: 14 }}
+                      />
+                      {!rate && (
+                        <Line
+                          isAnimationActive={false}
+                          dataKey="total"
+                          name={t('Planned', 'В плане', 'У плані')}
+                          type="monotone"
+                          stroke="#fff9a9"
+                          strokeOpacity={0.65}
+                          dot={false}
+                        />
+                      )}
+                      <Line
+                        isAnimationActive={false}
+                        dataKey={rate ? 'rate' : 'done'}
+                        unit={rate ? '%' : ''}
+                        name={rate ? t('Completion', 'Выполнение', 'Виконання') : segments[0].label}
+                        type="monotone"
+                        stroke="white"
+                        strokeWidth={2.6}
+                        dot={{ r: 2, fill: 'white' }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </WidgetErrorBoundary>
+              <div className="flex justify-between gap-2 mt-auto">
+                {segments.slice(rate ? 2 : 0, rate ? 4 : 2).map((v) => (
+                  <span key={v.key} className="text-xs">
+                    <i style={{ background: v.color }} />
+                    {v.count} · {v.label}
+                  </span>
+                ))}
+              </div>
+            </BentoCard>
+          ))}
+        </div>
       </div>
-      <div className="col-span-1 md:col-span-3 xl:col-span-3">
-        <StatCard
-          title={t('Completed Tasks', 'Выполнено', 'Виконано')}
-          value={pad2(counts.done)}
-          caption={t('Successfully done', 'Успешно завершено', 'Успішно завершено')}
-          onClick={() => navigate('tasks')}
-        />
-      </div>
-      <div className="col-span-1 md:col-span-3 xl:col-span-3">
-        <StatCard
-          title={t('Notes', 'Заметки', 'Нотатки')}
-          value={pad2(notes.length)}
-          caption={t('In your notebooks', 'В ваших блокнотах', 'У ваших нотатниках')}
-          onClick={() => navigate('notes')}
-        />
-      </div>
-      <div className="col-span-1 md:col-span-3 xl:col-span-3">
-        <StatCard
-          title={t('Total Balance', 'Общий баланс', 'Загальний баланс')}
-          value={fmtMoney(balance, 2)}
-          caption={`${displayCurrency} · ${t(`${accounts.length} accounts`, `счетов: ${accounts.length}`, `рахунків: ${accounts.length}`)}`}
-          onClick={() => navigate('banking')}
-        />
-      </div>
-
-      {/* ── Tasks activity ── */}
-      <BentoCard className="col-span-2 md:col-span-6 xl:col-span-4 p-5 md:p-6 flex flex-col gap-5">
-        <CardHeader
-          title={t('Tasks Activity', 'Активность задач', 'Активність завдань')}
-          action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
-        />
-        <WidgetErrorBoundary>
-          <HatchedBarChart items={activity.items} ticks={activity.ticks} height={176} />
-        </WidgetErrorBoundary>
-      </BentoCard>
-
       {/* ── Module status ── */}
       <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-3">
         <CardHeader
@@ -459,23 +607,6 @@ export const OverviewBentoPage: React.FC = () => {
             </button>
           ))}
         </div>
-      </BentoCard>
-
-      {/* ── Quick actions ── */}
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 md:p-6 flex flex-col gap-3">
-        <CardHeader title={t('Quick Action', 'Быстрые действия', 'Швидкі дії')} />
-        <QuickAction
-          icon={<Plus className="w-4 h-4" strokeWidth={1.75} />}
-          title={t('Create New Task', 'Новая задача', 'Нове завдання')}
-          hint={t("Add to today's plan", 'Добавить в план на сегодня', 'Додати в план на сьогодні')}
-          onClick={() => setComposerOpen(true)}
-        />
-        <QuickAction
-          icon={<Wallet className="w-4 h-4" strokeWidth={1.75} />}
-          title={t('Add Expense', 'Добавить расход', 'Додати витрату')}
-          hint={t('Log spending or income', 'Записать трату или доход', 'Записати витрату чи дохід')}
-          onClick={openQuickExpense}
-        />
       </BentoCard>
 
       {/* ── Distribution ── */}

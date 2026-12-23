@@ -1,7 +1,7 @@
 import React from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { format } from 'date-fns';
-import { motion } from 'framer-motion';
+
 import { LoaderCircle, Minus, Square, X } from 'lucide-react';
 import { WorkspaceBackdrop } from '../components/layout/WorkspaceBackdrop';
 import { ToastHost } from '../components/ui/ToastHost';
@@ -72,6 +72,7 @@ export const Layout: React.FC<LayoutProps> = ({
 }) => {
   const locale = useUIStore((s) => s.locale);
   const rawUserName = useUIStore((s) => s.userName);
+  const scene = useUIStore((s) => s.backdrop.preset);
   const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
   const openBanksSettings = useUIStore((s) => s.openBanksSettings);
   const globalSyncStatus = useUIStore((s) => s.globalSyncStatus);
@@ -125,22 +126,24 @@ export const Layout: React.FC<LayoutProps> = ({
           : tr(locale, 'SQLite Local', 'SQLite локально', 'SQLite локально');
 
   return (
-    <div className="lifeos-shell relative h-screen w-screen overflow-hidden bg-canvas text-ink flex">
+    <div data-scene={scene} className="lifeos-shell relative isolate h-full w-full bg-canvas text-ink flex">
       <WorkspaceBackdrop />
       <ToastHost />
       <a href="#main-content" className="skip-to-content">
         {tr(locale, 'Skip to content', 'К содержимому', 'До вмісту')}
       </a>
 
-      <NavigationRail
-        activeSection={activeSection}
-        onNavigate={onNavigate}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-      />
+      {!autoHide && (
+        <NavigationRail
+          activeSection={activeSection}
+          onNavigate={onNavigate}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+        />
+      )}
 
       {/* Main column */}
-      <div className={`relative z-10 flex-1 min-w-0 flex flex-col ${autoHide ? 'md:pl-[44px]' : ''}`}>
+      <div className="sky-window relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Invisible drag strip with window controls */}
         <div data-tauri-drag-region className="titlebar-drag h-7 shrink-0 flex items-center justify-end pr-2">
           {isTauriRuntime() && (
@@ -174,48 +177,18 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
 
         <div className="workspace-scroll relative flex-1 overflow-y-auto">
-          <div className="max-w-[1480px] mx-auto px-5 md:px-7 pb-6">
-            {/* Single compact unified header */}
-            <header className="flex flex-wrap md:flex-nowrap items-center gap-3 pt-0.5 pb-4">
-              <motion.div
-                key={activeSection + locale}
-                initial={{ opacity: 0, y: 3 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="min-w-0 shrink-0 flex flex-col"
-              >
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-[20px] md:text-[22px] font-medium tracking-[-0.015em] leading-tight truncate">
-                    {title}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={openBanksSettings}
-                    title={syncStatusTooltip}
-                    aria-label={syncStatusTooltip}
-                    className="glass-bar hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium text-accent-ink hover:border-accent-ink/50 transition-colors"
-                  >
-                    {anySyncing ? (
-                      <LoaderCircle className="w-3 h-3 text-accent-ink animate-spin" />
-                    ) : (
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${hasSyncError ? 'bg-warn' : 'bg-accent-ink'}`}
-                      />
-                    )}
-                    {anySyncing
-                      ? tr(locale, 'Syncing…', 'Обновление…', 'Оновлення…')
-                      : hasSyncError
-                        ? `${statusBadgeText} · ${tr(locale, 'Error', 'Ошибка', 'Помилка')}`
-                        : statusBadgeText}
-                  </button>
-                </div>
-                <p className="hidden xl:block text-[12px] text-muted truncate mt-0.5">{subtitle}</p>
-              </motion.div>
-
-              <div className="flex-1 flex justify-center min-w-[180px]">
-                <GlobalSearch />
-              </div>
-
+          <div className="sky-content max-w-[1480px] mx-auto px-5 md:px-7 pb-6">
+            <header className="sky-header">
+              {autoHide ? (
+                <NavigationRail
+                  activeSection={activeSection}
+                  onNavigate={onNavigate}
+                  theme={theme}
+                  onToggleTheme={onToggleTheme}
+                />
+              ) : (
+                <strong className="mr-auto">TauriOS</strong>
+              )}
               <div className="ml-auto shrink-0 flex items-center gap-2 titlebar-no-drag">
                 <RemindersPopover onNavigateTasks={() => onNavigate('tasks')} />
 
@@ -239,7 +212,37 @@ export const Layout: React.FC<LayoutProps> = ({
                 </button>
               </div>
             </header>
-
+            <div className="sky-status">
+              <button
+                type="button"
+                onClick={openBanksSettings}
+                title={syncStatusTooltip}
+                aria-label={syncStatusTooltip}
+                className="glass-bar hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium text-accent-ink hover:border-accent-ink/50 transition-colors"
+              >
+                {anySyncing ? (
+                  <LoaderCircle className="w-3 h-3 text-accent-ink animate-spin" />
+                ) : (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${hasSyncError ? 'bg-warn' : 'bg-accent-ink'}`}
+                  />
+                )}
+                {anySyncing
+                  ? tr(locale, 'Syncing…', 'Обновление…', 'Оновлення…')
+                  : hasSyncError
+                    ? `${statusBadgeText} · ${tr(locale, 'Error', 'Ошибка', 'Помилка')}`
+                    : statusBadgeText}
+              </button>
+            </div>
+            {activeSection !== 'overview' && (
+              <div className="flex items-center justify-between gap-4 mb-5">
+                <div>
+                  <h1 className="text-3xl">{title}</h1>
+                  <p className="text-sm text-muted">{subtitle}</p>
+                </div>
+                <GlobalSearch />
+              </div>
+            )}
             <main id="main-content" tabIndex={-1} className="outline-none">
               {children}
             </main>

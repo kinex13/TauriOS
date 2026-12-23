@@ -40,12 +40,16 @@ export const WorkspaceBackdrop: React.FC = memo(() => {
     >
       <div
         className="absolute inset-0"
+        data-scene={preset}
         style={{
           ...bgStyle,
           transform: blur > 0 ? 'scale(1.04) translateZ(0)' : 'translateZ(0)',
           filter: blur > 0 ? `blur(${Math.min(16, blur)}px)` : undefined,
         }}
       />
+      {(preset === 'dusk' || preset === 'sunset' || preset === 'night') && (
+        <div className="sky-tint absolute inset-0" />
+      )}
       <div className="absolute inset-0" style={{ backgroundColor: scrimColor }} />
     </div>
   );

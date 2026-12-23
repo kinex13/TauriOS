@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useId, useRef, useState } from 'react';
+import React, { memo, useId } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
@@ -71,9 +71,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
     const locale = useUIStore((s) => s.locale);
     const autoHide = useUIStore((s) => s.backdrop.autoHideRail);
     const hotkeys = useUIStore((s) => s.hotkeys);
-    const [railExpanded, setRailExpanded] = useState(false);
-    const leaveTimerRef = useRef<number | null>(null);
-    const isExpanded = autoHide && railExpanded;
+    const isExpanded = autoHide;
     const mainNav = NAV_ITEMS.filter((n) => n.id !== 'settings');
 
     const label = (id: NavSection) => {
@@ -81,28 +79,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
       if (locale === 'ru') return item.labelRu;
       if (locale === 'uk') return item.labelUk;
       return item.labelEn;
-    };
-
-    useEffect(() => {
-      return () => {
-        if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
-      };
-    }, []);
-
-    const openRail = () => {
-      if (leaveTimerRef.current !== null) {
-        window.clearTimeout(leaveTimerRef.current);
-        leaveTimerRef.current = null;
-      }
-      if (autoHide) setRailExpanded(true);
-    };
-
-    const scheduleCloseRail = () => {
-      if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = window.setTimeout(() => {
-        setRailExpanded(false);
-        leaveTimerRef.current = null;
-      }, 130);
     };
 
     const railButton = (id: NavSection) => {
@@ -137,29 +113,11 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
     };
 
     const railClasses = autoHide
-      ? `app-rail glass-bar relative z-30 shrink-0 flex flex-col transition-[width,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] md:absolute md:left-0 md:top-1/2 md:-translate-y-1/2 md:h-auto md:max-h-[calc(100dvh-48px)] md:overflow-y-auto md:rounded-r-2xl md:border md:border-l-0 ${
-          isExpanded
-            ? 'md:w-[168px] lg:w-[176px] md:translate-x-0 md:opacity-100 md:shadow-pop md:items-stretch md:px-2.5 md:py-3 md:gap-2'
-            : 'md:w-[54px] md:-translate-x-[10px] md:opacity-55 md:items-end md:pr-[4px] md:py-2.5 md:gap-2'
-        }`
+      ? 'sky-nav'
       : 'app-rail glass-bar relative z-10 shrink-0 w-[64px] h-full flex flex-col items-center py-4 gap-4 border-r';
 
     return (
-      <aside
-        onMouseEnter={openRail}
-        onMouseLeave={scheduleCloseRail}
-        onFocus={openRail}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) scheduleCloseRail();
-        }}
-        className={railClasses}
-      >
-        {autoHide && !isExpanded && (
-          <span
-            aria-hidden="true"
-            className="hidden md:block absolute right-1 top-1/2 -translate-y-1/2 w-1 h-8 rounded-full bg-accent-ink/40 pointer-events-none"
-          />
-        )}
+      <aside className={railClasses}>
         <button
           type="button"
           onClick={() => onNavigate('overview')}
