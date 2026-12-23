@@ -1,3 +1,4 @@
+mod acrylic;
 mod attachments;
 mod crypto;
 mod google_drive;
@@ -756,6 +757,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
     let builder = if preview {
         builder.invoke_handler(tauri::generate_handler![
+            acrylic::set_acrylic,
             get_db_path,
             notifications::reminder_failures
         ])
@@ -765,6 +767,7 @@ pub fn run() {
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())
             .invoke_handler(tauri::generate_handler![
+                acrylic::set_acrylic,
                 runtime_probe,
                 notifications::reminder_failures,
                 get_db_path,

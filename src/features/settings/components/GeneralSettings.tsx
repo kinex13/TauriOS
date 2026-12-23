@@ -1,3 +1,4 @@
+import { useAcrylic } from '../../../app/acrylic';
 import React, { useCallback, useRef } from 'react';
 import {
   Check,
@@ -43,6 +44,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
     refreshFxRates,
   } = usePreferences();
 
+  const acrylic = useAcrylic(backdrop.preset);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const t = useCallback(
@@ -340,6 +342,31 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </div>
           </div>
 
+          <label className="bento-inner p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-xs font-medium text-ink">
+              {t(
+                'Windows Acrylic for this backdrop',
+                'Windows Acrylic для этого фона',
+                'Windows Acrylic для цього тла'
+              )}
+              {acrylic.unavailable && (
+                <span className="block text-muted">
+                  {t(
+                    'Desktop blur unavailable',
+                    'Размытие рабочего стола недоступно',
+                    'Розмиття робочого столу недоступне'
+                  )}
+                </span>
+              )}
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="h-4 w-4 accent-current"
+              checked={acrylic.enabled}
+              onChange={acrylic.toggle}
+            />
+          </label>
           <div className="bento-inner p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">

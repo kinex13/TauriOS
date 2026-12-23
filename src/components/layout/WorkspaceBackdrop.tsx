@@ -1,9 +1,12 @@
+import './acrylic.css';
+import { useDesktopAcrylic } from '../../app/acrylic';
 import React, { memo, useMemo } from 'react';
 import { BACKDROP_PRESETS } from '../../app/backdrop';
 import { useUIStore } from '../../stores';
 
 export const WorkspaceBackdrop: React.FC = memo(() => {
   const preset = useUIStore((s) => s.backdrop.preset);
+  useDesktopAcrylic(preset);
   const customImage = useUIStore((s) => s.backdrop.customImage);
   const blur = useUIStore((s) => s.backdrop.blur);
   const scrim = useUIStore((s) => s.backdrop.scrim);
@@ -36,7 +39,7 @@ export const WorkspaceBackdrop: React.FC = memo(() => {
     <div
       aria-hidden="true"
       style={{ contain: 'strict' }}
-      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      className="workspace-backdrop pointer-events-none absolute inset-0 z-0 overflow-hidden"
     >
       <div
         className="absolute inset-0"

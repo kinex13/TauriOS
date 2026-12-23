@@ -3,6 +3,7 @@ identifier = "organizer"
 description = "Local organizer commands for the main webview"
 commands.allow = [
   "runtime_probe",
+  "set_acrylic",
   "reminder_failures",
   "get_db_path",
   "backup_database",

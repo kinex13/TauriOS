@@ -2326,6 +2326,7 @@ dependencies = [
  "tauri-plugin-sql",
  "tokio",
  "url",
+ "windows",
 ]
 
 [[package]]
