@@ -1,30 +1,37 @@
 import React, { memo, useCallback } from 'react';
-import { FileText, FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  FileText,
+  Folder,
+  FolderPlus,
+  Hash,
+  Pencil,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
-import { ActionTile } from '../../../components/bento/ActionTile';
 import { BentoCard } from '../../../components/bento/BentoCard';
-import { TrendAreaChart, TrendPoint } from '../../../components/bento/TrendAreaChart';
-import { SoftSelect } from '../../../components/ui/SoftSelect';
 
 interface NotesSidebarProps {
   notebooks: [string, number][];
   allTags: [string, number][];
   totalNotesCount: number;
+  favoritesCount: number;
   trashCount: number;
   showTrash: boolean;
-  onToggleTrash: (show: boolean) => void;
+  favoritesOnly: boolean;
   selectedNotebook: string;
-  onChangeNotebook: (nb: string) => void;
   selectedTag: string;
+  onSelectAll: () => void;
+  onSelectFavorites: () => void;
+  onSelectTrash: () => void;
+  onSelectNotebook: (nb: string) => void;
   onToggleTag: (tag: string) => void;
-  search: string;
-  onChangeSearch: (q: string) => void;
-  activityTrend: TrendPoint[];
-  onCreateNote: (notebook?: string) => void;
   onOpenNewNotebookModal: () => void;
   onRenameNotebook: (name: string) => void;
   onDeleteNotebook: (name: string) => void;
+  className?: string;
 }
 
 export const NotesSidebar: React.FC<NotesSidebarProps> = memo(
@@ -32,20 +39,21 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = memo(
     notebooks,
     allTags,
     totalNotesCount,
+    favoritesCount,
     trashCount,
     showTrash,
-    onToggleTrash,
+    favoritesOnly,
     selectedNotebook,
-    onChangeNotebook,
     selectedTag,
+    onSelectAll,
+    onSelectFavorites,
+    onSelectTrash,
+    onSelectNotebook,
     onToggleTag,
-    search,
-    onChangeSearch,
-    activityTrend,
-    onCreateNote,
     onOpenNewNotebookModal,
     onRenameNotebook,
     onDeleteNotebook,
+    className = '',
   }) => {
     const { locale } = usePreferences();
     const t = useCallback(
@@ -53,172 +61,205 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = memo(
       [locale]
     );
 
+    const isAllActive = !showTrash && !favoritesOnly && !selectedNotebook && !selectedTag;
+
     return (
-      <div className="lg:col-span-3 flex flex-col gap-4 min-h-0">
-        <BentoCard accent="emerald" className="p-4 space-y-3.5 shrink-0">
-          <div className="flex items-center justify-between text-xs gap-2">
-            <span className="text-sm font-medium text-accent-ink flex items-center gap-2 min-w-0 truncate">
-              {t('Notebooks', 'Блокноты', 'Нотатники')}
-              <span className="px-1.5 py-0.5 rounded-md bg-inset border border-line text-[10px] text-muted shrink-0">
-                {String(notebooks.length).padStart(2, '0')}
-              </span>
+      <BentoCard
+        tone="notes"
+        className={`lg:col-span-3 xl:col-span-2 p-3.5 flex flex-col gap-3 min-h-0 ${className}`}
+      >
+        {/* Smart Filters */}
+        <nav
+          aria-label={t('Notes folders', 'Разделы заметок', 'Розділи нотаток')}
+          className="space-y-0.5 shrink-0"
+        >
+          <button
+            type="button"
+            onClick={onSelectAll}
+            aria-current={isAllActive ? 'true' : undefined}
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
+              isAllActive
+                ? 'bg-inset text-ink font-medium border border-line/80'
+                : 'text-muted hover:text-ink hover:bg-inset/60 border border-transparent'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <FileText className="w-3.5 h-3.5 shrink-0 text-accent-ink" />
+              <span className="truncate">{t('All Notes', 'Все заметки', 'Усі нотатки')}</span>
             </span>
-            {selectedNotebook && !showTrash && (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onRenameNotebook(selectedNotebook)}
-                  title={t('Rename notebook', 'Переименовать блокнот', 'Перейменувати нотатник')}
-                  aria-label={t('Rename notebook', 'Переименовать блокнот', 'Перейменувати нотатник')}
-                  className="p-1 rounded-md text-muted hover:text-ink hover:bg-inset"
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteNotebook(selectedNotebook)}
-                  title={t('Delete notebook', 'Удалить блокнот', 'Видалити нотатник')}
-                  aria-label={t('Delete notebook', 'Удалить блокнот', 'Видалити нотатник')}
-                  className="p-1 rounded-md text-muted hover:text-danger hover:bg-danger/10"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-          </div>
+            <span className="text-[11px] text-muted tabular-nums shrink-0">{totalNotesCount}</span>
+          </button>
 
-          <div className="min-w-0">
-            <div className="flex items-stretch gap-2.5">
-              <ActionTile
-                variant="blue"
-                icon={<Plus className="w-4 h-4" />}
-                label={t('Note', 'Заметка', 'Нотатка')}
-                onClick={() => onCreateNote()}
+          <button
+            type="button"
+            onClick={onSelectFavorites}
+            aria-current={favoritesOnly && !showTrash ? 'true' : undefined}
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
+              favoritesOnly && !showTrash
+                ? 'bg-inset text-ink font-medium border border-line/80'
+                : 'text-muted hover:text-ink hover:bg-inset/60 border border-transparent'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Star
+                className={`w-3.5 h-3.5 shrink-0 ${favoritesCount > 0 ? 'text-warn' : 'text-muted'}`}
+                fill={favoritesOnly && !showTrash ? 'currentColor' : 'none'}
               />
-              <button
-                type="button"
-                onClick={() => onCreateNote(t('Quick Drafts', 'Черновики', 'Чернетки'))}
-                className="flex-1 min-w-0 bento-inner p-3 text-left flex flex-col justify-between hover:border-accent/60 transition-colors"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-ink gap-1">
-                  <span className="truncate">{t('Draft', 'Черновик', 'Чернетка')}</span>
-                  <FileText className="w-3.5 h-3.5 text-muted shrink-0" />
-                </div>
-                <div className="text-[10.5px] text-muted mt-1.5 leading-snug">
-                  {t('Quick idea', 'Быстрая идея', 'Швидка ідея')}
-                </div>
-              </button>
-            </div>
+              <span className="truncate">{t('Favorites', 'Избранное', 'Обране')}</span>
+            </span>
+            <span className="text-[11px] text-muted tabular-nums shrink-0">{favoritesCount}</span>
+          </button>
 
-            <div className="bento-divider my-2.5" />
+          <button
+            type="button"
+            onClick={onSelectTrash}
+            aria-current={showTrash ? 'true' : undefined}
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
+              showTrash
+                ? 'bg-danger/10 text-danger font-medium border border-danger/30'
+                : 'text-muted hover:text-ink hover:bg-inset/60 border border-transparent'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t('Trash', 'Корзина', 'Кошик')}</span>
+            </span>
+            <span className="text-[11px] tabular-nums shrink-0 opacity-80">{trashCount}</span>
+          </button>
+        </nav>
 
-            <div className="flex items-stretch gap-2.5">
-              <ActionTile
-                variant="crimson"
-                icon={<FolderPlus className="w-4 h-4" />}
-                label={t('Folder', 'Блокнот', 'Нотатник')}
-                onClick={onOpenNewNotebookModal}
-              />
-              <div className="flex-1 min-w-0 bento-inner p-2.5 flex flex-col justify-between gap-1">
-                <div className="flex items-center justify-between text-[10px] text-muted px-0.5">
-                  <span>{t('Filter', 'Фильтр', 'Фільтр')}</span>
-                  <span>{totalNotesCount}</span>
-                </div>
-                <SoftSelect
-                  variant="compact"
-                  ariaLabel={t('Filter by notebook', 'Фильтр по блокноту', 'Фільтр за нотатником')}
-                  value={showTrash ? '' : selectedNotebook}
-                  onChange={(v) => {
-                    onToggleTrash(false);
-                    onChangeNotebook(v);
-                  }}
-                  menuMinWidth={180}
-                  className="w-full"
-                  options={[
-                    {
-                      value: '',
-                      label: t('All notebooks', 'Все блокноты', 'Усі нотатники'),
-                      hint: `${totalNotesCount}`,
-                    },
-                    ...notebooks.map(([nb, cnt]) => ({ value: nb, label: nb, hint: `${cnt}` })),
-                  ]}
-                />
-              </div>
-            </div>
-          </div>
-        </BentoCard>
+        <div className="bento-divider shrink-0" />
 
-        <BentoCard className="p-4 flex-1 min-h-0 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <h3 className="text-sm font-medium text-ink">
-              {t('Tags & Filter', 'Теги и поиск', 'Теги і пошук')}
-            </h3>
+        {/* Notebooks */}
+        <div className="flex flex-col min-h-0 flex-1 gap-1.5">
+          <div className="flex items-center justify-between gap-1 px-1 shrink-0">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              {t('Notebooks', 'Блокноты', 'Нотатники')}
+            </span>
             <button
               type="button"
-              onClick={() => onToggleTrash(!showTrash)}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] border transition-colors ${
-                showTrash
-                  ? 'bg-danger/15 border-danger/40 text-danger'
-                  : 'bg-inset border-line text-muted hover:text-ink'
-              }`}
+              onClick={onOpenNewNotebookModal}
+              title={t('New Notebook', 'Новый блокнот', 'Новий нотатник')}
+              aria-label={t('New Notebook', 'Новый блокнот', 'Новий нотатник')}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11px] font-medium text-accent-ink hover:bg-accent/15 transition-colors"
             >
-              <Trash2 className="w-3 h-3" />
-              {t('Trash', 'Корзина', 'Кошик')}
-              {trashCount > 0 && <span className="tabular-nums">({trashCount})</span>}
+              <FolderPlus className="w-3 h-3" />
+              <span>{t('Add', 'Блокнот', 'Нотатник')}</span>
             </button>
           </div>
 
-          <div className="search-shell flex items-center gap-2 rounded-xl bg-inset border border-line px-3 py-1.5 shrink-0">
-            <Search className="w-3.5 h-3.5 text-muted shrink-0" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => onChangeSearch(e.target.value)}
-              placeholder={t('Search notes...', 'Поиск заметок...', 'Пошук нотаток...')}
-              className="flex-1 min-w-0 bg-transparent text-xs text-ink outline-none placeholder:text-muted"
-            />
-            {search && (
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-0.5 pr-0.5">
+            {notebooks.length === 0 ? (
+              <p className="px-2 py-2 text-[11px] text-muted">
+                {t('No notebooks yet', 'Блокнотов пока нет', 'Нотатників ще немає')}
+              </p>
+            ) : (
+              notebooks.map(([nb, cnt]) => {
+                const active = !showTrash && selectedNotebook === nb;
+                return (
+                  <div
+                    key={nb}
+                    className={`group flex items-center gap-1 rounded-xl transition-colors border ${
+                      active
+                        ? 'bg-inset border-line/80 text-ink'
+                        : 'border-transparent text-muted hover:bg-inset/60 hover:text-ink'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectNotebook(nb)}
+                      aria-current={active ? 'true' : undefined}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-xs text-left"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Folder className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        <span className={`truncate ${active ? 'font-medium text-ink' : ''}`}>{nb}</span>
+                      </span>
+                      <span className="text-[10.5px] text-muted tabular-nums shrink-0">{cnt}</span>
+                    </button>
+                    <div
+                      className={`flex items-center gap-0.5 pr-1 shrink-0 transition-opacity ${
+                        active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRenameNotebook(nb);
+                        }}
+                        title={t('Rename notebook', 'Переименовать блокнот', 'Перейменувати нотатник')}
+                        aria-label={`${t('Rename notebook', 'Переименовать блокнот', 'Перейменувати нотатник')}: ${nb}`}
+                        className="p-1 rounded-md text-muted hover:text-ink hover:bg-card/80"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteNotebook(nb);
+                        }}
+                        title={t('Delete notebook', 'Удалить блокнот', 'Видалити нотатник')}
+                        aria-label={`${t('Delete notebook', 'Удалить блокнот', 'Видалити нотатник')}: ${nb}`}
+                        className="p-1 rounded-md text-muted hover:text-danger hover:bg-danger/10"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Tags */}
+        <div className="pt-2 border-t border-line/70 flex flex-col gap-1.5 max-h-[36%] shrink-0">
+          <div className="flex items-center justify-between gap-1 px-1 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted">
+              <Hash className="w-3 h-3" />
+              {t('Tags', 'Теги', 'Теги')}
+            </span>
+            {selectedTag && !showTrash && (
               <button
                 type="button"
-                onClick={() => onChangeSearch('')}
-                aria-label={t('Clear search', 'Очистить поиск', 'Очистити пошук')}
-                className="text-muted hover:text-ink"
+                onClick={() => onToggleTag(selectedTag)}
+                aria-label={t('Clear tag filter', 'Сбросить тег', 'Скинути тег')}
+                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted hover:text-ink"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-1.5 overflow-y-auto min-h-0">
-            {allTags.slice(0, 12).map(([tag, cnt]) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => {
-                  onToggleTrash(false);
-                  onToggleTag(tag);
-                }}
-                className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
-                  !showTrash && selectedTag === tag
-                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
-                    : 'bg-inset border-line text-muted hover:text-ink'
-                }`}
-              >
-                #{tag} <span className="text-muted">({cnt})</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-auto pt-2 shrink-0">
-            <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-muted">
-                {t('Created · 7 days', 'Создано · 7 дней', 'Створено · 7 днів')}
-              </span>
+          {allTags.length === 0 ? (
+            <p className="px-1 text-[11px] text-muted">
+              {t('Add #tags inside any note', 'Добавьте #теги в заметке', 'Додайте #теги у нотатці')}
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1 overflow-y-auto pr-0.5">
+              {allTags.map(([tag, cnt]) => {
+                const active = !showTrash && selectedTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onToggleTag(tag)}
+                    className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                      active
+                        ? 'bg-accent/20 border-accent/60 text-accent-ink font-medium'
+                        : 'bg-inset border-line text-muted hover:text-ink'
+                    }`}
+                  >
+                    #{tag} <span className="opacity-70 tabular-nums">{cnt}</span>
+                  </button>
+                );
+              })}
             </div>
-            <TrendAreaChart data={activityTrend} height={74} />
-          </div>
-        </BentoCard>
-      </div>
+          )}
+        </div>
+      </BentoCard>
     );
   }
 );

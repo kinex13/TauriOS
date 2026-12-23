@@ -74,7 +74,7 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
 
   return (
     <div className="space-y-4">
-      <BentoCard className="p-4 flex flex-wrap items-center justify-between gap-3">
+      <BentoCard tone="settings" className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Keyboard className="w-4 h-4 text-accent-ink shrink-0" />
           <div>
@@ -135,7 +135,7 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
             ['actions', t('Quick Actions', 'Быстрые действия', 'Швидкі дії')],
           ] as const
         ).map(([groupId, groupTitle]) => (
-          <BentoCard key={groupId} className="p-5 space-y-3">
+          <BentoCard key={groupId} tone="settings" className="p-5 space-y-3">
             <h2 className="text-sm font-medium text-ink">{groupTitle}</h2>
             <div className="divide-y divide-line">
               {HOTKEY_META.filter((m) => m.group === groupId).map((meta) => {
