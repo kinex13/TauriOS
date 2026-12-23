@@ -14,6 +14,9 @@ import { NavSection } from './navigation';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 import { useFinanceStore, useUIStore } from '../stores';
 
+import { installCardMotion } from '../components/bento/cardMotion';
+import '../styles/controls.css';
+
 const TasksBentoPage = lazy(() =>
   import('../features/journal/TasksBentoPage').then((m) => ({ default: m.TasksBentoPage }))
 );
@@ -138,6 +141,7 @@ const GlobalHotkeyListener: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  useEffect(installCardMotion, []);
   const [section, setSection] = useState<NavSection>('overview');
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     try {
