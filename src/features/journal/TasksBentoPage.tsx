@@ -1,16 +1,13 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
-import { Calendar as CalendarIcon } from 'lucide-react';
 import { getDateFnsLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
-import { BentoCard } from '../../components/bento/BentoCard';
-import { HatchedBarChart, HatchedBarItem } from '../../components/bento/HatchedBarChart';
-import { SoftModal } from '../../components/ui/SoftModal';
+import { HatchedBarItem } from '../../components/bento/HatchedBarChart';
+import { CrispAreaPoint } from '../../components/charts/CrispAreaChart';
 import { tagRepository, taskRepository } from '../../repositories/TaskRepository';
 import { taskService } from '../../services/TaskService';
 import { useTasksStore } from '../../stores';
 import { Tag, TaskPriority, TaskWithDetails } from '../../types/tasks';
-import { CalendarPage } from '../calendar/CalendarPage';
 import { ScheduleSidebarCard, TaskFilterPill, TaskPeriodTab } from './components/ScheduleSidebarCard';
 import { TaskBoardCard } from './components/TaskBoardCard';
 
@@ -20,7 +17,7 @@ const TaskDetailsSheet = lazy(() =>
 
 export const TasksBentoPage: React.FC = () => {
   const { locale } = usePreferences();
-  const { bumpRevision, revision } = useWorkspace();
+  const { navigate, bumpRevision, revision } = useWorkspace();
   const targetTaskDate = useTasksStore((s) => s.targetTaskDate);
   const setTargetTaskDate = useTasksStore((s) => s.setTargetTaskDate);
   const targetTaskId = useTasksStore((s) => s.targetTaskId);
@@ -43,7 +40,6 @@ export const TasksBentoPage: React.FC = () => {
   const [period, setPeriod] = useState<TaskPeriodTab>('week');
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
-  const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [quickFlash, setQuickFlash] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -55,7 +51,7 @@ export const TasksBentoPage: React.FC = () => {
   const selectedDateRef = useRef(selectedDate);
   selectedDateRef.current = selectedDate;
 
-  // Quick Add Task inline bar
+  // Quick Add Task inline bar (top of TaskBoardCard)
   const [quickTitle, setQuickTitle] = useState('');
   const [quickPriority, setQuickPriority] = useState<TaskPriority>('high');
   const [quickTagId, setQuickTagId] = useState<string>('');
@@ -119,10 +115,10 @@ export const TasksBentoPage: React.FC = () => {
   }, [targetTaskId, setTargetTaskId]);
 
   useEffect(() => {
-    const onOpenCalendar = () => setShowCalendarModal(true);
+    const onOpenCalendar = () => navigate('calendar');
     window.addEventListener('tauri-os:open-calendar', onOpenCalendar);
     return () => window.removeEventListener('tauri-os:open-calendar', onOpenCalendar);
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     if (!deletedUndo) return;
@@ -269,43 +265,42 @@ export const TasksBentoPage: React.FC = () => {
     return list;
   }, [selectedDate, weekTasks, dfLocale]);
 
-  const periodTasks = period === 'today' ? tasks : period === 'week' ? weekTasks : monthTasks;
-  const periodDone = periodTasks.filter((task) => task.status === 'done').length;
-  const periodPending = periodTasks.filter(
-    (task) => task.status === 'todo' || task.status === 'in_progress'
-  ).length;
-  const trendPoints = useMemo(() => {
-    const days = period === 'today' ? 1 : period === 'week' ? 7 : 30;
-    return Array.from({ length: days }, (_, index) => {
-      const date = subDays(parseISO(selectedDate), days - index - 1);
-      const dayTasks = monthTasks.filter((task) => task.scheduled_date === format(date, 'yyyy-MM-dd'));
+  const monthTrendPoints: CrispAreaPoint[] = useMemo(() => {
+    const base = parseISO(selectedDate);
+    return Array.from({ length: 30 }, (_, index) => {
+      const date = subDays(base, 29 - index);
+      const iso = format(date, 'yyyy-MM-dd');
+      const dayTasks = monthTasks.filter((task) => task.scheduled_date === iso);
+      const dayDone = dayTasks.filter((task) => task.status === 'done').length;
+      const pct = dayTasks.length ? Math.round((dayDone / dayTasks.length) * 100) : 0;
       return {
-        label: format(date, 'dd MMM', { locale: dfLocale }),
-        value: dayTasks.length
-          ? Math.round((dayTasks.filter((task) => task.status === 'done').length / dayTasks.length) * 100)
-          : 0,
+        label: format(date, 'd MMM', { locale: dfLocale }),
+        tooltipLabel: `${format(date, 'dd MMM', { locale: dfLocale })} · ${dayDone}/${dayTasks.length}`,
+        value: pct,
       };
     });
-  }, [monthTasks, period, selectedDate, dfLocale]);
+  }, [monthTasks, selectedDate, dfLocale]);
 
   const projectsSummary = useMemo(() => {
-    return tags.slice(0, 4).map((tag) => {
+    return tags.slice(0, 5).map((tag) => {
       const count = weekTasks.filter((tk) => tk.tags.some((tt) => tt.id === tag.id)).length;
       return { tag, count };
     });
   }, [tags, weekTasks]);
 
-  const handleToggleDoneFilter = useCallback(() => setFilter((f) => (f === 'done' ? 'all' : 'done')), []);
-  const handleResetFilter = useCallback(() => setFilter('all'), []);
   const handleToggleSearch = useCallback(() => setShowSearch((s) => !s), []);
-  const handleOpenCalendar = useCallback(() => setShowCalendarModal(true), []);
+  const handleToggleTagFilter = useCallback(
+    (tagId: string) => setSelectedTagFilter((prev) => (prev === tagId ? '' : tagId)),
+    []
+  );
+  const handleOpenCalendar = useCallback(() => navigate('calendar'), [navigate]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3"
+          className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger flex items-center justify-between gap-3"
         >
           <span>{error}</span>
           <button
@@ -339,25 +334,9 @@ export const TasksBentoPage: React.FC = () => {
           </button>
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
-        <ScheduleSidebarCard
-          focusTask={focusTask}
-          upcomingTask={upcomingTask}
-          nextDeadlineDate={nextDeadlineDate}
-          daysLeft={daysLeft}
-          period={period}
-          onChangePeriod={setPeriod}
-          periodDone={periodDone}
-          periodPending={periodPending}
-          onToggleDoneFilter={handleToggleDoneFilter}
-          onResetFilter={handleResetFilter}
-          showSearch={showSearch}
-          onToggleSearch={handleToggleSearch}
-          trendPoints={trendPoints}
-          onFocusQuickAdd={focusQuickAdd}
-          onOpenCalendar={handleOpenCalendar}
-        />
 
+      {/* 2-Column Layout: Spacious TaskBoardCard (7-8 cols) + Single Compact Right Sidebar (4-5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch page-fill">
         <TaskBoardCard
           selectedDate={selectedDate}
           onChangeDate={setSelectedDate}
@@ -370,6 +349,7 @@ export const TasksBentoPage: React.FC = () => {
           selectedTagFilter={selectedTagFilter}
           onClearTagFilter={() => setSelectedTagFilter('')}
           showSearch={showSearch}
+          onToggleSearch={handleToggleSearch}
           searchQuery={searchQuery}
           onChangeSearchQuery={setSearchQuery}
           loading={loading}
@@ -390,106 +370,27 @@ export const TasksBentoPage: React.FC = () => {
           onRollover={handleRollover}
         />
 
-        {/* RIGHT COLUMN */}
-        <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-4 min-h-0">
-          <BentoCard className="p-4 space-y-4 shrink-0">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-sm font-medium text-ink">
-                  {t('Task Productivity', 'Продуктивность', 'Продуктивність')}
-                </h3>
-                <div className="text-3xl font-semibold text-ink tracking-tight tabular-nums mt-1">
-                  {productivityPct}%
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-accent/20 text-accent-ink border border-accent/60">
-                {doneCount}/{tasks.length} {t('done', 'готово', 'виконано')}
-              </span>
-            </div>
-
-            <HatchedBarChart items={hatchedBars} />
-          </BentoCard>
-
-          <BentoCard className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col justify-between space-y-3">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-ink">
-                  {t('Projects Overview', 'Проекты и теги', 'Проєкти та теги')}
-                </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-inset border border-line text-muted">
-                  {weekTasks.length} {t('Items', 'Задач', 'Завдань')}
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {projectsSummary.length === 0 ? (
-                  <div className="bento-inner p-3 text-xs text-muted">
-                    {t(
-                      'Add tags to group tasks by project.',
-                      'Добавьте теги для группировки задач.',
-                      'Додайте теги для групування завдань.'
-                    )}
-                  </div>
-                ) : (
-                  projectsSummary.map(({ tag, count }) => {
-                    const active = selectedTagFilter === tag.id;
-                    return (
-                      <button
-                        key={tag.id}
-                        type="button"
-                        onClick={() => setSelectedTagFilter((prev) => (prev === tag.id ? '' : tag.id))}
-                        className={`w-full text-left bento-inner px-3 py-2.5 flex items-center justify-between transition-colors ${
-                          active ? 'border-accent-ink bg-card' : 'hover:border-accent/60'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium text-ink truncate">{tag.name}</div>
-                          <div className="text-[10.5px] text-muted mt-0.5">
-                            {count} {t('tasks this week', 'задач за неделю', 'завдань за тиждень')}
-                          </div>
-                        </div>
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: tag.color }}
-                        />
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={handleOpenCalendar}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-info hover:underline"
-              >
-                <CalendarIcon className="w-3 h-3" />
-                {t('Open Calendar & Schedule', 'Открыть календарь', 'Відкрити календар')} &gt;
-              </button>
-            </div>
-          </BentoCard>
-        </div>
+        <ScheduleSidebarCard
+          focusTask={focusTask}
+          upcomingTask={upcomingTask}
+          nextDeadlineDate={nextDeadlineDate}
+          daysLeft={daysLeft}
+          period={period}
+          onChangePeriod={setPeriod}
+          productivityPct={productivityPct}
+          doneCount={doneCount}
+          totalCount={tasks.length}
+          hatchedBars={hatchedBars}
+          monthTrendPoints={monthTrendPoints}
+          projectsSummary={projectsSummary}
+          weekTasksCount={weekTasks.length}
+          selectedTagFilter={selectedTagFilter}
+          onToggleTagFilter={handleToggleTagFilter}
+          onSelectFocusTask={(tk) => setEditingTaskId(tk.id)}
+          onFocusQuickAdd={focusQuickAdd}
+          onOpenCalendar={handleOpenCalendar}
+        />
       </div>
-
-      {/* Long-Term Calendar & Recurring Reminders Modal */}
-      <SoftModal
-        open={showCalendarModal}
-        onClose={() => {
-          setShowCalendarModal(false);
-          void loadData();
-          bumpRevision();
-        }}
-        title={t(
-          'Long-Term Calendar & Windows Reminders',
-          'Долгосрочный календарь и напоминания',
-          'Довгостроковий календар і нагадування'
-        )}
-        maxWidthClass="max-w-6xl"
-      >
-        <CalendarPage />
-      </SoftModal>
 
       <Suspense fallback={null}>
         <TaskDetailsSheet
