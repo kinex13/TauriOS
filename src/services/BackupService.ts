@@ -48,7 +48,7 @@ class BackupService {
   async exportJsonSnapshot(locale: Locale = 'ru'): Promise<string | null> {
     const snapshot: Record<string, unknown> = {
       exportedAt: new Date().toISOString(),
-      schemaVersion: 4,
+      schemaVersion: 5,
       tables: await backupRepository.snapshot(),
     };
     const jsonStr = JSON.stringify(snapshot, null, 2);
@@ -143,7 +143,8 @@ class BackupService {
 
     for (const table of RESTORE_TABLES) {
       const list = tablesRaw[table];
-      if (!Array.isArray(list)) continue;
+      if (list === undefined) continue;
+      if (!Array.isArray(list)) throw new Error(`Invalid snapshot table: ${table}`);
       const validRows = list.filter((item): item is Record<string, unknown> =>
         Boolean(
           item &&
@@ -152,6 +153,7 @@ class BackupService {
           typeof (item as Record<string, unknown>).id === 'string'
         )
       );
+      if (validRows.length !== list.length) throw new Error(`Invalid snapshot row: ${table}`);
       if (validRows.length > 0) {
         normalized[table] = validRows;
         totalRows += validRows.length;
