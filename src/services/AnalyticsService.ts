@@ -14,8 +14,66 @@ import { Locale } from '../app/navigation';
 import { categoryRepository } from '../repositories/CategoryRepository';
 import { transactionRepository } from '../repositories/TransactionRepository';
 import { CategorySpendItem, DailySpendPoint, MonthlySummary } from '../types/analytics';
+import { TransactionWithMeta } from '../types/finance';
 import { budgetService } from './BudgetService';
 import { currencyService } from './CurrencyService';
+
+export const FX_TRANSFER_HASH_PREFIX = 'fx_transfer:';
+
+const LEGACY_FX_OUT_RE = /→\s+.+\(\d+(?:[.,]\d+)?\s+[A-Z]{3}\)\s*$/;
+const LEGACY_FX_IN_RE = /←\s+.+\(\d+(?:[.,]\d+)?\s+[A-Z]{3}\)\s*$/;
+
+export function isCrossCurrencyTransferHash(importHash?: string | null): boolean {
+  return typeof importHash === 'string' && importHash.startsWith(FX_TRANSFER_HASH_PREFIX);
+}
+
+/**
+ * Excludes cross-currency transfer legs from income/expense analytics so moving money
+ * between accounts in different currencies never inflates totalIncome or totalExpense.
+ * Handles both explicitly tagged `fx_transfer:` rows and legacy paired manual rows.
+ */
+export function filterAnalyticsTransactions<
+  T extends Pick<
+    TransactionWithMeta,
+    'id' | 'type' | 'currency' | 'occurred_at' | 'description' | 'category_id' | 'source' | 'import_hash'
+  >,
+>(transactions: T[]): T[] {
+  const excludedIds = new Set<string>();
+  const legacyByTimestamp = new Map<string, T[]>();
+
+  for (const tx of transactions) {
+    if (isCrossCurrencyTransferHash(tx.import_hash)) {
+      excludedIds.add(tx.id);
+      continue;
+    }
+    if (
+      (tx.source ?? 'manual') === 'manual' &&
+      tx.category_id === null &&
+      (tx.type === 'expense' || tx.type === 'income') &&
+      (LEGACY_FX_OUT_RE.test(tx.description ?? '') || LEGACY_FX_IN_RE.test(tx.description ?? ''))
+    ) {
+      const bucket = legacyByTimestamp.get(tx.occurred_at);
+      if (bucket) bucket.push(tx);
+      else legacyByTimestamp.set(tx.occurred_at, [tx]);
+    }
+  }
+
+  for (const group of legacyByTimestamp.values()) {
+    if (group.length < 2) continue;
+    const outs = group.filter((tx) => tx.type === 'expense' && LEGACY_FX_OUT_RE.test(tx.description ?? ''));
+    const ins = group.filter((tx) => tx.type === 'income' && LEGACY_FX_IN_RE.test(tx.description ?? ''));
+    for (const outTx of outs) {
+      const match = ins.find((inTx) => !excludedIds.has(inTx.id) && inTx.currency !== outTx.currency);
+      if (match) {
+        excludedIds.add(outTx.id);
+        excludedIds.add(match.id);
+      }
+    }
+  }
+
+  if (excludedIds.size === 0) return transactions;
+  return transactions.filter((tx) => !excludedIds.has(tx.id));
+}
 
 export type SpendingTrendRange = 'day' | 'week' | 'two_week' | 'month' | 'year';
 
@@ -45,12 +103,14 @@ class AnalyticsService {
     locale: Locale = 'en'
   ): Promise<MonthlySummary> {
     const prevMonth = prevMonthStr(month);
-    const [currentTransactions, previousTransactions, categories, budgetConfig] = await Promise.all([
+    const [currentTransactionsRaw, previousTransactionsRaw, categories, budgetConfig] = await Promise.all([
       transactionRepository.findFiltered({ month, limit: null }),
       transactionRepository.findFiltered({ month: prevMonth, limit: null }),
       categoryRepository.findAllActive('name ASC'),
       budgetService.getConfig(),
     ]);
+    const currentTransactions = filterAnalyticsTransactions(currentTransactionsRaw);
+    const previousTransactions = filterAnalyticsTransactions(previousTransactionsRaw);
     const availableCurrencies = Array.from(
       new Set([
         'UAH',
@@ -235,11 +295,12 @@ class AnalyticsService {
       toDate = endOfMonth(now);
     }
 
-    const txs = await transactionRepository.findFiltered({
+    const txsRaw = await transactionRepository.findFiltered({
       fromIso: fromDate.toISOString(),
       toIso: toDate.toISOString(),
       limit: null,
     });
+    const txs = filterAnalyticsTransactions(txsRaw);
 
     let totalExpense = 0;
     let totalIncome = 0;

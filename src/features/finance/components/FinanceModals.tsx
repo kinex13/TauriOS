@@ -1,17 +1,30 @@
 import React, { useCallback } from 'react';
+import { Sparkles, X } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getIntlLocale, tr } from '../../../app/i18n';
+import { CategoryIcon } from '../../../components/finance/CategoryIcon';
+import { CategoryPicker } from '../../../components/finance/CategoryPicker';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { currencyService } from '../../../services/CurrencyService';
 import { AccountType, AccountWithBalance, Category, TransactionType } from '../../../types/finance';
 
+export interface RuleSuggestion {
+  categoryId: string;
+  keyword: string;
+  categoryName: string;
+  categoryColor: string;
+  categoryIcon: string;
+}
+
 interface QuickTransactionModalProps {
   open: boolean;
   onClose: () => void;
-  activeAccount: AccountWithBalance | null;
-  transferTargets: AccountWithBalance[];
+  accounts: AccountWithBalance[];
+  selectedAccountId: string;
+  onChangeAccountId: (accountId: string) => void;
   categories: Category[];
+  onCategoryCreated: (category: Category) => void;
   txType: TransactionType;
   onChangeTxType: (type: TransactionType) => void;
   txAmount: string;
@@ -20,6 +33,9 @@ interface QuickTransactionModalProps {
   onChangeTxDesc: (v: string) => void;
   txCategoryId: string;
   onChangeTxCategoryId: (v: string) => void;
+  ruleSuggestion: RuleSuggestion | null;
+  onApplyRuleSuggestion: () => void;
+  onDismissRuleSuggestion: () => void;
   txToAccountId: string;
   onChangeTxToAccountId: (v: string) => void;
   txDate: string;
@@ -32,9 +48,11 @@ interface QuickTransactionModalProps {
 export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
   open,
   onClose,
-  activeAccount,
-  transferTargets,
+  accounts,
+  selectedAccountId,
+  onChangeAccountId,
   categories,
+  onCategoryCreated,
   txType,
   onChangeTxType,
   txAmount,
@@ -43,6 +61,9 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
   onChangeTxDesc,
   txCategoryId,
   onChangeTxCategoryId,
+  ruleSuggestion,
+  onApplyRuleSuggestion,
+  onDismissRuleSuggestion,
   txToAccountId,
   onChangeTxToAccountId,
   txDate,
@@ -57,15 +78,22 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
     [locale]
   );
 
-  const activeAccCurrency = activeAccount?.currency ?? 'UAH';
+  const sourceAccount = accounts.find((a) => a.id === selectedAccountId) ?? accounts[0] ?? null;
+  const sourceCurrency = sourceAccount?.currency ?? 'UAH';
+  const transferTargets = accounts.filter((a) => a.id !== sourceAccount?.id);
   const targetAccount = transferTargets.find((a) => a.id === txToAccountId) ?? null;
   const isCrossCurrencyTransfer =
-    txType === 'transfer' && !!targetAccount && targetAccount.currency !== activeAccCurrency;
+    txType === 'transfer' && !!targetAccount && targetAccount.currency !== sourceCurrency;
   const parsedAmount = Number(txAmount);
   const convertedPreview =
     isCrossCurrencyTransfer && Number.isFinite(parsedAmount) && parsedAmount > 0 && targetAccount
-      ? currencyService.convert(parsedAmount, activeAccCurrency, targetAccount.currency)
+      ? currencyService.convert(parsedAmount, sourceCurrency, targetAccount.currency)
       : null;
+
+  const showRuleChip =
+    txType !== 'transfer' &&
+    ruleSuggestion !== null &&
+    txCategoryId !== ruleSuggestion.categoryId;
 
   const txTypeLabel = (type: TransactionType) => {
     if (type === 'expense') return t('Expense', 'Расход', 'Витрата');
@@ -78,7 +106,11 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
       open={open}
       onClose={onClose}
       title={t('Add Transaction', 'Добавить операцию', 'Додати операцію')}
-      subtitle={`${t('Account:', 'Счёт:', 'Рахунок:')} ${activeAccount?.name ?? ''} · ${activeAccCurrency}`}
+      subtitle={
+        sourceAccount
+          ? `${sourceAccount.name} (${sourceCurrency})`
+          : t('Choose an account', 'Выберите счёт', 'Оберіть рахунок')
+      }
       headerRight={
         <div className="flex rounded-full bg-inset border border-line p-0.5 text-xs">
           {(['expense', 'income', 'transfer'] as const).map((typeId) => (
@@ -114,7 +146,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
         {isCrossCurrencyTransfer && targetAccount && convertedPreview !== null && (
           <p className="text-xs text-info bg-info/10 border border-info/30 rounded-xl px-3 py-2 tabular-nums">
             {t('Cross-currency transfer:', 'Конвертация при переводе:', 'Конвертація при переказі:')}{' '}
-            {parsedAmount.toFixed(2)} {activeAccCurrency} →{' '}
+            {parsedAmount.toFixed(2)} {sourceCurrency} →{' '}
             <strong>
               {convertedPreview.toFixed(2)} {targetAccount.currency}
             </strong>
@@ -122,17 +154,42 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
         )}
 
         <div className="space-y-3">
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            required
-            placeholder={t('Amount', 'Сумма', 'Сума')}
-            value={txAmount}
-            onChange={(e) => onChangeTxAmount(e.target.value)}
-            className="w-full h-10 rounded-xl bg-inset border border-line px-3.5 text-sm text-ink outline-none focus:border-accent-ink/60"
-            autoFocus
-          />
+          {/* Source account + Amount row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <SoftSelect
+              value={sourceAccount?.id ?? ''}
+              onChange={onChangeAccountId}
+              ariaLabel={
+                txType === 'transfer'
+                  ? t('Source account', 'Счёт списания', 'Рахунок списання')
+                  : t('Account', 'Счёт', 'Рахунок')
+              }
+              placeholder={t('Select account', 'Выберите счёт', 'Оберіть рахунок')}
+              options={accounts.map((a) => ({
+                value: a.id,
+                label: a.name,
+                hint: a.currency,
+                dotColor: a.color,
+              }))}
+            />
+            <div className="relative flex items-center">
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                placeholder={t('Amount', 'Сумма', 'Сума')}
+                value={txAmount}
+                onChange={(e) => onChangeTxAmount(e.target.value)}
+                className="w-full h-10 rounded-xl bg-inset border border-line pl-3.5 pr-12 text-sm text-ink tabular-nums outline-none focus:border-accent-ink/60"
+                autoFocus
+              />
+              <span className="pointer-events-none absolute right-3 text-[11px] font-medium text-muted">
+                {sourceCurrency}
+              </span>
+            </div>
+          </div>
+
           <input
             type="text"
             placeholder={t(
@@ -144,7 +201,45 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
             onChange={(e) => onChangeTxDesc(e.target.value)}
             className="w-full h-10 rounded-xl bg-inset border border-line px-3.5 text-sm text-ink outline-none focus:border-accent-ink/60"
           />
-          <div className="grid grid-cols-2 gap-3">
+
+          {/* Non-intrusive auto-rule suggestion chip */}
+          {showRuleChip && ruleSuggestion && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-accent/10 border border-accent/40 px-2.5 py-1.5 text-[11.5px]">
+              <button
+                type="button"
+                onClick={onApplyRuleSuggestion}
+                className="flex items-center gap-1.5 min-w-0 text-left text-ink hover:text-accent-ink transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-accent-ink shrink-0" />
+                <span className="truncate">
+                  {t(
+                    `Suggested by rule "${ruleSuggestion.keyword}"`,
+                    `Предложено по правилу «${ruleSuggestion.keyword}»`,
+                    `Запропоновано за правилом «${ruleSuggestion.keyword}»`
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-card border border-line text-[11px] font-medium text-ink shrink-0">
+                  <CategoryIcon
+                    icon={ruleSuggestion.categoryIcon}
+                    color={ruleSuggestion.categoryColor}
+                    variant="plain"
+                    size="xs"
+                  />
+                  <span>{ruleSuggestion.categoryName}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onDismissRuleSuggestion}
+                aria-label={t('Dismiss suggestion', 'Скрыть подсказку', 'Сховати підказку')}
+                className="p-0.5 rounded text-muted hover:text-ink shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {txType === 'transfer' ? (
               <SoftSelect
                 value={txToAccountId}
@@ -155,19 +250,17 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
                   value: a.id,
                   label: a.name,
                   hint: a.currency,
+                  dotColor: a.color,
                 }))}
               />
             ) : (
-              <SoftSelect
+              <CategoryPicker
                 value={txCategoryId}
                 onChange={onChangeTxCategoryId}
+                categories={categories}
+                type={txType}
+                onCategoryCreated={onCategoryCreated}
                 ariaLabel={t('Category', 'Категория', 'Категорія')}
-                options={[
-                  { value: '', label: t('Uncategorized', 'Без категории', 'Без категорії') },
-                  ...categories
-                    .filter((c) => c.type === txType)
-                    .map((c) => ({ value: c.id, label: c.name, dotColor: c.color })),
-                ]}
               />
             )}
             <input
@@ -190,7 +283,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
           </button>
           <button
             type="submit"
-            disabled={saving || (txType === 'transfer' && transferTargets.length === 0)}
+            disabled={saving || !sourceAccount || (txType === 'transfer' && transferTargets.length === 0)}
             className="px-4 py-2 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-40"
           >
             {saving
@@ -315,8 +408,10 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
             className="px-4 py-1.5 rounded-xl bg-ink text-canvas text-xs font-semibold hover:opacity-90 disabled:opacity-40"
           >
             {saving
-              ? t('Creating…', 'Создание…', 'Створення…')
-              : t('Create Account', 'Создать счёт', 'Створити рахунок')}
+              ? t('Saving…', 'Сохранение…', 'Збереження…')
+              : editing
+                ? t('Save Changes', 'Сохранить', 'Зберегти')
+                : t('Create Account', 'Создать счёт', 'Створити рахунок')}
           </button>
         </div>
       </form>

@@ -1,5 +1,4 @@
-import { SpendingCategoryWidget } from '../../components/SpendingCategoryWidget';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addMonths, format, parseISO, subMonths } from 'date-fns';
 import {
   AlertTriangle,
@@ -10,17 +9,22 @@ import {
   TrendingDown,
   TrendingUp,
   Wallet,
+  X,
 } from 'lucide-react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
+import { SpendingCategoryWidget } from '../../components/SpendingCategoryWidget';
 import { BentoCard } from '../../components/bento/BentoCard';
+import { CrispAreaChart, CrispAreaPoint } from '../../components/charts/CrispAreaChart';
+import { CategoryIcon } from '../../components/finance/CategoryIcon';
 import { SoftSelect } from '../../components/ui/SoftSelect';
-import { MonthlyBudgetModal } from '../finance/MonthlyBudgetModal';
 import { analyticsService } from '../../services/AnalyticsService';
 import { currencyService, SUPPORTED_DISPLAY_CURRENCIES } from '../../services/CurrencyService';
 import { MonthlySummary } from '../../types/analytics';
+import { MonthlyBudgetModal } from '../finance/MonthlyBudgetModal';
+
+const UNCAT_KEY = '__uncategorized__';
 
 export const AnalyticsPage: React.FC = () => {
   const { locale, displayCurrency, setDisplayCurrency, fxRates, fxLoading, refreshFxRates } =
@@ -30,6 +34,7 @@ export const AnalyticsPage: React.FC = () => {
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const loadVersion = useRef(0);
 
   const t = useCallback(
@@ -65,29 +70,66 @@ export const AnalyticsPage: React.FC = () => {
     void load();
   }, [load, revision, fxRates]);
 
+  useEffect(() => {
+    setSelectedCategoryKey(null);
+  }, [month]);
+
   const monthTitle = format(parseISO(`${month}-01`), 'LLLL yyyy', { locale: dateLocale });
 
-  const formatMoney = (val: number) =>
-    `${val.toLocaleString(intlLoc, {
-      maximumFractionDigits: 0,
-    })} ${displayCurrency}`;
+  const formatMoney = useCallback(
+    (val: number) =>
+      `${val.toLocaleString(intlLoc, {
+        maximumFractionDigits: 0,
+      })} ${displayCurrency}`,
+    [intlLoc, displayCurrency]
+  );
 
   const currencyChoices = Array.from(
     new Set([...SUPPORTED_DISPLAY_CURRENCIES, ...(summary?.availableCurrencies ?? [])])
   );
+
+  const dailyChartPoints = useMemo<CrispAreaPoint[]>(() => {
+    if (!summary) return [];
+    const todayIso = format(new Date(), 'yyyy-MM-dd');
+    return summary.dailySeries
+      .filter((point) => point.date <= todayIso)
+      .map((point) => {
+        const dt = parseISO(point.date);
+        return {
+          label: String(point.day),
+          tooltipLabel: format(dt, 'd MMM yyyy', { locale: dateLocale }),
+          value: point.expense,
+        };
+      });
+  }, [summary, dateLocale]);
+
+  const selectedCategoryItem = useMemo(() => {
+    if (!summary || !selectedCategoryKey) return null;
+    if (selectedCategoryKey === UNCAT_KEY) {
+      return summary.byCategory.find((item) => item.categoryId === null) ?? null;
+    }
+    return summary.byCategory.find((item) => item.categoryId === selectedCategoryKey) ?? null;
+  }, [summary, selectedCategoryKey]);
+
+  const handleSelectCategory = useCallback((catId: string | null) => {
+    const key = catId ?? UNCAT_KEY;
+    setSelectedCategoryKey((prev) => (prev === key ? null : key));
+  }, []);
 
   return (
     <div className="space-y-5">
       {/* Compact Month Switcher Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="text-sm font-medium capitalize text-ink">
-            {t(`Report · ${monthTitle}`, `Отчёт за ${monthTitle}`, `Звіт за ${monthTitle}`)}
-          </div>
+          <h1 className="text-sm font-semibold capitalize text-ink">
+            {t(`Monthly report — ${monthTitle}`, `Отчёт за ${monthTitle}`, `Звіт за ${monthTitle}`)}
+          </h1>
           {displayCurrency !== 'UAH' && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-inset border border-line text-[11px] text-muted tabular-nums">
-              1 {displayCurrency} = {currencyService.getRate(displayCurrency, 'UAH').toFixed(2)} UAH ·{' '}
-              {fxRates.source}
+              <span>
+                1 {displayCurrency} = {currencyService.getRate(displayCurrency, 'UAH').toFixed(2)} UAH
+              </span>
+              <span className="text-faint">({fxRates.source})</span>
               <button
                 type="button"
                 disabled={fxLoading}
@@ -132,7 +174,7 @@ export const AnalyticsPage: React.FC = () => {
       </div>
 
       {!summary && (
-        <BentoCard className="p-5 text-sm text-muted">
+        <BentoCard tone="analytics" className="p-5 text-sm text-muted">
           <p role={error ? 'alert' : 'status'}>
             {error ?? t('Loading analytics…', 'Загрузка аналитики…', 'Завантаження аналітики…')}
           </p>
@@ -148,7 +190,7 @@ export const AnalyticsPage: React.FC = () => {
         <>
           {/* 3-Column KPI Bento Row */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <BentoCard accent="emerald" className="p-5">
+            <BentoCard tone="income" className="p-5">
               <div className="flex items-center justify-between text-xs text-muted">
                 <span>{t('Total Income', 'Общий доход', 'Загальний дохід')}</span>
                 <TrendingUp className="w-4 h-4 text-accent-ink" />
@@ -156,31 +198,31 @@ export const AnalyticsPage: React.FC = () => {
               <div className="text-2xl font-semibold tabular-nums mt-2 text-accent-ink">
                 +{formatMoney(summary.totalIncome)}
               </div>
-              <div className="text-[11px] text-muted mt-1.5">
+              <div className="text-[11px] text-muted mt-1.5 tabular-nums">
                 {summary.incomeChangePercent !== null
-                  ? `${summary.incomeChangePercent >= 0 ? '+' : ''}${summary.incomeChangePercent}% ${t('vs prev month', 'к прошлому мес.', 'до мин. міс.')}`
-                  : `${t('Prev:', 'Прошлый:', 'Мин.:')} ${formatMoney(summary.prevTotalIncome)}`}
+                  ? `${summary.incomeChangePercent >= 0 ? '+' : ''}${summary.incomeChangePercent}% ${t('vs previous month', 'к прошлому месяцу', 'до минулого місяця')}`
+                  : `${t('Previous month:', 'Прошлый месяц:', 'Минулий місяць:')} ${formatMoney(summary.prevTotalIncome)}`}
               </div>
             </BentoCard>
 
-            <BentoCard className="p-5">
+            <BentoCard tone="expense" className="p-5">
               <div className="flex items-center justify-between text-xs text-muted">
                 <span>{t('Total Expense', 'Общий расход', 'Загальні витрати')}</span>
                 <TrendingDown className="w-4 h-4 text-danger" />
               </div>
-              <div className="text-2xl font-semibold tabular-nums mt-2">
-                -{formatMoney(summary.totalExpense)}
+              <div className="text-2xl font-semibold tabular-nums mt-2 text-ink">
+                −{formatMoney(summary.totalExpense)}
               </div>
-              <div className="text-[11px] text-muted mt-1.5">
+              <div className="text-[11px] text-muted mt-1.5 tabular-nums">
                 {summary.expenseChangePercent !== null
-                  ? `${summary.expenseChangePercent >= 0 ? '+' : ''}${summary.expenseChangePercent}% ${t('vs prev month', 'к прошлому мес.', 'до мин. міс.')}`
-                  : `${t('Prev:', 'Прошлый:', 'Мин.:')} ${formatMoney(summary.prevTotalExpense)}`}
+                  ? `${summary.expenseChangePercent >= 0 ? '+' : ''}${summary.expenseChangePercent}% ${t('vs previous month', 'к прошлому месяцу', 'до минулого місяця')}`
+                  : `${t('Previous month:', 'Прошлый месяц:', 'Минулий місяць:')} ${formatMoney(summary.prevTotalExpense)}`}
               </div>
             </BentoCard>
 
-            <BentoCard className="p-5">
+            <BentoCard tone="balance" className="p-5">
               <div className="flex items-center justify-between text-xs text-muted">
-                <span>{t('Net Delta', 'Чистый остаток', 'Чистий залишок')}</span>
+                <span>{t('Net Balance', 'Чистый остаток', 'Чистий залишок')}</span>
                 <Wallet className="w-4 h-4 text-info" />
               </div>
               <div
@@ -191,8 +233,8 @@ export const AnalyticsPage: React.FC = () => {
                 {summary.netBalance >= 0 ? '+' : ''}
                 {formatMoney(summary.netBalance)}
               </div>
-              <div className="text-[11px] text-muted mt-1.5">
-                {t('Delta vs prev: ', 'К прошлому мес.: ', 'До мин. міс.: ')}
+              <div className="text-[11px] text-muted mt-1.5 tabular-nums">
+                {t('Change vs previous:', 'Изменение к прошлому:', 'Зміна до минулого:')}{' '}
                 {summary.netChangeDelta >= 0 ? '+' : ''}
                 {formatMoney(summary.netChangeDelta)}
               </div>
@@ -201,83 +243,89 @@ export const AnalyticsPage: React.FC = () => {
 
           {/* 3-Column Charts & Budget Limits Grid */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-            {/* Donut Chart by Category */}
-            <BentoCard className="xl:col-span-4 p-5 flex flex-col justify-between gap-4">
-              <h2 className="text-sm font-medium text-ink">
-                {t('Spending by Category', 'Траты по категориям', 'Витрати за категоріями')}
-              </h2>
+            {/* Wheel-on-Top Spending by Category */}
+            <BentoCard tone="analytics" className="xl:col-span-4 p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium text-ink">
+                  {t('Spending by Category', 'Траты по категориям', 'Витрати за категоріями')}
+                </h2>
+                {selectedCategoryItem && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryKey(null)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-inset border border-line text-[10.5px] text-muted hover:text-ink transition-colors"
+                  >
+                    <span>{t('Reset', 'Сбросить', 'Скинути')}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              {selectedCategoryItem && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-inset border border-accent-ink/35 px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-2 min-w-0 font-medium text-ink">
+                    <CategoryIcon
+                      icon={selectedCategoryItem.icon}
+                      color={selectedCategoryItem.color}
+                      variant="badge"
+                      size="sm"
+                    />
+                    <span className="truncate">{selectedCategoryItem.categoryName}</span>
+                  </span>
+                  <span className="tabular-nums text-[11px] text-muted shrink-0">
+                    {formatMoney(selectedCategoryItem.amount)} ({selectedCategoryItem.percentage}%)
+                  </span>
+                </div>
+              )}
+
               <WidgetErrorBoundary>
                 <SpendingCategoryWidget
                   key={summary.month}
                   items={summary.byCategory}
                   currency={summary.currency}
                   locale={locale}
+                  onSelectCategory={handleSelectCategory}
                 />
               </WidgetErrorBoundary>
             </BentoCard>
 
-            {/* Daily Spend Line Chart */}
-            <BentoCard className="xl:col-span-4 p-5 flex flex-col justify-between gap-4">
-              <h2 className="text-sm font-medium text-ink">
-                {t('Daily Expense Trend', 'Траты по дням месяца', 'Витрати по днях місяця')}
-              </h2>
+            {/* Daily Spend CrispAreaChart */}
+            <BentoCard tone="analytics" className="xl:col-span-4 p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-medium text-ink">
+                  {t('Daily Expense Trend', 'Траты по дням месяца', 'Витрати по днях місяця')}
+                </h2>
+                <span className="text-[11px] text-muted tabular-nums">{summary.currency}</span>
+              </div>
               <div className="h-64">
                 <WidgetErrorBoundary>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart
-                      data={summary.dailySeries.filter(
-                        (point) => point.date <= format(new Date(), 'yyyy-MM-dd')
-                      )}
-                    >
-                      <CartesianGrid stroke="rgb(var(--line))" vertical={false} />
-                      <XAxis
-                        dataKey="day"
-                        tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 10, fill: 'rgb(var(--muted))' }}
-                        width={46}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        formatter={(value: number) => [
-                          formatMoney(Number(value)),
-                          t('Expense', 'Расход', 'Витрата'),
-                        ]}
-                        labelFormatter={(day) => `${t('Day', 'День', 'День')} ${day}`}
-                        contentStyle={{
-                          backgroundColor: 'rgb(var(--card))',
-                          border: '1px solid rgb(var(--line))',
-                          borderRadius: '10px',
-                          fontSize: '11px',
-                          color: 'rgb(var(--ink))',
-                        }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="expense"
-                        stroke="rgb(var(--accent))"
-                        strokeWidth={2}
-                        dot={false}
-                        isAnimationActive={false}
-                        activeDot={{
-                          r: 4,
-                          fill: 'rgb(var(--accent))',
-                          stroke: 'rgb(var(--card))',
-                          strokeWidth: 2,
-                        }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <CrispAreaChart
+                    data={dailyChartPoints}
+                    height="100%"
+                    tone="accent"
+                    currency={summary.currency}
+                    locale={locale}
+                    seriesLabel={t('Expense', 'Расход', 'Витрата')}
+                    showXAxis
+                    showYAxis
+                    showGrid
+                    emptyLabel={t(
+                      'No expenses recorded for this month',
+                      'Нет расходов за выбранный месяц',
+                      'Немає витрат за обраний місяць'
+                    )}
+                    ariaLabel={t(
+                      'Daily expense trend chart',
+                      'График расходов по дням месяца',
+                      'Графік витрат по днях місяця'
+                    )}
+                  />
                 </WidgetErrorBoundary>
               </div>
             </BentoCard>
 
-            {/* Budget Limits Progress (converted cleanly into displayCurrency) */}
-            <BentoCard className="xl:col-span-4 p-5 space-y-4">
+            {/* Budget Limits Progress (cross-highlighted with selected category) */}
+            <BentoCard tone="analytics" className="xl:col-span-4 p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-medium text-ink">
@@ -373,7 +421,7 @@ export const AnalyticsPage: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {summary.budgetProgress.map((item) => {
                     const pct = Math.min(100, item.limitUsagePercent ?? 0);
                     const barColor =
@@ -382,15 +430,31 @@ export const AnalyticsPage: React.FC = () => {
                         : item.limitStatus === 'warning'
                           ? 'bg-warn'
                           : 'bg-accent';
+                    const isHighlighted =
+                      selectedCategoryKey !== null && item.categoryId === selectedCategoryKey;
+                    const isDimmed = selectedCategoryKey !== null && !isHighlighted;
 
                     return (
-                      <div key={item.categoryId} className="space-y-1.5">
+                      <div
+                        key={item.categoryId}
+                        onClick={() => handleSelectCategory(item.categoryId)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectCategory(item.categoryId);
+                          }
+                        }}
+                        className={`space-y-1.5 rounded-xl px-2.5 py-2 -mx-2.5 cursor-pointer border transition-all ${
+                          isHighlighted
+                            ? 'bg-inset border-accent-ink/45'
+                            : 'border-transparent hover:bg-inset/60'
+                        } ${isDimmed ? 'opacity-55' : ''}`}
+                      >
                         <div className="flex items-center justify-between text-xs gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: item.color }}
-                            />
+                            <CategoryIcon icon={item.icon} color={item.color} variant="badge" size="xs" />
                             <span className="truncate font-medium text-ink">{item.categoryName}</span>
                             {item.limitStatus === 'exceeded' && (
                               <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />

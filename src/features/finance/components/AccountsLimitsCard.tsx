@@ -1,21 +1,21 @@
 import React, { memo, useCallback } from 'react';
 import { format, getDaysInMonth } from 'date-fns';
-import { LoaderCircle, Plus, SlidersHorizontal, Wifi } from 'lucide-react';
-import { tr } from '../../../app/i18n';
+import { LoaderCircle, Plus, SlidersHorizontal, Wallet } from 'lucide-react';
+import { getIntlLocale, tr } from '../../../app/i18n';
 import { ActionTile } from '../../../components/bento/ActionTile';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { currencyService, SUPPORTED_DISPLAY_CURRENCIES } from '../../../services/CurrencyService';
 import { useFinanceStore, useUIStore } from '../../../stores';
 import { MonthlySummary } from '../../../types/analytics';
 import { AccountWithBalance } from '../../../types/finance';
-import { getIntlLocale } from '../../../app/i18n';
 
 interface AccountsLimitsCardProps {
   accounts: AccountWithBalance[];
   activeAccount: AccountWithBalance | null;
   convertedTotalBalance: number;
   summary: MonthlySummary | null;
-  onCycleAccount: () => void;
+  onSelectAccountId: (accountId: string) => void;
   onOpenNewAccount: () => void;
   onOpenAddExpense: () => void;
   onOpenBudgetModal: () => void;
@@ -27,7 +27,7 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
     activeAccount,
     convertedTotalBalance,
     summary,
-    onCycleAccount,
+    onSelectAccountId,
     onOpenNewAccount,
     onOpenAddExpense,
     onOpenBudgetModal,
@@ -74,7 +74,7 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
     const budgetStatus = summary?.overallBudgetStatus ?? 'none';
 
     return (
-      <BentoCard accent="emerald" className="p-5 space-y-4">
+      <BentoCard tone="balance" className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-medium text-accent-ink">
             {t('Connected Accounts & Limits', 'Счета и лимиты', 'Рахунки та ліміти')}
@@ -216,47 +216,64 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (accounts.length === 0) onOpenNewAccount();
-                else if (accounts.length > 1) onCycleAccount();
-              }}
-              title={
-                accounts.length === 0
-                  ? t('Create your first account', 'Создайте первый счёт', 'Створіть перший рахунок')
-                  : t(
-                      'Click to switch account',
-                      'Нажмите для переключения счёта',
-                      'Натисніть для перемикання рахунку'
-                    )
-              }
-              className="flex-1 min-w-0 bento-inner p-3.5 text-left flex flex-col justify-between hover:border-accent/60 transition-colors"
-            >
-              <div className="flex items-center justify-between text-xs text-muted">
-                <span className="truncate font-medium">
-                  {activeAccount?.name ?? t('Create your first account', 'Создайте счёт', 'Створіть рахунок')}
-                </span>
-                <Wifi className="w-3.5 h-3.5 text-muted rotate-90 shrink-0" />
-              </div>
-              <div className="flex items-end justify-between mt-2">
-                <div className="min-w-0">
-                  <div className="text-base font-semibold text-ink tabular-nums truncate">
-                    {(activeAccount?.current_balance ?? 0).toLocaleString(intlLoc, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{' '}
-                    <span className="text-[11px] font-normal text-muted">
-                      {activeAccount?.currency ?? 'UAH'}
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-muted mt-0.5">
-                    {t('Selected account', 'Выбранный счёт', 'Обраний рахунок')}
-                  </div>
+            {accounts.length === 0 ? (
+              <button
+                type="button"
+                onClick={onOpenNewAccount}
+                className="flex-1 min-w-0 bento-inner p-3.5 text-left flex flex-col justify-between hover:border-accent/60 transition-colors"
+              >
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span className="truncate font-medium">
+                    {t('Create your first account', 'Создайте счёт', 'Створіть рахунок')}
+                  </span>
+                  <Wallet className="w-3.5 h-3.5 text-muted shrink-0" />
                 </div>
-                <span className="w-2 h-2 rounded-full bg-accent shrink-0" />
+                <div className="mt-2 text-xs text-accent-ink font-medium inline-flex items-center gap-1">
+                  <Plus className="w-3.5 h-3.5" />
+                  {t('Add account', 'Добавить счёт', 'Додати рахунок')}
+                </div>
+              </button>
+            ) : (
+              <div className="flex-1 min-w-0 bento-inner p-3.5 flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <SoftSelect
+                    variant="compact"
+                    fullWidth
+                    value={activeAccount?.id ?? ''}
+                    onChange={onSelectAccountId}
+                    ariaLabel={t('Active account', 'Активный счёт', 'Активний рахунок')}
+                    menuMinWidth={190}
+                    className="bg-card/80 border border-line/80 rounded-lg h-7 px-2 text-[11.5px]"
+                    options={accounts.map((acc) => ({
+                      value: acc.id,
+                      label: acc.name,
+                      hint: acc.currency,
+                      dotColor: acc.color,
+                    }))}
+                  />
+                </div>
+                <div className="flex items-end justify-between min-w-0">
+                  <div className="min-w-0">
+                    <div className="text-base font-semibold text-ink tabular-nums truncate">
+                      {(activeAccount?.current_balance ?? 0).toLocaleString(intlLoc, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}{' '}
+                      <span className="text-[11px] font-normal text-muted">
+                        {activeAccount?.currency ?? 'UAH'}
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-muted mt-0.5">
+                      {t('Selected account', 'Выбранный счёт', 'Обраний рахунок')}
+                    </div>
+                  </div>
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: activeAccount?.color ?? 'rgb(var(--accent))' }}
+                  />
+                </div>
               </div>
-            </button>
+            )}
           </div>
 
           <div className="bento-divider my-3" />

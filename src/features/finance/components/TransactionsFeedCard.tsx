@@ -1,14 +1,28 @@
 import React, { memo, useCallback, useMemo } from 'react';
 import { format, isToday, isYesterday } from 'date-fns';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, FileText, Trash2, X } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  ChevronRight,
+  FileText,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { CategoryIcon } from '../../../components/finance/CategoryIcon';
+import { CategoryPicker } from '../../../components/finance/CategoryPicker';
+import { isCrossCurrencyTransferHash } from '../../../services/AnalyticsService';
 import { currencyService } from '../../../services/CurrencyService';
 import { Category, TransactionType, TransactionWithMeta } from '../../../types/finance';
 
 interface TransactionsFeedCardProps {
   transactions: TransactionWithMeta[];
+  categories: Category[];
   txTypeFilter: 'all' | TransactionType;
   onChangeTypeFilter: (filter: 'all' | TransactionType) => void;
   uncategorizedOnly: boolean;
@@ -16,12 +30,17 @@ interface TransactionsFeedCardProps {
   uncategorizedCount: number;
   selectedCategory: Category | null;
   onClearCategoryFilter: () => void;
+  onClearAllFilters: () => void;
   showSearch: boolean;
+  onToggleSearch: () => void;
   search: string;
   onChangeSearch: (q: string) => void;
+  onOpenImport: () => void;
   selectedTxId: string | null;
   onSelectTx: (tx: TransactionWithMeta) => void;
   onDeleteTx: (tx: TransactionWithMeta) => void;
+  onQuickChangeCategory: (tx: TransactionWithMeta, categoryId: string) => void;
+  onCategoryCreated: (category: Category) => void;
   hasMore: boolean;
   onLoadMore: () => void;
 }
@@ -35,6 +54,7 @@ interface DayGroup {
 export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
   ({
     transactions,
+    categories,
     txTypeFilter,
     onChangeTypeFilter,
     uncategorizedOnly,
@@ -42,12 +62,17 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
     uncategorizedCount,
     selectedCategory,
     onClearCategoryFilter,
+    onClearAllFilters,
     showSearch,
+    onToggleSearch,
     search,
     onChangeSearch,
+    onOpenImport,
     selectedTxId,
     onSelectTx,
     onDeleteTx,
+    onQuickChangeCategory,
+    onCategoryCreated,
     hasMore,
     onLoadMore,
   }) => {
@@ -90,75 +115,142 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
       return Array.from(map.values());
     }, [transactions, dfLocale, t]);
 
-    const hasActiveFilter =
-      Boolean(search.trim()) || txTypeFilter !== 'all' || uncategorizedOnly || Boolean(selectedCategory);
+    const activeFilterCount =
+      (search.trim() ? 1 : 0) +
+      (txTypeFilter !== 'all' ? 1 : 0) +
+      (uncategorizedOnly ? 1 : 0) +
+      (selectedCategory ? 1 : 0);
+
+    const hasActiveFilter = activeFilterCount > 0;
 
     return (
       <BentoCard className="lg:col-span-4 p-5 flex flex-col gap-3 min-h-0 h-full">
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <h3 className="text-sm font-medium text-ink">
-            {t('Recent Transactions', 'Последние операции', 'Останні операції')}
-          </h3>
-          <div className="flex items-center gap-0.5 rounded-full bg-inset border border-line p-0.5 text-[11px]">
+        {/* Header with title, active filter counter, search toggle, and CSV/XLSX import */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-sm font-medium text-ink truncate">
+              {t('Recent Transactions', 'Последние операции', 'Останні операції')}
+            </h3>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={onClearAllFilters}
+                title={t('Reset all filters', 'Сбросить все фильтры', 'Скинути всі фільтри')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-accent-ink border border-accent/40 text-[10.5px] font-medium hover:bg-accent/25 transition-colors shrink-0"
+              >
+                <span className="tabular-nums">{activeFilterCount}</span>
+                <X className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleSearch}
+              aria-label={t('Search transactions', 'Поиск операций', 'Пошук операцій')}
+              aria-pressed={showSearch || Boolean(search.trim())}
+              title={t('Search transactions', 'Поиск операций', 'Пошук операцій')}
+              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
+                showSearch || search.trim()
+                  ? 'bg-ink text-canvas border-ink'
+                  : 'bg-inset border-line text-muted hover:text-ink'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenImport}
+              aria-label={t(
+                'Import CSV/XLSX Statement',
+                'Импорт выписки CSV/XLSX',
+                'Імпорт виписки CSV/XLSX'
+              )}
+              title={t('Import CSV/XLSX Statement', 'Импорт выписки CSV/XLSX', 'Імпорт виписки CSV/XLSX')}
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-inset border border-line text-[11px] font-medium text-muted hover:text-ink hover:border-accent-ink/40 transition-colors"
+            >
+              <Upload className="w-3 h-3" />
+              <span>{t('Import', 'Импорт', 'Імпорт')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Search input */}
+        {(showSearch || search.trim().length > 0) && (
+          <div className="relative flex items-center shrink-0">
+            <Search className="w-3.5 h-3.5 text-muted absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => onChangeSearch(e.target.value)}
+              placeholder={t('Search transactions…', 'Поиск операций…', 'Пошук операцій…')}
+              className="w-full h-8 bg-inset border border-line rounded-xl pl-8 pr-8 text-xs text-ink outline-none focus:border-accent-ink/60"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => onChangeSearch('')}
+                aria-label={t('Clear search', 'Очистить поиск', 'Очистити пошук')}
+                className="absolute right-2.5 text-muted hover:text-ink"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Compact filter bar: type pills + uncategorized + active category */}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="inline-flex items-center gap-0.5 rounded-full bg-inset border border-line p-0.5 text-[11px]">
             {(['all', 'expense', 'income', 'transfer'] as const).map((typeId) => (
               <button
                 key={typeId}
                 type="button"
                 onClick={() => onChangeTypeFilter(typeId)}
                 className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
-                  txTypeFilter === typeId ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  txTypeFilter === typeId ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted hover:text-ink'
                 }`}
               >
                 {txTypeLabel(typeId)}
               </button>
             ))}
           </div>
+
+          {(uncategorizedCount > 0 || uncategorizedOnly) && (
+            <button
+              type="button"
+              onClick={onToggleUncategorized}
+              aria-pressed={uncategorizedOnly}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] transition-colors ${
+                uncategorizedOnly
+                  ? 'bg-warn/20 text-warn border-warn/50 font-medium'
+                  : 'bg-inset text-muted border-line hover:text-ink'
+              }`}
+            >
+              <span>{t('Uncategorized', 'Без категории', 'Без категорії')}</span>
+              <span className="tabular-nums opacity-80">{uncategorizedCount}</span>
+            </button>
+          )}
+
+          {selectedCategory && (
+            <button
+              type="button"
+              onClick={onClearCategoryFilter}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/20 text-accent-ink border border-accent/60 text-[11px] font-medium"
+            >
+              <CategoryIcon
+                icon={selectedCategory.icon}
+                color={selectedCategory.color}
+                variant="plain"
+                size="xs"
+              />
+              <span className="truncate max-w-[110px]">{selectedCategory.name}</span>
+              <X className="w-3 h-3 shrink-0" />
+            </button>
+          )}
         </div>
 
-        {(uncategorizedCount > 0 || uncategorizedOnly || selectedCategory) && (
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0 text-[11px]">
-            {(uncategorizedCount > 0 || uncategorizedOnly) && (
-              <button
-                type="button"
-                onClick={onToggleUncategorized}
-                aria-pressed={uncategorizedOnly}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border transition-colors ${
-                  uncategorizedOnly
-                    ? 'bg-warn/20 text-warn border-warn/50 font-medium'
-                    : 'bg-inset text-muted border-line hover:text-ink'
-                }`}
-              >
-                <span>{t('Uncategorized', 'Без категории', 'Без категорії')}</span>
-                <span className="tabular-nums opacity-80">{uncategorizedCount}</span>
-              </button>
-            )}
-            {selectedCategory && (
-              <button
-                type="button"
-                onClick={onClearCategoryFilter}
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent/20 text-accent-ink border border-accent/60 font-medium"
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: selectedCategory.color }}
-                />
-                <span>{selectedCategory.name}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {showSearch && (
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder={t('Search transactions...', 'Поиск операций...', 'Пошук операцій...')}
-            className="w-full shrink-0 bg-inset border border-line rounded-xl px-3 py-2 text-xs text-ink outline-none focus:border-accent-ink/60"
-          />
-        )}
-
+        {/* Feed list */}
         <div className="flex-1 min-h-0 max-h-[60vh] xl:max-h-none overflow-y-auto scroll-fade-y pb-5 pr-0.5 -mr-1">
           {groups.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted">
@@ -184,6 +276,8 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                   <div className="space-y-1">
                     {group.items.map((tx) => {
                       const isSelected = tx.id === selectedTxId;
+                      const isFxTransfer = isCrossCurrencyTransferHash(tx.import_hash);
+                      const isTransferLike = tx.type === 'transfer' || isFxTransfer;
                       const dt = new Date(tx.occurred_at);
                       const timeStr = Number.isNaN(dt.getTime()) ? '' : format(dt, 'HH:mm');
                       const title =
@@ -217,17 +311,17 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div
                               className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                                tx.type === 'income'
-                                  ? 'bg-accent/20 text-accent-ink'
-                                  : tx.type === 'transfer'
-                                    ? 'bg-info/15 text-info'
+                                isTransferLike
+                                  ? 'bg-info/15 text-info'
+                                  : tx.type === 'income'
+                                    ? 'bg-accent/20 text-accent-ink'
                                     : 'bg-inset text-ink'
                               }`}
                             >
-                              {tx.type === 'income' ? (
-                                <ArrowDownLeft className="w-4 h-4" />
-                              ) : tx.type === 'transfer' ? (
+                              {isTransferLike ? (
                                 <ArrowLeftRight className="w-3.5 h-3.5" />
+                              ) : tx.type === 'income' ? (
+                                <ArrowDownLeft className="w-4 h-4" />
                               ) : (
                                 <ArrowUpRight className="w-4 h-4" />
                               )}
@@ -249,20 +343,24 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                                   <span className="truncate">
                                     {tx.account_name} → {tx.to_account_name}
                                   </span>
-                                ) : tx.category_name ? (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-inset border border-line text-ink truncate max-w-[140px]">
-                                    {tx.category_color && (
-                                      <span
-                                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: tx.category_color }}
-                                      />
-                                    )}
-                                    <span className="truncate">{tx.category_name}</span>
+                                ) : isFxTransfer ? (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-info/10 border border-info/30 text-info text-[10px] font-medium shrink-0">
+                                    {t('FX Transfer', 'Валютный перевод', 'Валютний переказ')}
                                   </span>
                                 ) : (
-                                  <span className="text-faint truncate">
-                                    {t('No category', 'Без категории', 'Без категорії')}
-                                  </span>
+                                  <CategoryPicker
+                                    variant="inline"
+                                    value={tx.category_id ?? ''}
+                                    onChange={(nextCategoryId) => onQuickChangeCategory(tx, nextCategoryId)}
+                                    categories={categories}
+                                    type={tx.type as 'income' | 'expense'}
+                                    onCategoryCreated={onCategoryCreated}
+                                    ariaLabel={t(
+                                      `Change category for ${title}`,
+                                      `Изменить категорию для ${title}`,
+                                      `Змінити категорію для ${title}`
+                                    )}
+                                  />
                                 )}
                               </div>
                             </div>
@@ -272,7 +370,11 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                             <div className="text-right">
                               <div
                                 className={`text-[13px] font-semibold tabular-nums leading-tight ${
-                                  tx.type === 'income' ? 'text-accent-ink' : 'text-ink'
+                                  isFxTransfer
+                                    ? 'text-info'
+                                    : tx.type === 'income'
+                                      ? 'text-accent-ink'
+                                      : 'text-ink'
                                 }`}
                               >
                                 {sign}
