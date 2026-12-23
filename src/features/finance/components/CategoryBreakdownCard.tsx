@@ -1,7 +1,7 @@
+import { SpendingCategoryWidget } from '../../../components/SpendingCategoryWidget';
 import React, { memo, useCallback } from 'react';
-import { motion } from 'framer-motion';
 import { usePreferences } from '../../../app/LifeOSContext';
-import { getIntlLocale, tr } from '../../../app/i18n';
+import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
 import { MonthlySummary } from '../../../types/analytics';
 
@@ -14,7 +14,6 @@ interface CategoryBreakdownCardProps {
   onSelectCategory?: (categoryId: string | null) => void;
 }
 
-/** Month spending structure as a readable list: dot · full name · amount · share (no truncated chart labels). */
 export const CategoryBreakdownCard: React.FC<CategoryBreakdownCardProps> = memo(
   ({ summary, budgetUsedPct, budgetStatus, onOpenBudget, onSelectCategory }) => {
     const { locale, displayCurrency } = usePreferences();
@@ -22,9 +21,7 @@ export const CategoryBreakdownCard: React.FC<CategoryBreakdownCardProps> = memo(
       (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
       [locale]
     );
-    const intlLoc = getIntlLocale(locale);
     const items = summary?.byCategory ?? [];
-    const maxShare = Math.max(1, ...items.map((c) => c.percentage));
 
     const budgetLabel =
       budgetUsedPct === null
@@ -62,47 +59,12 @@ export const CategoryBreakdownCard: React.FC<CategoryBreakdownCardProps> = memo(
           </button>
         </div>
 
-        {items.length === 0 ? (
-          <div className="flex-1 min-h-[120px] flex items-center justify-center text-xs text-muted">
-            {t('No expenses this month', 'Нет расходов в этом месяце', 'Немає витрат цього місяця')}
-          </div>
-        ) : (
-          <ul className="flex-1 min-h-0 overflow-y-auto scroll-fade-y pb-5 -mr-1 pr-1 space-y-1">
-            {items.map((c, i) => {
-              const uncategorized = c.categoryId === null;
-              const Row = onSelectCategory ? 'button' : 'div';
-              return (
-                <li key={c.categoryId ?? 'none'}>
-                  <Row
-                    {...(onSelectCategory
-                      ? { type: 'button' as const, onClick: () => onSelectCategory(c.categoryId) }
-                      : {})}
-                    className="bento-row w-full text-left px-2 py-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: uncategorized ? 'rgb(var(--faint))' : c.color }}
-                    />
-                    <span className="text-[13px] text-ink truncate">{c.categoryName}</span>
-                    <span className="text-[12.5px] tabular-nums text-ink">
-                      {c.amount.toLocaleString(intlLoc, { maximumFractionDigits: 0 })}{' '}
-                      <span className="text-muted">· {Math.round(c.percentage)}%</span>
-                    </span>
-                    <span className="col-span-3 h-1.5 rounded-full bg-inset overflow-hidden">
-                      <motion.span
-                        className="block h-full rounded-full"
-                        style={{ backgroundColor: uncategorized ? 'rgb(var(--faint))' : c.color }}
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(c.percentage / maxShare) * 100}%` }}
-                        transition={{ duration: 0.45, delay: i * 0.03, ease: [0.22, 1, 0.36, 1] }}
-                      />
-                    </span>
-                  </Row>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <SpendingCategoryWidget
+          items={items}
+          currency={summary?.currency ?? displayCurrency}
+          locale={locale}
+          onSelectCategory={onSelectCategory}
+        />
       </BentoCard>
     );
   }

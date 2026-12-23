@@ -1,3 +1,4 @@
+import { SpendingCategoryWidget } from '../../components/SpendingCategoryWidget';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { addMonths, format, parseISO, subMonths } from 'date-fns';
 import {
@@ -10,18 +11,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import {
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
 import { WidgetErrorBoundary } from '../../app/ScreenErrorBoundary';
@@ -216,70 +206,14 @@ export const AnalyticsPage: React.FC = () => {
               <h2 className="text-sm font-medium text-ink">
                 {t('Spending by Category', 'Траты по категориям', 'Витрати за категоріями')}
               </h2>
-              {summary.byCategory.length === 0 ? (
-                <div className="h-56 flex items-center justify-center text-xs text-muted">
-                  {t(
-                    'No expenses this month',
-                    'Нет расходов за выбранный месяц',
-                    'Немає витрат за обраний місяць'
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="h-44">
-                    <WidgetErrorBoundary>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={summary.byCategory}
-                            dataKey="amount"
-                            nameKey="categoryName"
-                            innerRadius={48}
-                            outerRadius={74}
-                            paddingAngle={2}
-                            stroke="none"
-                            animationDuration={350}
-                          >
-                            {summary.byCategory.map((entry, idx) => (
-                              <Cell key={idx} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            formatter={(value: number) => formatMoney(Number(value))}
-                            contentStyle={{
-                              backgroundColor: 'rgb(var(--card))',
-                              border: '1px solid rgb(var(--line))',
-                              borderRadius: '10px',
-                              fontSize: '11px',
-                              color: 'rgb(var(--ink))',
-                            }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </WidgetErrorBoundary>
-                  </div>
-
-                  <div className="divide-y divide-line max-h-40 overflow-y-auto pr-1">
-                    {summary.byCategory.map((item) => (
-                      <div
-                        key={item.categoryName}
-                        className="py-1.5 flex items-center justify-between text-xs gap-2"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: item.color }}
-                          />
-                          <span className="truncate text-ink">{item.categoryName}</span>
-                        </div>
-                        <div className="tabular-nums shrink-0 text-muted">
-                          {formatMoney(item.amount)} ({item.percentage}%)
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <WidgetErrorBoundary>
+                <SpendingCategoryWidget
+                  key={summary.month}
+                  items={summary.byCategory}
+                  currency={summary.currency}
+                  locale={locale}
+                />
+              </WidgetErrorBoundary>
             </BentoCard>
 
             {/* Daily Spend Line Chart */}
