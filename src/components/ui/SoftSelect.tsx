@@ -191,6 +191,7 @@ export function SoftSelect<T extends string = string>({
   return (
     <>
       <button
+        data-soft-select=""
         ref={triggerRef}
         type="button"
         disabled={disabled}

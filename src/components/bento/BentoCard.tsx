@@ -9,11 +9,10 @@ interface BentoCardProps {
 }
 
 export const BentoCard: React.FC<BentoCardProps> = memo(
-  ({ children, accent = 'default', className = '', hoverLift = false }) => (
+  ({ children, accent = 'default', className = '', hoverLift = true }) => (
     <section
-      className={`${accent === 'emerald' ? 'bento-card-emerald' : 'bento-card'} ${
-        hoverLift ? 'transition-transform duration-150 hover:-translate-y-0.5' : ''
-      } ${className}`}
+      data-static-card={hoverLift ? undefined : ''}
+      className={`${accent === 'emerald' ? 'bento-card-emerald' : 'bento-card'} ${className}`}
     >
       {children}
     </section>
