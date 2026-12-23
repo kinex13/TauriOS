@@ -45,6 +45,7 @@ page.setDefaultTimeout(15000);
 const failures = [];
 page.on('pageerror', (error) => failures.push(error.message));
 await page.exposeFunction('__testInvoke', (command, args = {}) => {
+  if (command === 'set_acrylic') return false;
   if (command === 'plugin:sql|load') return args.db;
   if (command === 'get_db_path') return 'Isolated UI test database';
   if (command === 'plugin:event|listen') return 1;
@@ -54,7 +55,13 @@ await page.exposeFunction('__testInvoke', (command, args = {}) => {
   if (command === 'secret_set' || command === 'secret_delete') return true;
   if (command === 'secrets_status') return {};
   if (command === 'fetch_exchange_rates')
-    return JSON.stringify({ source: 'NBU', data: [{ cc: 'USD', rate: 41.5 }, { cc: 'EUR', rate: 45 }] });
+    return JSON.stringify({
+      source: 'NBU',
+      data: [
+        { cc: 'USD', rate: 41.5 },
+        { cc: 'EUR', rate: 45 },
+      ],
+    });
   if (command.startsWith('plugin:window|')) return;
   if (command === 'plugin:sql|select' || command === 'plugin:sql|execute') {
     const values = Object.fromEntries((args.values ?? []).map((value, i) => [`$${i + 1}`, value]));
@@ -91,7 +98,10 @@ async function inspect(label, overview = false) {
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
   const screenshot = await page.screenshot({ path: resolve(output, label + '.png'), animations: 'disabled' });
-  if (['overview-dark', 'overview-light', 'overview-390'].includes(label) || label.includes('-scale-')) {
+  if (
+    ['overview-dark', 'overview-light', 'overview-390', 'overview-bloom', 'overview-mist'].includes(label) ||
+    label.includes('-scale-')
+  ) {
     compare(label, screenshot, output, failures);
     await contrast(page, label, failures);
   }
@@ -110,7 +120,19 @@ async function inspect(label, overview = false) {
           (el.className || el.tagName) + ' horizontal overflow ' + (el.scrollWidth - el.clientWidth)
         );
     }
-    for (const el of document.querySelectorAll('nav button, .rail-bottom button')) {
+    const dialog = document.querySelector('[role=dialog]');
+    if (dialog) {
+      const { left, top, right, bottom } = rect(dialog);
+      if (
+        left < -1 ||
+        top < -1 ||
+        right > innerWidth + 1 ||
+        bottom > innerHeight + 1 ||
+        dialog.scrollWidth > dialog.clientWidth + 1
+      )
+        errors.push('dialog overflow');
+    }
+    for (const el of dialog ? [] : document.querySelectorAll('nav button, .rail-bottom button')) {
       const r = rect(el);
       if (
         !el.ariaLabel ||
@@ -176,9 +198,15 @@ try {
   await button('New task').click();
   const input = page.getByPlaceholder('What needs to be done?');
   await input.fill('Smoke task');
+  await inspect('new-task');
   await button('Add task').click();
   await input.waitFor({ state: 'hidden' });
   assert.ok(database.prepare('SELECT id FROM tasks WHERE title = ?').get('Smoke task'));
+  const search = page.getByPlaceholder('Search tasks, notes & transactions...');
+  await search.fill('Smoke task');
+  await page.getByText('Smoke task', { exact: true }).last().waitFor();
+  await inspect('search-task');
+  await search.press('Escape');
   for (let cycle = 0; cycle < 10; cycle++) {
     for (const name of ['Notes', 'Settings', 'Overview']) await navigate(name);
   }
@@ -190,6 +218,8 @@ try {
   await button('Новая задача').waitFor();
   await inspect('overview-ru', true);
   for (const [name, preset] of [
+    ['Цветение', 'bloom'],
+    ['Дымка', 'mist'],
     ['Розовый закат', 'sunset'],
     ['Ночь', 'night'],
   ]) {
@@ -200,6 +230,7 @@ try {
     await page.reload();
     await page.locator('.lifeos-shell[data-scene="' + preset + '"]').waitFor();
     await inspect('overview-' + preset, true);
+    if (['sunset', 'night'].includes(preset)) await contrast(page, preset, failures);
   }
   const session = await page.context().newCDPSession(page);
   for (const [locale, action, hint] of [
@@ -227,6 +258,144 @@ try {
       )
         failures.push(label + ' clipped ' + hint);
       await inspect(label, true);
+    }
+  }
+  await session.send('Emulation.clearDeviceMetricsOverride');
+  await page.setViewportSize({ width: 1440, height: 880 });
+  const date = "'2026-06-12T12:00:00Z'";
+  database.exec(
+    `INSERT INTO accounts(id,name,type,created_at,updated_at) VALUES('qa','QA','cash',${date},${date})`
+  );
+  for (const n of [2, 7, 1, 6, 3, 5, 4]) {
+    database.exec(`INSERT INTO categories(id,name,type,color,created_at,updated_at)
+      VALUES ('qa${n}','Group ${n}','expense','${['', '#7389ba', '#f99b67', '#c09bd8', '#508991', '#e66c84', '#59cd90', '#67b3f9'][n]}',${date},${date});
+      INSERT INTO transactions(id,account_id,category_id,type,amount,description,occurred_at,created_at,updated_at)
+      VALUES ('qa${n}','qa','qa${n}','expense',${n * 100},'Purchase ${n}',${date},${date},${date})`);
+  }
+  await page.evaluate(() => {
+    localStorage.lifeos_locale = 'en';
+    localStorage.lifeos_backdrop_v1 = JSON.stringify({ preset: 'bloom' });
+  });
+  await page.reload();
+  for (const name of ['Banking', 'Analytics']) {
+    await navigate(name);
+    const rows = page.locator('.spending-legend button');
+    await rows.first().waitFor();
+    await inspect(name + '-bloom');
+    if (name === 'Banking') {
+      for (const width of [1024, 1440]) {
+        await page.setViewportSize({ width, height: width === 1024 ? 680 : 880 });
+        const trend = page.locator('svg[aria-label="Trend sparkline"]');
+        await trend.waitFor();
+        await inspect('banking-bloom-' + width);
+        await trend.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: resolve(output, 'trend-bloom-' + width + '.png'),
+          animations: 'disabled',
+        });
+        assert.ok(
+          await trend.evaluate((el) => {
+            const card = el.closest('section').getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return (
+              box.height > 0 &&
+              box.top >= card.top - 1 &&
+              box.bottom <= card.bottom + 1 &&
+              [...el.querySelectorAll('path')].every((path) => {
+                const line = path.getBoundingClientRect();
+                return line.top >= box.top - 1 && line.bottom <= box.bottom + 1;
+              })
+            );
+          }),
+          'Spending trend outside Banking card at ' + width
+        );
+      }
+    }
+    assert.equal(await page.locator('.spending-ring path').count(), 6);
+    assert.deepEqual(await rows.locator('span:first-of-type').allTextContents(), [
+      'Group 7',
+      'Group 6',
+      'Group 5',
+      'Group 4',
+      'Group 3',
+      'Other ▾',
+    ]);
+    assert.deepEqual(
+      (await rows.locator('span:nth-of-type(2)').allTextContents()).map((v) =>
+        Number(v.replace(/[^0-9.]/g, ''))
+      ),
+      [700, 600, 500, 400, 300, 300]
+    );
+    await rows.nth(1).hover();
+    assert.equal(await page.locator('.spending-ring strong').innerText(), '21.4%');
+    assert.equal(await page.locator('.spending-ring span').innerText(), 'Group 6');
+    await rows.last().click();
+    assert.equal(await rows.nth(5).getAttribute('aria-expanded'), 'true');
+    await rows.nth(7).waitFor();
+    await rows.nth(6).click();
+    if (name === 'Banking') {
+      await page.getByText('Purchase 7', { exact: true }).waitFor({ state: 'hidden' });
+      await page.getByText('Purchase 2', { exact: true }).waitFor();
+      await page
+        .getByRole('button', { name: /On track/ })
+        .last()
+        .click();
+      await page.getByPlaceholder(/Enter monthly budget|^Auto:/).fill('5600');
+      await inspect('budget-bloom');
+      await button('Save Limits').click();
+      await page
+        .getByText(/On track.*50%/)
+        .first()
+        .waitFor();
+      await page.getByText('Purchase 2', { exact: true }).click();
+      await page.locator('[role=dialog]').waitFor();
+      await inspect('transaction-bloom');
+      await page.keyboard.press('Escape');
+      await page.locator('[role=dialog]').waitFor({ state: 'hidden' });
+    } else assert.equal(await rows.nth(6).getAttribute('aria-pressed'), 'true');
+  }
+  if (process.argv.includes('--matrix')) {
+    for (const [width, height] of [
+      [1024, 680],
+      [1440, 880],
+      [1920, 1080],
+    ]) {
+      for (const scale of [1, 1.25, 1.5]) {
+        await session.send('Emulation.setDeviceMetricsOverride', {
+          width: Math.round(width / scale),
+          height: Math.round(height / scale),
+          deviceScaleFactor: scale,
+          mobile: false,
+        });
+        for (const preset of ['bloom', 'mist', 'sunset', 'night']) {
+          for (const locale of ['en', 'ru', 'uk']) {
+            await page.evaluate(
+              ({ locale, preset }) => {
+                localStorage.lifeos_locale = locale;
+                localStorage.lifeos_backdrop_v1 = JSON.stringify({ preset });
+              },
+              { locale, preset }
+            );
+            await page.reload();
+            await page.locator('.lifeos-shell[data-scene="' + preset + '"]').waitFor();
+            const id = [width, scale, preset, locale].join('-');
+            const targets = page.locator('nav button[aria-label], .rail-bottom button:first-child');
+            assert.equal(await targets.count(), sections.length);
+            for (let i = 0; i < sections.length; i++) {
+              await targets.nth(i).click();
+              await page
+                .locator(
+                  '.lifeos-shell[data-section="' +
+                    ['overview', 'tasks', 'banking', 'notes', 'analytics', 'settings'][i] +
+                    '"]'
+                )
+                .waitFor();
+              await inspect(id + '-' + i, i === 0);
+              if (i === 0) await contrast(page, id, failures);
+            }
+          }
+        }
+      }
     }
   }
   assert.deepEqual(failures, []);
