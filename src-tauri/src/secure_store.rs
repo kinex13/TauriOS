@@ -270,20 +270,34 @@ pub(crate) fn app_vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
+fn check_webview_key(key: &str, deleting: bool) -> Result<(), String> {
+    let key = validate_secret_key(key)?;
+    if key == crate::crypto::DRIVE_ENCRYPTION_SECRET_KEY
+        || key == crate::oauth::GOOGLE_OAUTH_SECRET_KEY
+        || (!deleting && key == crate::oauth::GMAIL_OAUTH_SECRET_KEY)
+    {
+        return Err("Reserved vault entry".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn secret_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    check_webview_key(&key, false)?;
     let dir = app_vault_dir(&app)?;
     set_secret_in_dir(&dir, &key, &value)
 }
 
 #[tauri::command]
 pub fn secret_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    check_webview_key(&key, false)?;
     let dir = app_vault_dir(&app)?;
     get_secret_in_dir(&dir, &key)
 }
 
 #[tauri::command]
 pub fn secret_delete(app: AppHandle, key: String) -> Result<(), String> {
+    check_webview_key(&key, true)?;
     let dir = app_vault_dir(&app)?;
     delete_secret_in_dir(&dir, &key)
 }
@@ -297,6 +311,19 @@ pub fn secrets_status(app: AppHandle, keys: Vec<String>) -> Result<HashMap<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webview_cannot_read_or_replace_native_secrets() {
+        for key in [
+            crate::crypto::DRIVE_ENCRYPTION_SECRET_KEY,
+            crate::oauth::GOOGLE_OAUTH_SECRET_KEY,
+            crate::oauth::GMAIL_OAUTH_SECRET_KEY,
+        ] {
+            assert!(check_webview_key(key, false).is_err());
+        }
+        assert!(check_webview_key(crate::oauth::GMAIL_OAUTH_SECRET_KEY, true).is_ok());
+        assert!(check_webview_key("probe", false).is_ok());
+    }
 
     #[test]
     fn dpapi_vault_encrypts_at_rest_and_supports_crud() {

@@ -207,7 +207,6 @@ struct TokenExchangeResponse {
     expires_in: Option<i64>,
     scope: Option<String>,
     error: Option<String>,
-    error_description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -365,11 +364,11 @@ pub async fn google_oauth_start(
 
         match parse_oauth_callback_request(&req_str) {
             Ok((code, state, error)) => {
-                if let Some(err) = error {
-                    let html = oauth_html_page(false, &format!("Google returned: {}", err));
+                if error.is_some() {
+                    let html = oauth_html_page(false, "Google authorization failed.");
                     let _ = stream.write_all(html.as_bytes()).await;
                     let _ = stream.flush().await;
-                    break Err(format!("OAuth error: {}", err));
+                    break Err("OAuth authorization failed".to_string());
                 }
                 if state.as_deref() != Some(expected_state.as_str()) {
                     let html = oauth_html_page(false, "Invalid OAuth state parameter.");
@@ -430,19 +429,15 @@ pub async fn google_oauth_start(
         .form(&form)
         .send()
         .await
-        .map_err(|e| format!("Token exchange network error: {}", e))?;
+        .map_err(|e| format!("Token exchange network error: {}", e.without_url()))?;
 
     let token_json: TokenExchangeResponse = token_resp
         .json()
         .await
-        .map_err(|e| format!("Token response parse error: {}", e))?;
+        .map_err(|e| format!("Token response parse error: {}", e.without_url()))?;
 
-    if let Some(err) = token_json.error {
-        return Err(format!(
-            "OAuth token error ({}): {}",
-            err,
-            token_json.error_description.unwrap_or_default()
-        ));
+    if token_json.error.is_some() {
+        return Err("OAuth token exchange failed".into());
     }
 
     let access_token = token_json
@@ -560,14 +555,14 @@ async fn ensure_valid_google_bundle(dir: &Path) -> Result<StoredGoogleOAuthBundl
         .form(&form)
         .send()
         .await
-        .map_err(|e| format!("OAuth refresh network error: {}", e))?;
+        .map_err(|e| format!("OAuth refresh network error: {}", e.without_url()))?;
     if !resp.status().is_success() {
         return Err("AUTH_ERROR:401".into());
     }
     let parsed: TokenExchangeResponse = resp
         .json()
         .await
-        .map_err(|e| format!("OAuth refresh parse error: {}", e))?;
+        .map_err(|e| format!("OAuth refresh parse error: {}", e.without_url()))?;
     if let Some(new_access) = parsed.access_token {
         bundle.access_token = new_access;
         bundle.expires_at = chrono::Utc::now().timestamp() + parsed.expires_in.unwrap_or(3600);
@@ -633,13 +628,13 @@ pub async fn gmail_oauth_sync(app: AppHandle) -> Result<Vec<GmailSyncedMessage>,
         .header("Accept", "application/json")
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     let status = list_resp.status();
     let list_body = list_resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
     if let Some(err) = crate::map_http_status_error(status.as_u16(), &list_body, false) {
         return Err(err);
     }

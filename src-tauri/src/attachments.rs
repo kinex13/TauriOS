@@ -113,12 +113,12 @@ pub fn guess_mime_type(file_name: &str) -> String {
     .to_string()
 }
 
-fn attachments_root_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn attachments_root_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(data_dir.join("attachments"))
 }
 
-fn ensure_path_inside_root(root: &Path, target: &Path) -> Result<PathBuf, String> {
+pub(crate) fn ensure_path_inside_root(root: &Path, target: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(root)
         .map_err(|e| format!("Failed to create attachments directory: {}", e))?;
     let canonical_root = std::fs::canonicalize(root)
@@ -130,6 +130,20 @@ fn ensure_path_inside_root(root: &Path, target: &Path) -> Result<PathBuf, String
         return Err("Access denied: path is outside the local attachments cache".into());
     }
     Ok(canonical_target)
+}
+
+pub(crate) fn check_cache_destination(root: &Path, dest: &Path) -> Result<(), String> {
+    let parent = dest.parent().ok_or("Missing attachment folder")?;
+    if parent.parent() != Some(root) || dest.file_name().is_none() {
+        return Err("Invalid attachment destination".into());
+    }
+    validate_drive_folder(parent.file_name().and_then(|p| p.to_str()).unwrap_or(""))?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    ensure_path_inside_root(root, parent)?;
+    if dest.is_symlink() || (dest.exists() && !dest.is_file()) {
+        return Err("Invalid attachment file".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn save_bytes_in_root(
@@ -156,6 +170,7 @@ pub(crate) fn save_bytes_in_root(
         .map_err(|e| format!("Failed to create attachment folder: {}", e))?;
 
     let dest_path = folder_dir.join(format!("{}_{}", clean_id, clean_name));
+    check_cache_destination(root, &dest_path)?;
     std::fs::write(&dest_path, bytes)
         .map_err(|e| format!("Failed to write attachment file: {}", e))?;
 
@@ -235,6 +250,10 @@ pub fn attachment_save_from_path(
     drive_folder: String,
 ) -> Result<LocalAttachmentSaveResult, String> {
     let root = attachments_root_dir(&app)?;
+    use tauri_plugin_fs::FsExt;
+    if !app.fs_scope().is_allowed(Path::new(&source_path)) {
+        return Err("Attachment outside file dialog scope".into());
+    }
     save_from_path_in_root(
         &root,
         Path::new(&source_path),
@@ -318,6 +337,14 @@ pub fn attachment_delete_local(app: AppHandle, local_path: String) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_destination_requires_a_known_direct_subfolder() {
+        let root = Path::new("fixture-cache");
+        assert!(check_cache_destination(root, Path::new("elsewhere/tasks/item")).is_err());
+        assert!(check_cache_destination(root, &root.join("unknown/item")).is_err());
+        assert!(check_cache_destination(root, &root.join("tasks/sub/item")).is_err());
+    }
 
     #[test]
     fn sanitize_file_name_blocks_path_traversal_and_invalid_chars() {

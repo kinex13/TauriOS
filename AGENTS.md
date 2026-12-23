@@ -13,5 +13,5 @@
 - Keep secrets (OAuth tokens, bank tokens, Drive AES-256-GCM key) in Rust DPAPI vault (`src-tauri/src/secure_store.rs`), never in plaintext `localStorage`.
 - After code changes, run the full verification suite:
   1. `npm.cmd run build` (`tsc && vite build`)
-  2. `node --test tests/data-layer.test.mjs tests/finance.test.mjs tests/note-drafts.test.mjs tests/attachments.test.mjs tests/sync.test.mjs`
+  2. `npm.cmd test`
   3. `$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"; cargo test --manifest-path src-tauri/Cargo.toml`

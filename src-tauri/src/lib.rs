@@ -93,7 +93,7 @@ pub fn validate_telegram_request(token: &str, method: &str, query: &str) -> Resu
 
 pub fn map_http_status_error(
     status_code: u16,
-    body: &str,
+    _body: &str,
     not_found_is_auth: bool,
 ) -> Option<String> {
     if status_code == 429 {
@@ -104,7 +104,7 @@ pub fn map_http_status_error(
         return Some(format!("AUTH_ERROR:{}", code));
     }
     if !(200..300).contains(&status_code) {
-        return Some(format!("HTTP {}: {}", status_code, body));
+        return Some(format!("HTTP {}", status_code));
     }
     None
 }
@@ -212,6 +212,10 @@ pub async fn vacuum_sqlite_backup_to(db_file: &Path, destination: &Path) -> Resu
 
 #[tauri::command]
 async fn backup_database(app: AppHandle, destination: String) -> Result<String, String> {
+    use tauri_plugin_fs::FsExt;
+    if !app.fs_scope().is_allowed(Path::new(&destination)) {
+        return Err("Backup destination outside file dialog scope".into());
+    }
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let db_file = dir.join("life_organizer.db");
     vacuum_sqlite_backup_to(&db_file, Path::new(&destination)).await
@@ -254,13 +258,13 @@ async fn monobank_get(
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
@@ -289,13 +293,13 @@ async fn privatbank_get(
         .timeout(std::time::Duration::from_secs(25))
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
@@ -342,7 +346,7 @@ async fn custom_bank_ping(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     Ok(format!("HTTP {}", resp.status().as_u16()))
 }
@@ -376,7 +380,7 @@ async fn fetch_exchange_rates() -> Result<String, String> {
         .timeout(std::time::Duration::from_secs(12))
         .send()
         .await
-        .map_err(|e| format!("FX fetch error: {}", e))?;
+        .map_err(|e| format!("FX fetch error: {}", e.without_url()))?;
 
     if !resp.status().is_success() {
         return Err(format!("FX HTTP {}", resp.status().as_u16()));
@@ -384,7 +388,7 @@ async fn fetch_exchange_rates() -> Result<String, String> {
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("FX read error: {}", e))?;
+        .map_err(|e| format!("FX read error: {}", e.without_url()))?;
 
     Ok(format!(
         "{{\"source\":\"PrivatBank\",\"data\":{}}}",
@@ -403,13 +407,13 @@ async fn telegram_api_get(token: String, method: String, query: String) -> Resul
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if let Some(err) = map_http_status_error(status.as_u16(), &body, true) {
         return Err(err);
@@ -437,7 +441,7 @@ async fn gmail_fetch_feed(
             .header("Accept", "application/json")
             .send()
             .await
-            .map_err(|e| format!("Network error: {}", e))?
+            .map_err(|e| format!("Network error: {}", e.without_url()))?
     } else {
         let user = email.trim();
         let pass = app_password.trim();
@@ -450,14 +454,14 @@ async fn gmail_fetch_feed(
             .header("Accept", "application/atom+xml, application/xml, text/xml")
             .send()
             .await
-            .map_err(|e| format!("Network error: {}", e))?
+            .map_err(|e| format!("Network error: {}", e.without_url()))?
     };
 
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if let Some(err) = map_http_status_error(status.as_u16(), &body, false) {
         return Err(err);
@@ -536,13 +540,13 @@ async fn messenger_http_request(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
 
     let status = resp.status();
     let text = resp
         .text()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if let Some(err) = map_http_status_error(status.as_u16(), &text, false) {
         return Err(err);
@@ -597,7 +601,7 @@ async fn messenger_fetch_qr(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| format!("Network error: {}", e.without_url()))?;
     let status = resp.status();
     let content_type = resp
         .headers()
@@ -608,7 +612,7 @@ async fn messenger_fetch_qr(
     let bytes = resp
         .bytes()
         .await
-        .map_err(|e| format!("Response read error: {}", e))?;
+        .map_err(|e| format!("Response read error: {}", e.without_url()))?;
 
     if !status.is_success() {
         let body_str = String::from_utf8_lossy(&bytes);
@@ -985,11 +989,11 @@ mod tests {
         );
         assert_eq!(
             map_http_status_error(404, "missing", false).as_deref(),
-            Some("HTTP 404: missing")
+            Some("HTTP 404")
         );
         assert_eq!(
             map_http_status_error(502, "bad gateway", false).as_deref(),
-            Some("HTTP 502: bad gateway")
+            Some("HTTP 502")
         );
     }
 

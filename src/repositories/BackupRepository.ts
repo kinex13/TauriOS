@@ -11,6 +11,7 @@ const EXPORT_TABLES = [
   'categorization_rules',
   'import_batches',
   'transactions',
+  'attachments',
   'app_settings',
 ] as const;
 
@@ -26,6 +27,7 @@ export const RESTORE_TABLES = [
   'daily_notes',
   'notes',
   'reminders',
+  'attachments',
   'app_settings',
 ] as const;
 
@@ -40,6 +42,8 @@ export class BackupRepository {
       let restored = 0;
       await dbClient.execute('BEGIN IMMEDIATE');
       try {
+        // Parent tasks may follow their children in a snapshot.
+        await dbClient.execute('PRAGMA defer_foreign_keys = ON');
         for (const table of RESTORE_TABLES) {
           const rows = tables[table];
           if (!Array.isArray(rows) || rows.length === 0) continue;
@@ -59,8 +63,11 @@ export class BackupRepository {
               const val = record[col];
               return val === undefined ? null : val;
             });
+            // REPLACE deletes the parent first, cascading to unrelated local rows.
+            const updates = cols.filter((col) => col !== 'id').map((col) => `${col} = excluded.${col}`);
+            const conflict = updates.length ? `DO UPDATE SET ${updates.join(', ')}` : 'DO NOTHING';
             await dbClient.execute(
-              `INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`,
+              `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders}) ON CONFLICT(id) ${conflict}`,
               values
             );
             restored += 1;
