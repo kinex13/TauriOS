@@ -96,7 +96,7 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
 
   return (
     <>
-      <BentoCard accent="emerald" className="p-4 space-y-2.5">
+      <BentoCard tone="settings" className="p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-accent-ink">
             <Database className="w-4 h-4" />

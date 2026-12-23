@@ -706,8 +706,8 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
               )}
             </p>
 
-            <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 flex items-start gap-2 text-[11px] text-ink">
-              <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+            <div className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 flex items-start gap-2 text-[11px] text-ink">
+              <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-0.5" />
               <span>
                 {t(
                   'Warning: If you lose your passphrase, encrypted sync files and cloud backups cannot be decrypted or recovered.',

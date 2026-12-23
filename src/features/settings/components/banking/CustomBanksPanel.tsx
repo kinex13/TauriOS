@@ -517,7 +517,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(
                 type="checkbox"
                 checked={newBankCreateWallet}
                 onChange={(e) => setNewBankCreateWallet(e.target.checked)}
-                className="w-4 h-4 rounded accent-emerald-500 cursor-pointer"
+                className="w-4 h-4 rounded accent-accent-ink cursor-pointer"
               />
               {t(
                 'Also create local account in Banking',
