@@ -99,7 +99,7 @@ async function inspect(label, overview = false) {
   await page.mouse.move(0, 0);
   const screenshot = await page.screenshot({ path: resolve(output, label + '.png'), animations: 'disabled' });
   if (
-    ['overview-dark', 'overview-light', 'overview-390', 'overview-bloom', 'overview-mist'].includes(label) ||
+    ['overview-dark', 'overview-light', 'overview-390', 'overview-mist'].includes(label) ||
     label.includes('-scale-')
   ) {
     compare(label, screenshot, output, failures);
@@ -218,12 +218,12 @@ try {
   await button('Новая задача').waitFor();
   await inspect('overview-ru', true);
   for (const [name, preset] of [
-    ['Цветение', 'bloom'],
     ['Дымка', 'mist'],
     ['Розовый закат', 'sunset'],
     ['Ночь', 'night'],
   ]) {
     await button('Настройки').click();
+    assert.equal(await button('Цветение').count(), 0);
     await button(name).click();
     assert.equal(await button(name).getAttribute('aria-pressed'), 'true');
     await nav.getByRole('button', { name: 'Обзор', exact: true }).click();
@@ -274,23 +274,23 @@ try {
   }
   await page.evaluate(() => {
     localStorage.lifeos_locale = 'en';
-    localStorage.lifeos_backdrop_v1 = JSON.stringify({ preset: 'bloom' });
+    localStorage.lifeos_backdrop_v1 = JSON.stringify({ preset: 'mist' });
   });
   await page.reload();
   for (const name of ['Banking', 'Analytics']) {
     await navigate(name);
     const rows = page.locator('.spending-legend button');
     await rows.first().waitFor();
-    await inspect(name + '-bloom');
+    await inspect(name + '-mist');
     if (name === 'Banking') {
       for (const width of [1024, 1440]) {
         await page.setViewportSize({ width, height: width === 1024 ? 680 : 880 });
         const trend = page.locator('svg[aria-label="Trend sparkline"]');
         await trend.waitFor();
-        await inspect('banking-bloom-' + width);
+        await inspect('banking-mist-' + width);
         await trend.scrollIntoViewIfNeeded();
         await page.screenshot({
-          path: resolve(output, 'trend-bloom-' + width + '.png'),
+          path: resolve(output, 'trend-mist-' + width + '.png'),
           animations: 'disabled',
         });
         assert.ok(
@@ -341,7 +341,7 @@ try {
         .last()
         .click();
       await page.getByPlaceholder(/Enter monthly budget|^Auto:/).fill('5600');
-      await inspect('budget-bloom');
+      await inspect('budget-mist');
       await button('Save Limits').click();
       await page
         .getByText(/On track.*50%/)
@@ -349,7 +349,7 @@ try {
         .waitFor();
       await page.getByText('Purchase 2', { exact: true }).click();
       await page.locator('[role=dialog]').waitFor();
-      await inspect('transaction-bloom');
+      await inspect('transaction-mist');
       await page.keyboard.press('Escape');
       await page.locator('[role=dialog]').waitFor({ state: 'hidden' });
     } else assert.equal(await rows.nth(6).getAttribute('aria-pressed'), 'true');
@@ -367,7 +367,7 @@ try {
           deviceScaleFactor: scale,
           mobile: false,
         });
-        for (const preset of ['bloom', 'mist', 'sunset', 'night']) {
+        for (const preset of ['mist', 'sunset', 'night']) {
           for (const locale of ['en', 'ru', 'uk']) {
             await page.evaluate(
               ({ locale, preset }) => {
@@ -444,7 +444,7 @@ try {
       };
       localStorage.setItem('lifeos_locale', 'ru');
       localStorage.setItem('lifeos_theme_mode', 'dark');
-      localStorage.setItem('lifeos_backdrop_v1', JSON.stringify({ preset: 'bloom' }));
+      localStorage.setItem('lifeos_backdrop_v1', JSON.stringify({ preset: 'mist' }));
     });
     await motionPage.goto(process.env.LIFEOS_TEST_URL ?? 'http://127.0.0.1:1420');
     const hoverCard = motionPage.locator('.sky-meter').first();

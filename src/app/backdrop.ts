@@ -1,7 +1,7 @@
 import type React from 'react';
 
 export type BackdropPreset =
-  'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'bloom' | 'mist' | 'custom';
+  'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
 export type GlassLevel = 'solid' | 'frosted' | 'airy';
 
 export interface BackdropSettings {
@@ -167,17 +167,6 @@ export const BACKDROP_PRESETS: BackdropPresetMeta[] = [
     labelUk: 'Рожевий захід',
     swatch: 'linear-gradient(140deg, #ffbe94, #c38691, #603949)',
     getStyle: alpineStyle,
-  },
-  {
-    id: 'bloom',
-    labelEn: 'Bloom',
-    labelRu: 'Цветение',
-    labelUk: 'Цвітіння',
-    swatch: 'linear-gradient(140deg, #ae779d, #572440, #221936)',
-    getStyle: () => ({
-      background:
-        "linear-gradient(155deg, #77487999, #89294466 45%, #14132ec9), url('/alpine.jpg') center / cover",
-    }),
   },
   {
     id: 'mist',

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 
 const key = (preset: string) => 'lifeos.acrylic.' + preset;
-const defaults = new Set(['bloom', 'mist']);
+const defaults = new Set(['mist']);
 const useEffectState = create<{ choices: Record<string, boolean>; unavailable: boolean }>(() => ({
   choices: {},
   unavailable: false,

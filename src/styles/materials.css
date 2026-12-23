@@ -7,21 +7,14 @@
   --glass-blur: clamp(0px, calc(var(--rail-blur, 14px) * 20 / 14), 20px);
 }
 
-:root[data-preset='bloom'][data-backdrop],
 :root[data-preset='mist'][data-backdrop] {
   --canvas: 26 21 39;
-  --card: 46 37 56;
-  --inset: 69 58 80;
-  --line: 115 102 126;
-  --shade: 24 17 36;
-  --muted: 238 231 245;
-  --faint: 218 210 229;
-}
-
-:root[data-preset='mist'][data-backdrop] {
   --card: 57 57 73;
   --inset: 75 75 93;
+  --line: 115 102 126;
   --shade: 39 40 56;
+  --muted: 238 231 245;
+  --faint: 218 210 229;
   --accent: 185 237 219;
   --danger: 255 192 213;
   --info: 199 211 255;
@@ -29,9 +22,6 @@
   --soft-glass-field: rgb(255 255 255 / 11%);
 }
 
-:root[data-preset='bloom'] .sky-window::before {
-  background: rgb(var(--shade) / 55%);
-}
 :root[data-preset='mist'] .sky-window::before {
   background: rgb(var(--shade) / 48%);
 }
@@ -40,54 +30,10 @@
   background: transparent;
 }
 
-[data-scene='bloom'] {
-  --balance: 57 38 99;
-  --income: 10 65 57;
-  --expense: 94 16 47;
-  --tasks: 83 51 19;
-  --notes: 75 49 103;
-  --analytics: 22 48 95;
-  --settings: 40 40 50;
-}
-[data-section='banking'],
-.sky-balance {
-  --surface: var(--balance);
-}
-[data-section='analytics'],
-.sky-charts {
-  --surface: var(--analytics);
-}
-[data-section='tasks'],
-.sky-meter:first-child {
-  --surface: var(--tasks);
-}
-[data-section='notes'],
-.sky-meter:last-child {
-  --surface: var(--notes);
-}
-[data-section='settings'] {
-  --surface: var(--settings);
-}
-.bento-card-emerald,
-.sky-meter:nth-child(2) {
-  --surface: var(--income);
-}
-[data-section='analytics'] .bento-card-emerald + .bento-card + .bento-card {
-  --surface: var(--balance);
-}
-[data-section='analytics'] .bento-card-emerald + .bento-card,
-.spending-category-widget {
-  --surface: var(--expense);
-}
-
-:root:is([data-preset='sunset'], [data-preset='night'], [data-preset='mist'], [data-preset='bloom']) {
+:root:is([data-preset='sunset'], [data-preset='night'], [data-preset='mist']) {
   --glass-opacity: 0.46;
   --rim: rgb(255 255 255 / 7%);
 
-  &[data-preset='bloom'] {
-    --glass-opacity: 0.86;
-    --rim: rgb(255 181 210 / 13%);
-  }
   &[data-preset='mist'] {
     --glass-opacity: 0.55;
     --rim: rgb(243 240 255 / 14%);
@@ -105,7 +51,7 @@
   body .lifeos-shell :is(.sky-balance, .spending-category-widget) {
     --glass-center: radial-gradient(ellipse at center, #0c081e30, transparent 78%);
     background:
-      var(--glass-center), rgb(var(--surface, var(--shade)) / calc(var(--card-alpha) * var(--glass-opacity)));
+      var(--glass-center), rgb(var(--shade) / calc(var(--card-alpha) * var(--glass-opacity)));
     border: 1px solid var(--soft-glass-border);
     border-radius: var(--glass-radius);
     backdrop-filter: blur(var(--glass-blur));
@@ -117,7 +63,7 @@
   body .lifeos-shell button:is(.bento-card, .bento-card-emerald):hover::before,
   body .lifeos-shell button.sky-balance:hover {
     background-image: linear-gradient(var(--soft-glass-hover), var(--soft-glass-hover)), var(--glass-center);
-    background-color: rgb(var(--surface, var(--shade)) / calc(var(--card-alpha) * var(--glass-opacity)));
+    background-color: rgb(var(--shade) / calc(var(--card-alpha) * var(--glass-opacity)));
   }
   body .lifeos-shell button:is(.bento-inner, .glass-bar, .soft-pill):hover {
     background: var(--soft-glass-hover);
