@@ -1,0 +1,20 @@
+/* Alpine glass workspace */
+:root,
+:root.dark {
+  --canvas: 54 39 43;
+  --card: 80 58 60;
+  --inset: 107 81 81;
+  --ink: 255 255 255;
+  --faint: 230 214 216;
+  --line: 135 111 112;
+  --accent: 190 244 180;
+  --accent-ink: 207 255 180;
+  --danger: 255 184 196;
+  --info: 197 203 255;
+  --warn: 255 237 167;
+  --hatch: 255 255 255;
+  --hatch-alpha: 0.1;
+  color-scheme: dark;
+  --muted: 241 227 225;
+  --shade: 42 21 28;
+}

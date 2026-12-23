@@ -1,0 +1,92 @@
+@layer utilities {
+  .titlebar-drag {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  .titlebar-no-drag {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* Diagonal hatching — chart remainders and the performance strip */
+  .bento-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 4px,
+      rgb(var(--hatch) / var(--hatch-alpha)) 4px 5.5px
+    );
+  }
+
+  .bento-divider {
+    height: 1px;
+    width: 100%;
+    background: rgb(var(--line));
+  }
+
+  /* Card — soft, rounded, quiet border (no transform transition conflict with JS animations) */
+  .bento-card,
+  .bento-card-emerald {
+    background: rgb(var(--card));
+    border: 1px solid rgb(var(--line) / 0.7);
+    border-radius: 22px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+  .bento-card:hover,
+  .bento-card-emerald:hover {
+    border-color: rgb(var(--line));
+    box-shadow: 0 6px 24px -14px rgb(0 0 0 / 0.18);
+  }
+
+  /* Nested surface (quick actions, inputs, inner panels) */
+  .bento-inner {
+    background: rgb(var(--inset));
+    border: 1px solid rgb(var(--line) / 0.6);
+    border-radius: 14px;
+    transition: border-color 0.15s ease;
+  }
+  .bento-inner:hover {
+    border-color: rgb(var(--line));
+  }
+
+  .bento-row {
+    border-radius: 12px;
+    transition: background-color 0.15s ease;
+  }
+  .bento-row:hover {
+    background: rgb(var(--inset));
+  }
+
+  /* Small pill used for "Last 7 Days" selectors and filters */
+  .soft-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    background: rgb(var(--inset));
+    color: rgb(var(--muted));
+    border: 1px solid rgb(var(--line) / 0.7);
+  }
+
+  .glass-bar {
+    background: rgb(var(--card));
+    border-color: rgb(var(--line) / 0.7);
+  }
+}
+
+:root[data-backdrop='rich'] .glass-bar {
+  background: rgb(var(--card) / var(--rail-alpha, 0.62));
+  backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
+  border-color: rgb(var(--ink) / 0.11);
+}
+
+.glass-popover {
+  background: rgb(var(--card) / 0.92);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}

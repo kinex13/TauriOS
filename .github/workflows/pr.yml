@@ -36,6 +36,12 @@ jobs:
           if (!(Test-Path dist/index.html)) { throw 'missing dist/index.html' }
       - if: matrix.check == 'frontend'
         run: npm.cmd run test:ui
+      - if: always() && matrix.check == 'frontend'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: artifacts/ui-check/*.png
+          retention-days: 7
       - if: matrix.check == 'rust'
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - if: matrix.check == 'rustfmt'

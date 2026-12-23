@@ -15,3 +15,6 @@
   1. `npm.cmd run build` (`tsc && vite build`)
   2. `npm.cmd test`
   3. `$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"; cargo test --manifest-path src-tauri/Cargo.toml`
+
+## Contributor workflow
+Read the [CI and runtime specification](docs/CI-AND-RUNTIME-SPEC.md) and [Windows workflow and roles](docs/CONTRIBUTING.md). Run `npm.cmd ci` on a fresh checkout and `npm.cmd run verify` before publication.

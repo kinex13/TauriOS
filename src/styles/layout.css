@@ -1,0 +1,78 @@
+/* Shell, accessibility and responsive behaviour */
+.lifeos-shell {
+  height: 100dvh;
+}
+.lifeos-shell :focus-visible {
+  outline: 2px solid rgb(var(--accent-ink));
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.lifeos-shell input:focus-visible,
+.lifeos-shell textarea:focus-visible {
+  outline: none;
+}
+.search-shell {
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.search-shell:focus-within {
+  border-color: rgb(var(--accent-ink) / 0.72);
+  box-shadow: 0 0 0 2px rgb(var(--accent-ink) / 0.22);
+}
+.search-shell input:focus,
+.search-shell input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.lifeos-shell button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.lifeos-shell main {
+  min-width: 0;
+}
+.lifeos-shell main > div,
+.bento-card,
+.bento-card-emerald {
+  min-width: 0;
+}
+.skip-to-content {
+  position: fixed;
+  left: 16px;
+  top: -80px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgb(var(--ink));
+  color: rgb(var(--canvas));
+}
+.skip-to-content:focus {
+  top: 12px;
+}
+.workspace-scroll {
+  scrollbar-gutter: stable;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Height contract for working screens: on wide viewports a page fills the visible workspace and its
+ * cards scroll internally (flex-1 min-h-0 overflow-y-auto). Below 1280px pages grow naturally.
+ */
+:root {
+  --page-h: calc(100dvh - 17rem);
+}
+@media (min-width: 1280px) {
+  .page-fill {
+    height: var(--page-h);
+    min-height: 510px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+/* Soft fade at the bottom edge of internally scrolling lists (pair with pb-5 on the list). */
+.scroll-fade-y {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
