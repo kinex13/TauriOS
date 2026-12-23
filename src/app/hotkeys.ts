@@ -3,6 +3,7 @@ import { Locale } from './navigation';
 export type HotkeyActionId =
   | 'nav_overview'
   | 'nav_tasks'
+  | 'nav_calendar'
   | 'nav_banking'
   | 'nav_notes'
   | 'nav_analytics'
@@ -32,10 +33,11 @@ export const HOTKEYS_STORAGE_KEY = 'lifeos_hotkeys_v1';
 export const DEFAULT_HOTKEYS: Record<HotkeyActionId, string> = {
   nav_overview: 'Alt+1',
   nav_tasks: 'Alt+2',
-  nav_banking: 'Alt+3',
-  nav_notes: 'Alt+4',
-  nav_analytics: 'Alt+5',
-  nav_settings: 'Alt+6',
+  nav_calendar: 'Alt+3',
+  nav_banking: 'Alt+4',
+  nav_notes: 'Alt+5',
+  nav_analytics: 'Alt+6',
+  nav_settings: 'Alt+7',
   focus_search: 'Ctrl+K',
   toggle_theme: 'Alt+T',
   quick_expense: 'Alt+E',
@@ -61,9 +63,19 @@ export const HOTKEY_META: HotkeyMeta[] = [
     group: 'navigation',
     label: { en: 'Open Tasks', ru: 'Открыть «Задачи»', uk: 'Відкрити «Завдання»' },
     description: {
-      en: 'Daily task board & calendar',
-      ru: 'Дневник задач и календарь',
-      uk: 'Щоденник завдань і календар',
+      en: 'Daily task board and priorities',
+      ru: 'Дневник задач и приоритеты',
+      uk: 'Щоденник завдань і пріоритети',
+    },
+  },
+  {
+    id: 'nav_calendar',
+    group: 'navigation',
+    label: { en: 'Open Calendar', ru: 'Открыть «Календарь»', uk: 'Відкрити «Календар»' },
+    description: {
+      en: 'Long-term schedule and reminders',
+      ru: 'Расписание, повторы и напоминания',
+      uk: 'Розклад, повтори та нагадування',
     },
   },
   {
