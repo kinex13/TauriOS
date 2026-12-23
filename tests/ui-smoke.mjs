@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
-// Run against the dev server. Only this test receives a Tauri bridge; its SQL
+// Run against the local preview. Only this test receives a Tauri bridge; its SQL
 // executes in an ephemeral database, never in the user's application database.
 const { chromium } = process.env.PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href)
@@ -26,7 +26,7 @@ const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge',
   timeout: 20000,
 });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+const page = await browser.newPage({ viewport: { width: 1440, height: 880 }, reducedMotion: 'reduce' });
 page.setDefaultTimeout(15000);
 const failures = [];
 page.on('pageerror', (error) => failures.push(error.message));
@@ -58,40 +58,134 @@ await page.addInitScript(() => {
     invoke: (command, args) => window.__testInvoke(command, args),
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
   };
-  localStorage.setItem('lifeos_locale', 'en');
-  localStorage.setItem('lifeos_theme', 'dark');
+  if (!localStorage.lifeos_locale) localStorage.setItem('lifeos_locale', 'en');
+  if (!localStorage.lifeos_theme_mode) localStorage.setItem('lifeos_theme_mode', 'dark');
 });
+const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+const button = (name) => page.getByRole('button', { name, exact: true });
+const sections = ['Overview', 'Tasks', 'Banking', 'Notes', 'Analytics', 'Settings'];
+async function navigate(name) {
+  const target = name === 'Settings' ? button(name) : nav.getByRole('button', { name, exact: true });
+  await target.click();
+  await page.locator('button[aria-current="page"][aria-label="' + name + '"]').waitFor();
+  assert.equal(await page.locator('button[aria-current="page"]').count(), 1);
+  await page.getByRole('main').waitFor();
+}
+
+async function inspect(label, overview = false) {
+  if (overview) await page.locator('.sky-charts .recharts-wrapper > svg').nth(1).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: resolve(output, label + '.png'), animations: 'disabled' });
+  const issues = await page.evaluate((overview) => {
+    const errors = [];
+    const rect = (el) => el.getBoundingClientRect();
+    const viewport = [innerWidth, innerHeight];
+    for (const selector of ['.lifeos-shell', '.sky-window']) {
+      const { left, top, right, bottom } = rect(document.querySelector(selector));
+      if ([left, top, right - innerWidth, bottom - innerHeight].some((v) => Math.abs(v) > 1))
+        errors.push(selector + ' edges ' + [left, top, right, bottom].map(Math.round) + ' vs ' + viewport);
+    }
+    for (const el of [document.documentElement, ...document.querySelectorAll('.workspace-scroll, main')]) {
+      if (el.scrollWidth > el.clientWidth + 1)
+        errors.push(
+          (el.className || el.tagName) + ' horizontal overflow ' + (el.scrollWidth - el.clientWidth)
+        );
+    }
+    for (const el of document.querySelectorAll('nav button, .rail-bottom button')) {
+      const r = rect(el);
+      if (
+        !el.ariaLabel ||
+        el.tabIndex < 0 ||
+        r.left < -1 ||
+        r.right > innerWidth + 1 ||
+        !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      )
+        errors.push('unreachable control ' + el.ariaLabel);
+    }
+    if (overview) {
+      const charts = document.querySelectorAll('.sky-charts .recharts-wrapper > svg');
+      if (charts.length !== 2) errors.push('expected two activity charts');
+      for (const chart of charts) {
+        const r = rect(chart);
+        const card = rect(chart.closest('section'));
+        if (
+          r.width < 100 ||
+          r.height < 50 ||
+          r.left < card.left - 1 ||
+          r.right > card.right + 1 ||
+          r.top < card.top - 1 ||
+          r.bottom > card.bottom + 1
+        )
+          errors.push('chart outside card or collapsed');
+      }
+    }
+    return errors;
+  }, overview);
+  for (const issue of issues) failures.push(label + ' ' + issue);
+}
+
+async function theme(mode) {
+  await page.waitForFunction(
+    (mode) =>
+      document.documentElement.classList.contains('dark') === (mode === 'dark') &&
+      localStorage.lifeos_theme_mode === mode,
+    mode
+  );
+  await button('Switch to ' + (mode === 'dark' ? 'light' : 'dark') + ' theme').waitFor();
+}
+
 try {
   await page.goto(process.env.LIFEOS_TEST_URL ?? 'http://127.0.0.1:1420');
-  await page.getByRole('navigation', { name: 'Primary navigation' }).waitFor();
-  await page.waitForTimeout(700);
-  await page.screenshot({ path: resolve(output, 'overview-dark.png'), fullPage: true });
-  await page.getByRole('button', { name: /Switch to (light|dark) theme/ }).click();
-  await page.screenshot({ path: resolve(output, 'overview-light.png'), fullPage: true });
-  for (const name of ['Tasks', 'Banking', 'Notes', 'Analytics', 'Settings']) {
-    await page
-      .locator('button[aria-label="' + name + '"]')
-      .first()
-      .click();
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: resolve(output, `${name.toLowerCase()}-light.png`), fullPage: true });
-  }
-  await page.getByRole('navigation').getByRole('button', { name: 'Overview', exact: true }).click();
-  for (let cycle = 0; cycle < 10; cycle++) {
-    for (const label of ['Notes', 'Settings', 'Overview']) {
-      await page
-        .locator('button[aria-label="' + label + '"]')
-        .first()
-        .click();
-      await page.locator('button[aria-current="page"][aria-label="' + label + '"]').waitFor();
+  await nav.waitFor();
+  await theme('dark');
+  await inspect('overview-dark', true);
+  await button('Switch to light theme').click();
+  await theme('light');
+  for (const [width, height] of [
+    [1440, 880],
+    [1024, 680],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const name of sections) {
+      await navigate(name);
+      await inspect(name.toLowerCase() + (width === 1440 ? '-light' : '-' + width), name === 'Overview');
     }
   }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: resolve(output, 'overview-mobile.png'), fullPage: true });
-  assert.deepEqual(failures, [], 'No unhandled UI errors');
-  console.log('All six screens opened without unhandled errors. Screenshots:', output);
+  await page.setViewportSize({ width: 1440, height: 880 });
+  await nav.getByRole('button', { name: 'Overview' }).press('Enter');
+  await button('New task').click();
+  const input = page.getByPlaceholder('What needs to be done?');
+  await input.fill('Smoke task');
+  await button('Add task').click();
+  await input.waitFor({ state: 'hidden' });
+  assert.ok(database.prepare('SELECT id FROM tasks WHERE title = ?').get('Smoke task'));
+  for (let cycle = 0; cycle < 10; cycle++) {
+    for (const name of ['Notes', 'Settings', 'Overview']) await navigate(name);
+  }
+  await page.evaluate(() => localStorage.setItem('lifeos_locale', 'ru'));
+  await page.reload();
+  await page.getByRole('navigation').waitFor();
+  for (const name of ['Обзор', 'Задачи', 'Финансы', 'Заметки', 'Аналитика', 'Настройки'])
+    await button(name).waitFor();
+  await button('Новая задача').waitFor();
+  await inspect('overview-ru', true);
+  for (const [name, preset] of [
+    ['Розовый закат', 'sunset'],
+    ['Ночь', 'night'],
+  ]) {
+    await button('Настройки').click();
+    await button(name).click();
+    assert.equal(await button(name).getAttribute('aria-pressed'), 'true');
+    await nav.getByRole('button', { name: 'Обзор', exact: true }).click();
+    await page.reload();
+    await page.locator('.lifeos-shell[data-scene="' + preset + '"]').waitFor();
+    await inspect('overview-' + preset, true);
+  }
+  assert.deepEqual(failures, []);
+  console.log('UI checks passed. Screenshots:', output);
 } finally {
+  if (failures.length) console.error([...new Set(failures.map((f) => f.replace(/^\S+ /, '')))]);
   await browser.close();
   database.close();
 }

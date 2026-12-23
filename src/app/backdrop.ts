@@ -1,6 +1,6 @@
 import type React from 'react';
 
-export type BackdropPreset = 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'custom';
+export type BackdropPreset = 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'custom';
 export type GlassLevel = 'solid' | 'frosted' | 'airy';
 
 export interface BackdropSettings {
@@ -27,11 +27,11 @@ export const GLASS_PRESETS: Record<
 };
 
 export const DEFAULT_BACKDROP: BackdropSettings = {
-  preset: 'ocean',
+  preset: 'dusk',
   customImage: null,
   glass: 'frosted',
-  blur: 4,
-  scrim: 32,
+  blur: 0,
+  scrim: 0,
   cardTransparency: 12,
   railTransparency: 36,
   cardBlur: 14,
@@ -156,15 +156,30 @@ export const BACKDROP_PRESETS: BackdropPresetMeta[] = [
     labelEn: 'Warm Dusk',
     labelRu: 'Закат',
     labelUk: 'Захід',
-    swatch: 'linear-gradient(135deg, #271b18 0%, #7c4d3e 52%, #1d1a22 100%)',
-    getStyle: (theme) => ({
-      backgroundImage:
-        theme === 'dark'
-          ? 'radial-gradient(circle at 75% 22%, rgba(217, 130, 96, 0.28), transparent 50%), radial-gradient(circle at 20% 78%, rgba(124, 96, 152, 0.24), transparent 52%), linear-gradient(135deg, #120e0e 0%, #1c1618 55%, #111115 100%)'
-          : 'radial-gradient(circle at 75% 22%, rgba(232, 168, 138, 0.42), transparent 50%), radial-gradient(circle at 20% 78%, rgba(178, 164, 206, 0.35), transparent 52%), linear-gradient(135deg, #eae2dd 0%, #e4dcd9 55%, #e3e0e4 100%)',
-    }),
+    swatch: "url('/alpine.jpg') center / cover",
+    getStyle: alpineStyle,
+  },
+  {
+    id: 'sunset',
+    labelEn: 'Sunset',
+    labelRu: 'Розовый закат',
+    labelUk: 'Рожевий захід',
+    swatch: 'linear-gradient(140deg, #ffbe94, #c38691, #603949)',
+    getStyle: alpineStyle,
+  },
+  {
+    id: 'night',
+    labelEn: 'Night',
+    labelRu: 'Ночь',
+    labelUk: 'Ніч',
+    swatch: 'linear-gradient(140deg, #99acc8, #505976, #222138)',
+    getStyle: alpineStyle,
   },
 ];
+
+function alpineStyle() {
+  return { background: "url('/alpine.jpg') center / cover" };
+}
 
 const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
 
@@ -173,7 +188,7 @@ export function loadBackdropSettings(): BackdropSettings {
     const raw = localStorage.getItem(BACKDROP_STORAGE_KEY);
     if (!raw) return DEFAULT_BACKDROP;
     const parsed = JSON.parse(raw) as Partial<BackdropSettings>;
-    const validPresets: BackdropPreset[] = ['solid', 'ocean', 'sage', 'aurora', 'dusk', 'custom'];
+    const validPresets: BackdropPreset[] = [...BACKDROP_PRESETS.map(({ id }) => id), 'custom'];
     const validGlass: GlassLevel[] = ['solid', 'frosted', 'airy'];
     const preset = validPresets.includes(parsed.preset as BackdropPreset)
       ? (parsed.preset as BackdropPreset)
@@ -222,8 +237,8 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   const isRich = settings.preset !== 'solid';
   root.setAttribute('data-backdrop', isRich ? 'rich' : 'solid');
 
-  // BentoCards use blur-free translucent fill (default 0.88 alpha) to keep WebView2 at 60-120fps
-  const cardAlpha = Math.max(0.62, 1 - settings.cardTransparency / 100);
+  root.dataset.preset = settings.preset;
+  const cardAlpha = Math.max(0.2, 1 - settings.cardTransparency / 100);
   const insetAlpha = Math.max(0.5, cardAlpha * 0.84);
   const railAlpha = Math.max(0.24, 1 - settings.railTransparency / 100);
 

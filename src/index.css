@@ -2,11 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
- * Tauri OS — Soft Sage design system
- * Calm neutral surfaces, rounded cards, hairline borders and one pastel-green accent.
- * All colors are RGB channels so Tailwind opacity modifiers work (bg-accent/20).
- */
+@font-face {
+  font-family: 'Manrope Cyrillic';
+  src: url('/fonts/manrope/files/manrope-cyrillic-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491;
+}
+
+/* Base UI and shared surface styles */
 @layer base {
   :root {
     --canvas: 232 232 230;
@@ -58,7 +62,16 @@
     padding: 0;
     background-color: rgb(var(--canvas));
     color: rgb(var(--ink));
-    font-family: 'Urbanist Variable', 'Urbanist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family:
+      'Manrope Cyrillic',
+      'Urbanist Variable',
+      'Urbanist',
+      'Inter',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
+    font-weight: 350;
     font-feature-settings: 'tnum' 0;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
@@ -71,39 +84,68 @@
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background-color: rgb(var(--ink) / 0.12); border-radius: 9999px; }
-  ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--ink) / 0.24); }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--ink) / 0.12);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--ink) / 0.24);
+  }
 
-  input, textarea, select { color: rgb(var(--ink)); }
-  input::placeholder, textarea::placeholder { color: rgb(var(--faint)); }
-  select option { background: rgb(var(--card)); color: rgb(var(--ink)); }
-  input[type="date"], input[type="time"] {
+  input,
+  textarea,
+  select {
+    color: rgb(var(--ink));
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--faint));
+  }
+  select option {
+    background: rgb(var(--card));
+    color: rgb(var(--ink));
+  }
+  input[type='date'],
+  input[type='time'] {
     cursor: pointer;
     font-variant-numeric: tabular-nums;
   }
-  input[type="date"]::-webkit-calendar-picker-indicator,
-  input[type="time"]::-webkit-calendar-picker-indicator {
+  input[type='date']::-webkit-calendar-picker-indicator,
+  input[type='time']::-webkit-calendar-picker-indicator {
     cursor: pointer;
     opacity: 0.6;
     transition: opacity 0.15s ease;
   }
-  input[type="date"]::-webkit-calendar-picker-indicator:hover,
-  input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  input[type='date']::-webkit-calendar-picker-indicator:hover,
+  input[type='time']::-webkit-calendar-picker-indicator:hover {
     opacity: 1;
   }
 }
 
 /* Shell, accessibility and responsive behaviour */
-.lifeos-shell { height: 100dvh; }
-.lifeos-shell :focus-visible { outline: 2px solid rgb(var(--accent-ink)); outline-offset: 3px; border-radius: 8px; }
+.lifeos-shell {
+  height: 100dvh;
+}
+.lifeos-shell :focus-visible {
+  outline: 2px solid rgb(var(--accent-ink));
+  outline-offset: 3px;
+  border-radius: 8px;
+}
 .lifeos-shell input:focus-visible,
 .lifeos-shell textarea:focus-visible {
   outline: none;
 }
 .search-shell {
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .search-shell:focus-within {
   border-color: rgb(var(--accent-ink) / 0.72);
@@ -114,21 +156,51 @@
   outline: none !important;
   box-shadow: none !important;
 }
-.lifeos-shell button:disabled { cursor: not-allowed; opacity: .55; }
-.lifeos-shell main { min-width: 0; }
-.lifeos-shell main > div, .bento-card, .bento-card-emerald { min-width: 0; }
-.skip-to-content { position: fixed; left: 16px; top: -80px; z-index: 100; padding: 12px 18px; border-radius: 12px; background: rgb(var(--ink)); color: rgb(var(--canvas)); }
-.skip-to-content:focus { top: 12px; }
-.workspace-scroll { scrollbar-gutter: stable; }
-.tabular { font-variant-numeric: tabular-nums; }
+.lifeos-shell button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.lifeos-shell main {
+  min-width: 0;
+}
+.lifeos-shell main > div,
+.bento-card,
+.bento-card-emerald {
+  min-width: 0;
+}
+.skip-to-content {
+  position: fixed;
+  left: 16px;
+  top: -80px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgb(var(--ink));
+  color: rgb(var(--canvas));
+}
+.skip-to-content:focus {
+  top: 12px;
+}
+.workspace-scroll {
+  scrollbar-gutter: stable;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
 
 /*
  * Height contract for working screens: on wide viewports a page fills the visible workspace and its
  * cards scroll internally (flex-1 min-h-0 overflow-y-auto). Below 1280px pages grow naturally.
  */
-:root { --page-h: calc(100dvh - 9.5rem); }
+:root {
+  --page-h: calc(100dvh - 17rem);
+}
 @media (min-width: 1280px) {
-  .page-fill { height: var(--page-h); min-height: 640px; grid-template-rows: minmax(0, 1fr); }
+  .page-fill {
+    height: var(--page-h);
+    min-height: 510px;
+    grid-template-rows: minmax(0, 1fr);
+  }
 }
 /* Soft fade at the bottom edge of internally scrolling lists (pair with pb-5 on the list). */
 .scroll-fade-y {
@@ -137,32 +209,79 @@
 }
 
 /* Old screens used these sizes heavily; Urbanist runs small, so nudge them up a touch. */
-.lifeos-shell main .text-\[10px\] { font-size: 11px; }
-.lifeos-shell main .text-\[10\.5px\] { font-size: 11.5px; }
-.lifeos-shell main .text-\[11px\] { font-size: 12px; }
-.lifeos-shell main .text-xs { font-size: 12.5px; }
+.lifeos-shell main .text-\[10px\] {
+  font-size: 11px;
+}
+.lifeos-shell main .text-\[10\.5px\] {
+  font-size: 11.5px;
+}
+.lifeos-shell main .text-\[11px\] {
+  font-size: 12px;
+}
+.lifeos-shell main .text-xs {
+  font-size: 12.5px;
+}
 
 /* Compact rail → bottom tab bar on small screens */
 @media (max-width: 767px) {
   .app-rail {
-    position: fixed; z-index: 70; inset: auto 0 0 0; top: auto !important; width: auto !important; height: auto !important;
-    transform: none !important; opacity: 1 !important;
-    flex-direction: row; justify-content: space-around; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    border-radius: 0; border-width: 1px 0 0; background: rgb(var(--card));
+    position: fixed;
+    z-index: 70;
+    inset: auto 0 0 0;
+    top: auto !important;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+    opacity: 1 !important;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 0;
+    border-width: 1px 0 0;
+    background: rgb(var(--card));
   }
-  .app-rail .rail-logo, .app-rail .rail-spacer, .app-rail .rail-label { display: none; }
-  .app-rail nav, .app-rail .rail-bottom { flex-direction: row; gap: 4px; padding-top: 0; border-top-width: 0; }
-  .workspace-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom)); scrollbar-gutter: auto; }
-  .lifeos-shell main :is(input, textarea, select) { font-size: 16px; min-width: 0; }
+  .app-rail .rail-logo,
+  .app-rail .rail-spacer,
+  .app-rail .rail-label {
+    display: none;
+  }
+  .app-rail nav,
+  .app-rail .rail-bottom {
+    flex-direction: row;
+    gap: 4px;
+    padding-top: 0;
+    border-top-width: 0;
+  }
+  .workspace-scroll {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+    scrollbar-gutter: auto;
+  }
+  .lifeos-shell main :is(input, textarea, select) {
+    font-size: 16px;
+    min-width: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer utilities {
-  .titlebar-drag { -webkit-app-region: drag; app-region: drag; }
-  .titlebar-no-drag { -webkit-app-region: no-drag; app-region: no-drag; }
+  .titlebar-drag {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  .titlebar-no-drag {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
 
   /* Diagonal hatching — chart remainders and the performance strip */
   .bento-hatch {
@@ -173,7 +292,11 @@
     );
   }
 
-  .bento-divider { height: 1px; width: 100%; background: rgb(var(--line)); }
+  .bento-divider {
+    height: 1px;
+    width: 100%;
+    background: rgb(var(--line));
+  }
 
   /* Card — soft, rounded, quiet border (no transform transition conflict with JS animations) */
   .bento-card,
@@ -182,7 +305,9 @@
     border: 1px solid rgb(var(--line) / 0.7);
     border-radius: 22px;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
-    transition: border-color .16s ease, box-shadow .16s ease;
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease;
   }
   .bento-card:hover,
   .bento-card-emerald:hover {
@@ -195,18 +320,30 @@
     background: rgb(var(--inset));
     border: 1px solid rgb(var(--line) / 0.6);
     border-radius: 14px;
-    transition: border-color .15s ease;
+    transition: border-color 0.15s ease;
   }
-  .bento-inner:hover { border-color: rgb(var(--line)); }
+  .bento-inner:hover {
+    border-color: rgb(var(--line));
+  }
 
-  .bento-row { border-radius: 12px; transition: background-color .15s ease; }
-  .bento-row:hover { background: rgb(var(--inset)); }
+  .bento-row {
+    border-radius: 12px;
+    transition: background-color 0.15s ease;
+  }
+  .bento-row:hover {
+    background: rgb(var(--inset));
+  }
 
   /* Small pill used for "Last 7 Days" selectors and filters */
   .soft-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    border-radius: 10px; padding: 5px 10px; font-size: 12px;
-    background: rgb(var(--inset)); color: rgb(var(--muted));
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    background: rgb(var(--inset));
+    color: rgb(var(--muted));
     border: 1px solid rgb(var(--line) / 0.7);
   }
 
@@ -216,42 +353,7 @@
   }
 }
 
-/*
- * GPU-friendly translucent cards when a workspace backdrop is active:
- * No backdrop-filter on BentoCards (eliminates WebView2 multi-surface blur lag on scroll).
- * Frosted blur is reserved strictly for .glass-bar (header, NavigationRail, GlobalSearch)
- * and .glass-popover (open SoftModal / SoftSelect / RemindersPopover).
- */
-:root.dark[data-backdrop="rich"] .bento-card,
-:root.dark[data-backdrop="rich"] .bento-card-emerald {
-  background: rgb(17 19 23 / var(--card-alpha, 0.88));
-  border-color: rgb(255 255 255 / 0.08);
-  box-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.44), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
-}
-
-:root.dark[data-backdrop="rich"] .bento-card:hover,
-:root.dark[data-backdrop="rich"] .bento-card-emerald:hover {
-  border-color: rgb(255 255 255 / 0.14);
-}
-
-:root:not(.dark)[data-backdrop="rich"] .bento-card,
-:root:not(.dark)[data-backdrop="rich"] .bento-card-emerald {
-  background: rgb(245 245 243 / var(--card-alpha, 0.88));
-  border-color: rgb(24 24 23 / 0.09);
-  box-shadow: 0 10px 26px -16px rgb(0 0 0 / 0.12), inset 0 1px 0 0 rgb(255 255 255 / 0.65);
-}
-
-:root:not(.dark)[data-backdrop="rich"] .bento-card:hover,
-:root:not(.dark)[data-backdrop="rich"] .bento-card-emerald:hover {
-  border-color: rgb(24 24 23 / 0.16);
-}
-
-:root[data-backdrop="rich"] .bento-inner {
-  background: rgb(var(--inset) / var(--inset-alpha, 0.72));
-  border-color: rgb(var(--ink) / 0.08);
-}
-
-:root[data-backdrop="rich"] .glass-bar {
+:root[data-backdrop='rich'] .glass-bar {
   background: rgb(var(--card) / var(--rail-alpha, 0.62));
   backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
   -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
@@ -262,4 +364,467 @@
   background: rgb(var(--card) / 0.92);
   backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+/* Alpine glass workspace */
+:root,
+:root.dark {
+  --canvas: 54 39 43;
+  --card: 80 58 60;
+  --inset: 107 81 81;
+  --ink: 255 255 255;
+  --faint: 230 214 216;
+  --line: 135 111 112;
+  --accent: 190 244 180;
+  --accent-ink: 207 255 180;
+  --danger: 255 184 196;
+  --info: 197 203 255;
+  --warn: 255 237 167;
+  --hatch: 255 255 255;
+  --hatch-alpha: 0.1;
+  color-scheme: dark;
+  --muted: 241 227 225;
+  --shade: 42 21 28;
+}
+:root.dark:not([data-preset='sunset']),
+:root[data-preset='night'] {
+  --canvas: 22 22 31;
+  --card: 44 44 56;
+  --inset: 62 62 74;
+  --line: 84 83 97;
+  --muted: 220 219 230;
+  --faint: 195 194 206;
+  --shade: 12 13 26;
+}
+.absolute:is([data-scene='dusk'], [data-scene='sunset'], [data-scene='night']) {
+  filter: grayscale(0.9) sepia(0.28);
+}
+.sky-tint {
+  background:
+    linear-gradient(140deg, #ffba8ed9, #ca8795a8 46%, #663549a8),
+    linear-gradient(transparent, #462536ab);
+}
+.dark [data-scene='dusk'] .sky-tint,
+[data-scene='night'] .sky-tint {
+  background: linear-gradient(155deg, #889abbac, #474e6bb8 52%, #202139e6);
+}
+.sky-window {
+  isolation: isolate;
+}
+.sky-window:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgb(var(--shade) / 0.42), rgb(var(--shade) / 0.53));
+  backdrop-filter: blur(29px);
+  z-index: -1;
+}
+.lifeos-shell:not([data-scene='dusk'], [data-scene='sunset'], [data-scene='night']) .sky-window:before {
+  background: rgb(var(--shade) / 0.67);
+}
+.sky-window > .titlebar-drag {
+  margin: 5px 10px 0;
+}
+.window-controls {
+  gap: 7px;
+}
+.window-controls button {
+  background: #fff2;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  color: white;
+}
+.window-controls button:hover {
+  background: #fff4;
+}
+.window-controls button:last-child:hover {
+  background: #e96969;
+}
+.sky-content {
+  position: relative;
+}
+.sky-status {
+  position: absolute;
+  top: 8px;
+  left: 152px;
+}
+.sky-header,
+.sky-nav,
+.sky-nav nav,
+.sky-nav .rail-bottom {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+}
+.sky-header {
+  margin: 8px 0 clamp(20px, 4vh, 50px);
+}
+.sky-nav {
+  flex: 1;
+}
+.sky-nav nav {
+  margin: auto;
+  padding-left: 80px;
+}
+.sky-nav .rail-logo {
+  padding: 0;
+  gap: 5px;
+}
+.sky-nav .rail-logo svg {
+  width: 32px;
+  height: 32px;
+}
+.sky-nav .rail-logo span {
+  font-size: 18px;
+}
+.sky-nav nav button,
+.sky-nav .rail-bottom button,
+.sky-arrow,
+.sky-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(var(--shade) / 0.2);
+  border-radius: 50px;
+  color: white;
+  height: 38px;
+  padding: 0 16px;
+  width: auto;
+}
+.sky-nav nav button svg,
+.sky-nav .rail-bottom .rail-label {
+  display: none;
+}
+.sky-nav button:hover,
+.sky-add:hover,
+.sky-balance:hover {
+  background: #ffffff20;
+}
+.sky-nav button > .bg-ink {
+  background: #ffffff36;
+  border-radius: 99px;
+}
+.sky-nav .rail-bottom button,
+.sky-add {
+  width: 38px;
+  padding: 0;
+  flex: none;
+}
+.sky-header > .ml-auto {
+  gap: 5px;
+}
+.sky-header > .ml-auto > button {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+}
+.sky-header > .ml-auto > button span:first-child {
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff9a9, #ffc3c4);
+  color: #533641;
+}
+.sky-header > .ml-auto > button span + span {
+  display: none;
+}
+:root body .lifeos-shell :is(.bento-card, .bento-card-emerald) {
+  background: rgb(var(--shade) / calc(var(--card-alpha, 0.88) * 0.135));
+  border: 1px solid #ffffff09;
+  box-shadow: none;
+  border-radius: 22px;
+}
+:root body .lifeos-shell :is(.bento-inner, .glass-bar, .soft-pill) {
+  background: rgb(var(--shade) / calc(var(--rail-alpha, 0.64) * 0.22));
+  border-color: #ffffff0c;
+  box-shadow: none;
+}
+:root body .lifeos-shell :is(.glass-bar, .soft-pill) {
+  border-radius: 99px;
+}
+:root body .lifeos-shell button:is(.bento-inner, .bento-card, .glass-bar, .soft-pill):hover {
+  background: #ffffff1c;
+}
+.sky-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 9px 14px;
+}
+.sky-intro {
+  align-self: center;
+  padding: 10px 7% 20px 0;
+  font-size: 14px;
+}
+.sky-intro h1 {
+  font-size: clamp(46px, 4.8vw, 82px);
+  line-height: 0.99;
+  letter-spacing: -0.025em;
+  font-weight: 390;
+  margin: 14px 0 24px;
+}
+.sky-meters,
+.sky-charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.sky-charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sky-meter {
+  padding: 18px 16px 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  gap: 18px;
+  text-align: left;
+}
+.sky-meter > span {
+  width: 100%;
+}
+.sky-arrow {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+}
+.sky-caption {
+  font-size: 13px;
+  color: rgb(var(--muted));
+}
+.sky-dashboard i {
+  display: inline-block;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  flex: none;
+  box-shadow: 0 0 8px #ffffff28;
+}
+.dial {
+  position: relative;
+  display: block;
+  margin-top: auto;
+}
+.dial svg {
+  width: 100%;
+  max-height: 185px;
+  filter: drop-shadow(0 0 5px #fff4);
+}
+.dial > span {
+  position: absolute;
+  inset: auto 0 10%;
+  text-align: center;
+  font-size: clamp(28px, 2.75vw, 49px);
+  font-weight: 350;
+}
+.dial small {
+  font-weight: 300;
+  opacity: 0.8;
+}
+.sky-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sky-actions > section {
+  flex: 1;
+}
+.sky-balance {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  text-align: left;
+  border-radius: 22px;
+  background: rgb(var(--shade) / calc(var(--card-alpha, 0.88) * 0.135));
+  padding: 15px 22px;
+  font-size: 14px;
+}
+.sky-balance strong {
+  font-weight: 400;
+  font-size: 32px;
+  overflow-wrap: anywhere;
+}
+.sky-charts h2,
+.sky-actions h2 {
+  font-size: 16px;
+}
+.sky-charts > section {
+  justify-content: space-between;
+}
+@media (max-width: 1180px) {
+  .sky-status {
+    display: none;
+  }
+  .sky-nav nav {
+    padding-left: 0;
+  }
+  .sky-nav nav button {
+    padding: 0 11px;
+  }
+  .sky-meter {
+    padding: 12px 10px 0;
+    font-size: 13px;
+  }
+  .sky-charts > section {
+    padding: 14px;
+  }
+  .sky-caption {
+    font-size: 12px;
+  }
+}
+@media (max-width: 960px) {
+  .sky-dashboard {
+    display: flex;
+    flex-direction: column;
+  }
+  .sky-intro h1 br {
+    display: none;
+  }
+  .sky-intro h1 br:after {
+    content: ' ';
+  }
+  .sky-nav nav button svg {
+    display: block;
+  }
+  .sky-nav nav .rail-label {
+    display: none;
+  }
+  .sky-intro {
+    width: 100%;
+  }
+  .sky-intro h1 {
+    font-size: 40px;
+  }
+  .sky-header {
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .sky-nav nav {
+    position: absolute;
+    top: 52px;
+    left: 0;
+    right: 0;
+    justify-content: center;
+  }
+  .sky-header:has(.sky-nav) {
+    margin-bottom: 60px;
+  }
+  .sky-nav .rail-bottom {
+    margin-left: auto;
+  }
+  .sky-charts,
+  .sky-meters {
+    grid-template-columns: 1fr;
+  }
+  .dial svg {
+    max-height: 125px;
+  }
+  .sky-meter {
+    gap: 9px;
+    padding: 16px 20px 0;
+  }
+  .sky-intro {
+    padding-right: 0;
+  }
+  .sky-content {
+    padding-inline: 12px;
+  }
+  .sky-header > .ml-auto > button {
+    display: none;
+  }
+  .sky-nav .rail-logo span {
+    font-size: 15px;
+  }
+}
+
+.sky-actions > section > button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  text-align: left;
+  padding: 10px 15px;
+  min-height: 66px;
+  align-content: center;
+}
+.sky-actions > section > button > span:first-child {
+  grid-row: span 2;
+}
+.sky-actions > section > button > span:nth-child(2) {
+  align-self: end;
+}
+.sky-actions > section > button > span:last-child {
+  align-self: start;
+}
+.sky-actions > section {
+  padding: 20px;
+}
+.sky-dashboard .sky-charts .h-36 {
+  height: clamp(115px, 15vh, 165px);
+}
+.sky-dashboard .sky-charts button {
+  border-radius: 25px;
+}
+.sky-dashboard .sky-charts .bg-inset {
+  background: #0002;
+}
+.sky-dashboard .sky-charts {
+  min-width: 0;
+}
+.sky-nav nav button,
+.sky-meter,
+.sky-caption,
+.sky-intro p,
+.sky-charts h2,
+.sky-actions h2 {
+  font-weight: 345;
+}
+.sky-nav nav button .rail-label {
+  font-size: 14px;
+  font-weight: 400;
+}
+.sky-header .sky-nav .rail-logo span {
+  font-weight: 480;
+}
+.sky-window .bg-accent,
+.sky-window .bg-accent-ink {
+  color: rgb(var(--canvas));
+}
+.sky-window .bg-ink {
+  color: rgb(var(--canvas));
+}
+.sky-window .text-white.bg-danger {
+  color: rgb(var(--canvas));
+}
+.sky-nav nav button[aria-current='page'] {
+  color: white;
+}
+@media (max-width: 1100px) {
+  .sky-header .sky-nav .rail-logo span {
+    font-size: 16px;
+  }
+  .sky-nav nav button .rail-label {
+    font-size: 13px;
+  }
+}
+
+.search-shell input {
+  text-overflow: ellipsis;
+}
+@media (min-width: 961px) and (max-width: 1120px) {
+  .sky-charts h2 {
+    font-size: 14px;
+  }
+  .sky-charts > section > div:first-child {
+    gap: 4px;
+  }
+  .sky-charts > section > div:first-child button {
+    padding-inline: 7px;
+  }
 }

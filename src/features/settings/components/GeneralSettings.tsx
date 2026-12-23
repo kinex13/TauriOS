@@ -219,11 +219,13 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
               <span>{t('Workspace Backdrop', 'Фон рабочего пространства', 'Фон робочого простору')}</span>
             </div>
             <span className="text-[11px] text-muted">
-              {t('Light & Dark adaptive', 'Светлая и тёмная темы', 'Світла й темна теми')}
+              {backdrop.preset === 'sunset' || backdrop.preset === 'night'
+                ? t('Fixed palette', 'Фиксированная палитра', 'Фіксована палітра')
+                : t('Light & Dark adaptive', 'Светлая и тёмная темы', 'Світла й темна теми')}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {BACKDROP_PRESETS.map((preset) => {
               const selected = backdrop.preset === preset.id;
               const presetLabel =
@@ -231,6 +233,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
               return (
                 <button
                   key={preset.id}
+                  aria-pressed={selected}
                   type="button"
                   onClick={() => updateBackdrop({ preset: preset.id })}
                   className={`group relative rounded-2xl border p-2 text-left transition-all ${
@@ -242,7 +245,9 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   <div
                     className="h-14 w-full rounded-xl border border-line/50 overflow-hidden relative"
                     style={
-                      preset.id === 'solid' ? { background: preset.swatch } : { ...preset.getStyle(theme) }
+                      ['solid', 'sunset', 'night'].includes(preset.id)
+                        ? { background: preset.swatch }
+                        : preset.getStyle(theme)
                     }
                   >
                     {selected && (
@@ -436,10 +441,10 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                 <input
                   type="range"
                   min={0}
-                  max={38}
+                  max={80}
                   step={2}
                   disabled={backdrop.preset === 'solid'}
-                  value={Math.min(38, backdrop.cardTransparency)}
+                  value={backdrop.cardTransparency}
                   onChange={(e) => updateBackdrop({ cardTransparency: Number(e.target.value) })}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
@@ -488,17 +493,13 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
               <PanelLeft className="w-4 h-4 text-muted shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  {t(
-                    'Auto-hide sidebar when idle',
-                    'Скрывать панель, пока не активна',
-                    'Ховати панель, коли не активна'
-                  )}
+                  {t('Top navigation', 'Верхняя навигация', 'Верхня навігація')}
                 </div>
                 <div className="text-[11px] text-muted">
                   {t(
-                    'Tucks into the left edge and glides open on hover',
-                    'Панель прячется у левого края и плавно выдвигается при наведении',
-                    'Панель ховається біля лівого краю та плавно висувається при наведенні'
+                    'Turn off for a fixed sidebar',
+                    'Выключите для боковой панели',
+                    'Вимкніть для бічної панелі'
                   )}
                 </div>
               </div>
