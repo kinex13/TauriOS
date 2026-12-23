@@ -126,7 +126,11 @@ export const Layout: React.FC<LayoutProps> = ({
           : tr(locale, 'SQLite Local', 'SQLite локально', 'SQLite локально');
 
   return (
-    <div data-scene={scene} className="lifeos-shell relative isolate h-full w-full bg-canvas text-ink flex">
+    <div
+      data-section={activeSection}
+      data-scene={scene}
+      className="lifeos-shell relative isolate h-full w-full bg-canvas text-ink flex"
+    >
       <WorkspaceBackdrop />
       <ToastHost />
       <a href="#main-content" className="skip-to-content">
