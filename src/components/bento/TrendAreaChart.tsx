@@ -9,7 +9,7 @@ interface TrendAreaChartProps {
   data: TrendPoint[];
   deltaLabel?: string;
   positive?: boolean;
-  height?: number;
+  height?: number | '100%';
 }
 
 const VIEW_W = 320;
@@ -25,9 +25,11 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
     const p2 = points[i + 1];
     const p3 = points[i + 2 < points.length ? i + 2 : points.length - 1];
     const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    // Keep the curve between adjacent samples, including flat days around a spike.
+    const clampY = (y: number) => Math.max(Math.min(p1.y, p2.y), Math.min(Math.max(p1.y, p2.y), y));
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
     const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
     d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   return d;
@@ -112,10 +114,11 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = memo(
 
         {activePoint && (
           <div
-            className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full px-2 py-1 rounded-lg bg-card border border-line shadow-pop text-[10.5px] whitespace-nowrap"
+            className="pointer-events-none absolute z-20 w-max max-w-full [overflow-wrap:anywhere] px-2 py-1 rounded-lg bg-card border border-line shadow-pop text-[10.5px]"
             style={{
-              left: `${Math.min(88, Math.max(12, (activePoint.pos.x / VIEW_W) * 100))}%`,
-              top: `${Math.max(18, (activePoint.pos.y / VIEW_H) * 100 - 4)}%`,
+              left: `${(activePoint.pos.x / VIEW_W) * 100}%`,
+              transform: `translateX(-${(activePoint.pos.x / VIEW_W) * 100}%)`,
+              ...(activePoint.pos.y < VIEW_H / 2 ? { bottom: 0 } : { top: 0 }),
             }}
           >
             <span className="text-muted mr-1.5">{activePoint.item.label}</span>
@@ -132,7 +135,7 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = memo(
           preserveAspectRatio="none"
           onMouseMove={handlePointerMove}
           onMouseLeave={() => setHoverIdx(null)}
-          className="w-full h-full overflow-visible"
+          className="absolute inset-0 w-full h-full overflow-visible"
           role="img"
           aria-label={deltaLabel || 'Trend sparkline'}
         >

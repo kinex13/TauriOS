@@ -614,7 +614,7 @@ export const BankingBentoPage: React.FC = () => {
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
         {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
-        <div className="lg:col-span-4 flex flex-col gap-4 min-h-0">
+        <div className="lg:col-span-4 flex flex-col gap-4 min-h-0 xl:overflow-y-auto">
           <WidgetErrorBoundary>
             <AccountsLimitsCard
               accounts={accounts}
@@ -629,7 +629,7 @@ export const BankingBentoPage: React.FC = () => {
           </WidgetErrorBoundary>
 
           {/* Spending vs Budget Trend */}
-          <BentoCard className="p-4 flex-1 min-h-0 space-y-3.5">
+          <BentoCard className="p-4 flex-auto grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_auto_minmax(64px,1fr)] min-h-min gap-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium text-ink">
                 {t(
@@ -651,7 +651,7 @@ export const BankingBentoPage: React.FC = () => {
               </h3>
             </div>
 
-            <div className="flex items-center gap-1 rounded-full bg-inset/80 border border-line/60 p-1 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-inset/80 border border-line/60 p-1 text-[11.5px]">
               {(
                 [
                   ['day', t('Day', 'День', 'День')],
@@ -723,10 +723,10 @@ export const BankingBentoPage: React.FC = () => {
 
             {(trend?.totalExpense ?? 0) > 0 && trend ? (
               <WidgetErrorBoundary>
-                <TrendAreaChart data={trend.points} height={138} />
+                <TrendAreaChart data={trend.points} height="100%" />
               </WidgetErrorBoundary>
             ) : (
-              <div className="h-[138px] flex items-center justify-center text-xs text-muted">
+              <div className="flex items-center justify-center text-xs text-muted">
                 {t(
                   `No expenses in ${displayCurrency} for selected period`,
                   `Нет расходов за выбранный период (${displayCurrency})`,
