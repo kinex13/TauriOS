@@ -91,9 +91,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
       : null;
 
   const showRuleChip =
-    txType !== 'transfer' &&
-    ruleSuggestion !== null &&
-    txCategoryId !== ruleSuggestion.categoryId;
+    txType !== 'transfer' && ruleSuggestion !== null && txCategoryId !== ruleSuggestion.categoryId;
 
   const txTypeLabel = (type: TransactionType) => {
     if (type === 'expense') return t('Expense', 'Расход', 'Витрата');

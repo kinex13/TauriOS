@@ -21,7 +21,7 @@ import type { GlobalSyncStatus } from './useFinanceStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type PendingIntent =
-  'add-expense' | 'open-monobank-settings' | 'open-banks-settings' | 'open-sync-settings' | null;
+  'add-expense' | 'new-note' | 'open-monobank-settings' | 'open-banks-settings' | 'open-sync-settings' | null;
 
 const DISPLAY_CURRENCY_KEY = 'lifeos_display_currency';
 
@@ -113,6 +113,7 @@ export interface UIStoreState {
   pendingIntent: PendingIntent;
   consumeIntent: () => void;
   openQuickExpense: () => void;
+  openNewNote: () => void;
   openMonobankSettings: () => void;
   openBanksSettings: () => void;
   openSyncSettings: () => void;
@@ -281,6 +282,10 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
   openQuickExpense: () => {
     set({ pendingIntent: 'add-expense' });
     get().navigate('banking');
+  },
+  openNewNote: () => {
+    set({ pendingIntent: 'new-note' });
+    get().navigate('notes');
   },
   openMonobankSettings: () => {
     set({ pendingIntent: 'open-banks-settings' });

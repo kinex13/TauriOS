@@ -106,6 +106,7 @@ export interface WorkspaceContextValue {
   pendingIntent: PendingIntent;
   consumeIntent: () => void;
   openQuickExpense: () => void;
+  openNewNote: () => void;
   openMonobankSettings: () => void;
   openBanksSettings: () => void;
   openSyncSettings: () => void;
@@ -324,6 +325,7 @@ export function useWorkspace(): WorkspaceContextValue {
       pendingIntent: s.pendingIntent,
       consumeIntent: s.consumeIntent,
       openQuickExpense: s.openQuickExpense,
+      openNewNote: s.openNewNote,
       openMonobankSettings: s.openMonobankSettings,
       openBanksSettings: s.openBanksSettings,
       openSyncSettings: s.openSyncSettings,

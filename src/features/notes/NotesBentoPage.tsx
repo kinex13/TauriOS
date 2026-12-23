@@ -20,7 +20,8 @@ type MobilePane = 'folders' | 'list' | 'editor';
 
 export const NotesBentoPage: React.FC = () => {
   const { locale } = usePreferences();
-  const { activeNoteId, setActiveNoteId, bumpRevision, revision } = useWorkspace();
+  const { activeNoteId, setActiveNoteId, bumpRevision, revision, pendingIntent, consumeIntent } =
+    useWorkspace();
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -291,6 +292,12 @@ export const NotesBentoPage: React.FC = () => {
     [activeNote, saveNote, selectedNotebook, selectedTag, setActiveNoteId, bumpRevision, runAction, t]
   );
 
+  useEffect(() => {
+    if (pendingIntent !== 'new-note' || loading) return;
+    consumeIntent();
+    void handleCreateNote();
+  }, [pendingIntent, loading, consumeIntent, handleCreateNote]);
+
   const handleToggleFavorite = useCallback(() => {
     if (!activeNote) return;
     void runAction(async () => {
@@ -334,9 +341,7 @@ export const NotesBentoPage: React.FC = () => {
           if (!nextId) setMobilePane('list');
         }
         setDeletedUndo(removed);
-        setSavedToast(
-          t('Moved to trash', 'В корзине', 'У кошику')
-        );
+        setSavedToast(t('Moved to trash', 'В корзине', 'У кошику'));
         bumpRevision();
       });
     },

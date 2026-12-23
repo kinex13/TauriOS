@@ -1,14 +1,5 @@
 import React, { memo, useCallback } from 'react';
-import {
-  FileText,
-  Folder,
-  FolderPlus,
-  Hash,
-  Pencil,
-  Star,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { FileText, Folder, FolderPlus, Hash, Pencil, Star, Trash2, X } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
@@ -133,7 +124,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = memo(
         {/* Notebooks */}
         <div className="flex flex-col min-h-0 flex-1 gap-1.5">
           <div className="flex items-center justify-between gap-1 px-1 shrink-0">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            <span className="text-[11.5px] font-medium text-muted">
               {t('Notebooks', 'Блокноты', 'Нотатники')}
             </span>
             <button
@@ -217,7 +208,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = memo(
         {/* Tags */}
         <div className="pt-2 border-t border-line/70 flex flex-col gap-1.5 max-h-[36%] shrink-0">
           <div className="flex items-center justify-between gap-1 px-1 shrink-0">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted">
+            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted">
               <Hash className="w-3 h-3" />
               {t('Tags', 'Теги', 'Теги')}
             </span>

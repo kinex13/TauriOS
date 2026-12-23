@@ -1,15 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import {
-  ArrowUpRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Lock,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Lock, Sparkles, Trash2 } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../../app/i18n';
 import { CategoryPicker } from '../../../components/finance/CategoryPicker';

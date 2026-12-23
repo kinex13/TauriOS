@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { addDays, format, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowRight,
   Calendar,
   CheckSquare,
   CornerDownLeft,
@@ -20,7 +21,7 @@ import { taskRepository } from '../../repositories/TaskRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
 import { monobankSyncService } from '../../services/banking/MonobankSyncService';
 import { useFinanceStore, useNotesStore, useTasksStore, useUIStore } from '../../stores';
-import { Locale } from '../navigation';
+import { Locale, NAV_ITEMS } from '../navigation';
 import { tr } from '../i18n';
 
 type HitKind = 'action' | 'task' | 'calendar' | 'transaction' | 'note';
@@ -265,8 +266,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
       {
         id: 'cmd-new-note',
         title: tr(locale, 'New note', 'Новая заметка', 'Нова нотатка'),
-        subtitle: tr(locale, 'Open notes workspace', 'Открыть раздел заметок', 'Відкрити розділ нотаток'),
-        run: () => navigate('notes'),
+        subtitle: tr(locale, 'Create a new note', 'Создать новую заметку', 'Створити нову нотатку'),
+        run: () => useUIStore.getState().openNewNote(),
       },
       {
         id: 'cmd-toggle-theme',
@@ -302,6 +303,17 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
           })();
         },
       },
+      ...NAV_ITEMS.filter((item) => item.id !== 'calendar').map((item) => ({
+        id: `cmd-nav-${item.id}`,
+        title:
+          locale === 'ru'
+            ? `Перейти: ${item.labelRu}`
+            : locale === 'uk'
+              ? `Перейти: ${item.labelUk}`
+              : `Go to ${item.labelEn}`,
+        subtitle: `${item.labelEn} / ${item.labelRu} / ${item.labelUk}`,
+        run: () => navigate(item.id),
+      })),
     ];
     return items.map((it) => ({
       ...it,
@@ -322,7 +334,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
     };
 
     if (!q) {
-      byKind.action = quickActions;
+      byKind.action = quickActions.slice(0, 6);
       if (index) {
         for (const h of index) {
           if (byKind[h.kind].length < 3) {
@@ -441,6 +453,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
       if (hit.id === 'cmd-open-calendar') return <Calendar className="w-4 h-4 text-accent-ink shrink-0" />;
       if (hit.id === 'cmd-toggle-theme') return <Moon className="w-4 h-4 text-accent-ink shrink-0" />;
       if (hit.id === 'cmd-sync-banks') return <RefreshCw className="w-4 h-4 text-accent-ink shrink-0" />;
+      if (hit.id.startsWith('cmd-nav-')) return <ArrowRight className="w-4 h-4 text-accent-ink shrink-0" />;
       return <Plus className="w-4 h-4 text-accent-ink shrink-0" />;
     }
     if (hit.kind === 'calendar') return <Calendar className="w-4 h-4 text-info shrink-0" />;

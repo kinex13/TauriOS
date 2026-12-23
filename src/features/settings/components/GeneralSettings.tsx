@@ -365,7 +365,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             <span className="text-[11px] text-muted">
               {theme === 'dark'
                 ? t('Dark palette preview', 'Предпросмотр: тёмная тема', 'Попередній перегляд: темна тема')
-                : t('Light palette preview', 'Предпросмотр: светлая тема', 'Попередній перегляд: світла тема')}
+                : t(
+                    'Light palette preview',
+                    'Предпросмотр: светлая тема',
+                    'Попередній перегляд: світла тема'
+                  )}
             </span>
           </div>
 
@@ -619,9 +623,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
               className="w-full flex items-center justify-between gap-2 py-1 text-xs font-medium text-muted hover:text-ink transition-colors"
             >
               <span>{t('Fine-tune glass & backdrop', 'Тонкая настройка', 'Тонке налаштування')}</span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform ${showFineTune ? 'rotate-180' : ''}`}
-              />
+              <ChevronDown className={`w-4 h-4 transition-transform ${showFineTune ? 'rotate-180' : ''}`} />
             </button>
 
             {showFineTune && (
@@ -672,9 +674,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                       <span className="text-muted">
                         {t('Cards transparency', 'Прозрачность карточек', 'Прозорість карток')}
                       </span>
-                      <span className="tabular-nums font-medium text-ink">
-                        {backdrop.cardTransparency}%
-                      </span>
+                      <span className="tabular-nums font-medium text-ink">{backdrop.cardTransparency}%</span>
                     </div>
                     <input
                       type="range"
@@ -693,9 +693,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                       <span className="text-muted">
                         {t('Sidebar transparency', 'Прозрачность панели', 'Прозорість панелі')}
                       </span>
-                      <span className="tabular-nums font-medium text-ink">
-                        {backdrop.railTransparency}%
-                      </span>
+                      <span className="tabular-nums font-medium text-ink">{backdrop.railTransparency}%</span>
                     </div>
                     <input
                       type="range"

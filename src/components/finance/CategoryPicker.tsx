@@ -6,11 +6,7 @@ import { tr } from '../../app/i18n';
 import { usePreferences } from '../../app/LifeOSContext';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { Category, CategoryType } from '../../types/finance';
-import {
-  CATEGORY_COLOR_PALETTE,
-  CATEGORY_ICON_KEYS,
-  CategoryIcon,
-} from './CategoryIcon';
+import { CATEGORY_COLOR_PALETTE, CATEGORY_ICON_KEYS, CategoryIcon } from './CategoryIcon';
 
 const RECENT_STORAGE_KEY = 'lifeos_recent_categories_v1';
 const MAX_RECENTS = 5;
@@ -100,10 +96,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
   const listId = useId();
 
   const typedCategories = useMemo(
-    () =>
-      categories
-        .filter((c) => c.type === type)
-        .sort((a, b) => a.name.localeCompare(b.name)),
+    () => categories.filter((c) => c.type === type).sort((a, b) => a.name.localeCompare(b.name)),
     [categories, type]
   );
 
@@ -292,7 +285,11 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
               ? 'bg-inset border-line text-ink hover:border-accent-ink/50'
               : 'bg-inset/60 border-dashed border-line text-muted hover:text-ink hover:border-accent-ink/50'
           } ${open ? 'border-accent-ink/60 text-ink' : ''} ${className}`}
-          title={t('Click to change category', 'Нажмите, чтобы выбрать категорию', 'Натисніть, щоб обрати категорію')}
+          title={t(
+            'Click to change category',
+            'Нажмите, чтобы выбрать категорию',
+            'Натисніть, щоб обрати категорію'
+          )}
         >
           {selectedCategory ? (
             <>
@@ -533,7 +530,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
                       {/* Recent section */}
                       {recentCategories.length > 0 && (
                         <div className="space-y-0.5 pb-1">
-                          <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-faint inline-flex items-center gap-1">
+                          <div className="px-2 py-1 text-[11px] font-medium text-muted inline-flex items-center gap-1">
                             <Clock className="w-2.5 h-2.5" />
                             {t('Recent', 'Недавние', 'Нещодавні')}
                           </div>
@@ -567,7 +564,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
 
                       {/* All categories section */}
                       <div className="space-y-0.5">
-                        <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-faint">
+                        <div className="px-2 py-1 text-[11px] font-medium text-muted">
                           {t('All categories', 'Все категории', 'Усі категорії')}
                         </div>
                         {filteredCategories.length === 0 ? (

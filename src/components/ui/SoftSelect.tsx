@@ -97,9 +97,7 @@ export function SoftSelect<T extends string = string>({
     if (nextPos) setPos(nextPos);
     kbNavRef.current = false;
     const initialIdx =
-      selectedIdx >= 0 && !options[selectedIdx]?.disabled
-        ? selectedIdx
-        : findNextEnabledIndex(options, 0, 1);
+      selectedIdx >= 0 && !options[selectedIdx]?.disabled ? selectedIdx : findNextEnabledIndex(options, 0, 1);
     setActiveIndex(initialIdx);
     setOpen(true);
   }, [computeMenuPos, disabled, options, selectedIdx]);
@@ -303,9 +301,7 @@ export function SoftSelect<T extends string = string>({
                         <span className="truncate">{opt.label}</span>
                         {opt.hint && <span className="text-[11px] text-muted truncate">{opt.hint}</span>}
                       </span>
-                      {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-focus shrink-0" strokeWidth={2.4} />
-                      )}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-focus shrink-0" strokeWidth={2.4} />}
                     </button>
                   );
                 })}

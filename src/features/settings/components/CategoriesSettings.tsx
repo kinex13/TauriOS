@@ -1,33 +1,13 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  Briefcase,
-  Car,
-  Check,
-  Coffee,
-  Gamepad2,
-  Gift,
-  GraduationCap,
-  Heart,
-  Home,
-  LucideIcon,
-  Pencil,
-  Plane,
-  Plus,
-  Search,
-  Shirt,
-  ShoppingCart,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Trash2,
-  TrendingUp,
-  Utensils,
-  X,
-  Zap,
-} from 'lucide-react';
+import { Check, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
 import { usePreferences, useWorkspace } from '../../../app/LifeOSContext';
 import { getIntlLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import {
+  CATEGORY_ICON_KEYS,
+  CategoryIcon,
+  resolveCategoryLucideIcon,
+} from '../../../components/finance/CategoryIcon';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { categoryRepository } from '../../../repositories/CategoryRepository';
@@ -35,6 +15,8 @@ import { ruleRepository } from '../../../repositories/RuleRepository';
 import { MonthlyBudgetSource } from '../../../services/BudgetService';
 import { currencyService } from '../../../services/CurrencyService';
 import { Category, CategoryType } from '../../../types/finance';
+
+export { CATEGORY_ICON_KEYS };
 
 export const CATEGORY_COLOR_SWATCHES = [
   '#10b981',
@@ -51,49 +33,8 @@ export const CATEGORY_COLOR_SWATCHES = [
   '#64748b',
 ] as const;
 
-export const CATEGORY_ICON_KEYS = [
-  'shopping-cart',
-  'car',
-  'coffee',
-  'home',
-  'heart',
-  'sparkles',
-  'briefcase',
-  'trending-up',
-  'utensils',
-  'gamepad-2',
-  'plane',
-  'gift',
-  'zap',
-  'graduation-cap',
-  'shirt',
-  'tag',
-] as const;
-
-type CategoryIconKey = (typeof CATEGORY_ICON_KEYS)[number];
-
-const CATEGORY_ICON_MAP: Record<CategoryIconKey, LucideIcon> = {
-  'shopping-cart': ShoppingCart,
-  car: Car,
-  coffee: Coffee,
-  home: Home,
-  heart: Heart,
-  sparkles: Sparkles,
-  briefcase: Briefcase,
-  'trending-up': TrendingUp,
-  utensils: Utensils,
-  'gamepad-2': Gamepad2,
-  plane: Plane,
-  gift: Gift,
-  zap: Zap,
-  'graduation-cap': GraduationCap,
-  shirt: Shirt,
-  tag: Tag,
-};
-
-function resolveCategoryIcon(iconKey?: string | null): LucideIcon {
-  if (!iconKey) return Tag;
-  return CATEGORY_ICON_MAP[iconKey as CategoryIconKey] ?? Tag;
+function resolveCategoryIcon(iconKey?: string | null) {
+  return resolveCategoryLucideIcon(iconKey) ?? Tag;
 }
 
 interface ColorAndIconPickerProps {
@@ -146,7 +87,7 @@ const ColorAndIconPicker: React.FC<ColorAndIconPickerProps> = ({
       <div className="text-[11px] font-medium text-muted">{iconLabel}</div>
       <div role="radiogroup" aria-label={iconLabel} className="grid grid-cols-8 gap-1.5">
         {CATEGORY_ICON_KEYS.map((key) => {
-          const IconComp = CATEGORY_ICON_MAP[key];
+          const IconComp = resolveCategoryIcon(key);
           const selected = icon === key;
           return (
             <button
@@ -511,18 +452,12 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
             const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
             const pctColor =
               limit <= 0 ? 'bg-accent' : spent > limit ? 'bg-danger' : pct >= 80 ? 'bg-warn' : 'bg-accent';
-            const CatIcon = resolveCategoryIcon(cat.icon);
 
             return (
               <div key={cat.id} className="bento-row px-2.5 py-2.5 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${cat.color}20`, color: cat.color }}
-                    >
-                      <CatIcon className="w-3.5 h-3.5" />
-                    </span>
+                    <CategoryIcon icon={cat.icon} color={cat.color} size="md" className="w-7 h-7" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-medium text-ink truncate">{cat.name}</span>

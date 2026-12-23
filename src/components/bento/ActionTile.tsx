@@ -24,7 +24,9 @@ export const ActionTile: React.FC<ActionTileProps> = memo(
       >
         <span className={`w-8 h-8 rounded-full flex items-center justify-center ${iconStyle}`}>{icon}</span>
         <span className="truncate max-w-full leading-tight">{label}</span>
-        {hint && <span className="truncate max-w-full text-[11px] font-normal text-muted -mt-1.5">{hint}</span>}
+        {hint && (
+          <span className="truncate max-w-full text-[11px] font-normal text-muted -mt-1.5">{hint}</span>
+        )}
       </button>
     );
   }

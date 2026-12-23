@@ -208,7 +208,9 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                 type="button"
                 onClick={() => onChangeTypeFilter(typeId)}
                 className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
-                  txTypeFilter === typeId ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted hover:text-ink'
+                  txTypeFilter === typeId
+                    ? 'bg-card text-ink font-medium shadow-sm'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
                 {txTypeLabel(typeId)}
@@ -270,7 +272,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
             <div className="space-y-3">
               {groups.map((group) => (
                 <div key={group.dayKey} className="space-y-1">
-                  <div className="sticky top-0 z-10 px-2 py-1 text-[10.5px] font-medium uppercase tracking-wide text-faint bg-card/95 backdrop-blur-sm">
+                  <div className="sticky top-0 z-10 px-2 py-1 text-[11px] font-medium text-muted bg-card/95 backdrop-blur-sm">
                     {group.label}
                   </div>
                   <div className="space-y-1">

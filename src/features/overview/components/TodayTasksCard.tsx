@@ -16,7 +16,15 @@ interface TodayTasksCardProps {
 }
 
 export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(
-  ({ todayTasks, busy, className = 'lg:col-span-7', onToggleTask, onQuickAdd, onOpenBoard, onOpenComposer }) => {
+  ({
+    todayTasks,
+    busy,
+    className = 'lg:col-span-7',
+    onToggleTask,
+    onQuickAdd,
+    onOpenBoard,
+    onOpenComposer,
+  }) => {
     const locale = useUIStore((s) => s.locale);
     const navigate = useUIStore((s) => s.navigate);
     const [draft, setDraft] = useState('');
@@ -58,8 +66,16 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(
               <button
                 type="button"
                 onClick={onOpenComposer}
-                aria-label={t('New task with details', 'Новая задача с параметрами', 'Нове завдання з параметрами')}
-                title={t('New task with details', 'Новая задача с параметрами', 'Нове завдання з параметрами')}
+                aria-label={t(
+                  'New task with details',
+                  'Новая задача с параметрами',
+                  'Нове завдання з параметрами'
+                )}
+                title={t(
+                  'New task with details',
+                  'Новая задача с параметрами',
+                  'Нове завдання з параметрами'
+                )}
                 className="w-8 h-8 rounded-xl bento-inner flex items-center justify-center text-muted hover:text-ink"
               >
                 <Plus className="w-4 h-4" />
@@ -88,7 +104,11 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(
               'Быстро добавить задачу на сегодня…',
               'Швидко додати завдання на сьогодні…'
             )}
-            aria-label={t('Quick add task for today', 'Быстро добавить задачу на сегодня', 'Швидко додати завдання на сьогодні')}
+            aria-label={t(
+              'Quick add task for today',
+              'Быстро добавить задачу на сегодня',
+              'Швидко додати завдання на сьогодні'
+            )}
             className="flex-1 min-w-0 bg-transparent text-[13px] text-ink placeholder:text-muted outline-none"
           />
           {draft.trim() && (
@@ -166,7 +186,9 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(
                   ))}
                   {task.reminders.length > 0 && <Bell className="w-3.5 h-3.5 text-faint shrink-0" />}
                   {task.scheduled_time && (
-                    <span className="text-[11.5px] text-muted tabular-nums shrink-0">{task.scheduled_time}</span>
+                    <span className="text-[11.5px] text-muted tabular-nums shrink-0">
+                      {task.scheduled_time}
+                    </span>
                   )}
                 </li>
               );

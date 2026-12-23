@@ -24,7 +24,7 @@ import { TodayTasksCard } from './components/TodayTasksCard';
 export const OverviewBentoPage: React.FC = () => {
   const { locale, userName, displayCurrency, fxRates } = usePreferences();
   const { markMessageRead } = useIntegrations();
-  const { navigate, revision, bumpRevision, setActiveNoteId, openQuickExpense } = useWorkspace();
+  const { navigate, revision, bumpRevision, setActiveNoteId, openQuickExpense, openNewNote } = useWorkspace();
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -242,9 +242,8 @@ export const OverviewBentoPage: React.FC = () => {
   );
 
   const handleCreateNote = useCallback(() => {
-    setActiveNoteId(null);
-    navigate('notes');
-  }, [setActiveNoteId, navigate]);
+    openNewNote();
+  }, [openNewNote]);
 
   const greetingHeading = userName?.trim()
     ? t(`Welcome back, ${userName.trim()}`, `Привет, ${userName.trim()}`, `Вітаємо, ${userName.trim()}`)
@@ -270,7 +269,10 @@ export const OverviewBentoPage: React.FC = () => {
   return (
     <div className="space-y-3.5">
       {error && (
-        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger">
+        <p
+          role="alert"
+          className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger"
+        >
           {error}
         </p>
       )}
@@ -356,11 +358,7 @@ export const OverviewBentoPage: React.FC = () => {
           tone={budget.hasAttention ? 'expense' : 'balance'}
           icon={<PiggyBank className="w-4 h-4" strokeWidth={1.8} />}
           title={t('Monthly Budget', 'Бюджет месяца', 'Бюджет місяця')}
-          value={
-            budget.limit > 0
-              ? `${budget.pct}%`
-              : t('No limit', 'Не задан', 'Не задано')
-          }
+          value={budget.limit > 0 ? `${budget.pct}%` : t('No limit', 'Не задан', 'Не задано')}
           progress={budget.limit > 0 ? budget.pct : null}
           progressDanger={budget.pct >= 100 || budget.hasAttention}
           caption={
@@ -435,7 +433,11 @@ export const OverviewBentoPage: React.FC = () => {
               formatValue={(v) => `${Math.round(v)}`}
               formatAxisValue={(v) => `${Math.round(v)}`}
               emptyLabel={t('No activity yet', 'Пока нет активности', 'Поки немає активності')}
-              ariaLabel={t('Tasks completed activity chart', 'График выполненных задач', 'Графік виконаних завдань')}
+              ariaLabel={t(
+                'Tasks completed activity chart',
+                'График выполненных задач',
+                'Графік виконаних завдань'
+              )}
             />
           </WidgetErrorBoundary>
         </BentoCard>

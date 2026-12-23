@@ -38,7 +38,7 @@ const SettingsPage = lazy(() =>
 
 let initialization: Promise<void> | undefined;
 const initializeData = () =>
-  (initialization ??= seedService.ensureInitialData().catch((error) => {
+  (initialization ??= seedService.ensureInitialData(loadStoredLocale()).catch((error) => {
     initialization = undefined;
     throw error;
   }));
@@ -118,7 +118,7 @@ const GlobalHotkeyListener: React.FC = () => {
         }, 120);
       } else if (matchesCombo(e, b.new_note)) {
         e.preventDefault();
-        navigate('notes');
+        useUIStore.getState().openNewNote();
       } else if (matchesCombo(e, b.open_calendar)) {
         e.preventDefault();
         navigate('calendar');

@@ -955,7 +955,8 @@ export const BankingBentoPage: React.FC = () => {
           onDismissRuleSuggestion={() => {
             if (!ruleSuggestion) return;
             const matchedRule = rules.find(
-              (r) => r.category_id === ruleSuggestion.categoryId && r.keyword.trim() === ruleSuggestion.keyword
+              (r) =>
+                r.category_id === ruleSuggestion.categoryId && r.keyword.trim() === ruleSuggestion.keyword
             );
             setDismissedRuleKey(matchedRule ? `${matchedRule.id}:${ruleSuggestion.categoryId}` : 'dismissed');
           }}

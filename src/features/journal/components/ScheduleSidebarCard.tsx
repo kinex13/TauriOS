@@ -115,7 +115,11 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(
               seriesLabel={t('Completion', 'Выполнение', 'Виконання')}
               formatValue={(v) => `${Math.round(v)}%`}
               formatAxisValue={(v) => `${Math.round(v)}%`}
-              ariaLabel={t('30-day task completion rate', 'Выполнение задач за 30 дней', 'Виконання завдань за 30 днів')}
+              ariaLabel={t(
+                '30-day task completion rate',
+                'Выполнение задач за 30 дней',
+                'Виконання завдань за 30 днів'
+              )}
             />
           )}
         </BentoCard>
@@ -134,7 +138,11 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(
               </div>
               <div className="text-[13px] font-medium text-ink truncate mt-0.5">
                 {focusTask?.title ??
-                  t('All caught up — add a task', 'Всё выполнено — добавить задачу', 'Усе виконано — додати завдання')}
+                  t(
+                    'All caught up — add a task',
+                    'Всё выполнено — добавить задачу',
+                    'Усе виконано — додати завдання'
+                  )}
               </div>
             </div>
             <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted tabular-nums shrink-0">
@@ -163,14 +171,19 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(
                 {upcomingTask ? nextDeadlineDate : '—'}
               </div>
               <div className="text-[10px] text-muted tabular-nums">
-                {upcomingTask ? `${daysLeft} ${t('d', 'дн.', 'дн.')}` : t('Calendar', 'Календарь', 'Календар')}
+                {upcomingTask
+                  ? `${daysLeft} ${t('d', 'дн.', 'дн.')}`
+                  : t('Calendar', 'Календарь', 'Календар')}
               </div>
             </div>
           </button>
         </BentoCard>
 
         {/* 3. Projects & Tags Card */}
-        <BentoCard tone="notes" className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col justify-between gap-3">
+        <BentoCard
+          tone="notes"
+          className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col justify-between gap-3"
+        >
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-ink">

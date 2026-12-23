@@ -1,14 +1,7 @@
 import React, { memo } from 'react';
 
 export type BentoCardTone =
-  | 'default'
-  | 'balance'
-  | 'income'
-  | 'expense'
-  | 'tasks'
-  | 'notes'
-  | 'analytics'
-  | 'settings';
+  'default' | 'balance' | 'income' | 'expense' | 'tasks' | 'notes' | 'analytics' | 'settings';
 
 export interface BentoCardProps {
   children: React.ReactNode;

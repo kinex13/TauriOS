@@ -1,15 +1,6 @@
 import React, { memo, useCallback } from 'react';
 import { addDays, format, parseISO, subDays } from 'date-fns';
-import {
-  ArrowRightCircle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowRightCircle, Check, ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
@@ -286,9 +277,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                   type="submit"
                   disabled={!quickTitle.trim() || !!pendingAction}
                   className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                    quickTitle.trim()
-                      ? 'bg-ink text-canvas hover:opacity-90'
-                      : 'text-muted/60 bg-transparent'
+                    quickTitle.trim() ? 'bg-ink text-canvas hover:opacity-90' : 'text-muted/60 bg-transparent'
                   }`}
                 >
                   ↵ Enter
@@ -355,10 +344,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
             visibleTasks.map((task) => {
               const isDone = task.status === 'done';
               return (
-                <div
-                  key={task.id}
-                  className="bento-row px-2.5 py-2.5 flex items-start justify-between gap-3"
-                >
+                <div key={task.id} className="bento-row px-2.5 py-2.5 flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     <button
                       type="button"

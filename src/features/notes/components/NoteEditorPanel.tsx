@@ -116,7 +116,9 @@ export const NoteEditorPanel: React.FC<NoteEditorPanelProps> = memo(
           {loading ? (
             <div className="flex flex-col items-center gap-2.5 text-muted">
               <LoaderCircle className="w-6 h-6 animate-spin text-accent-ink" />
-              <p className="text-sm">{t('Loading your notes…', 'Загрузка заметок…', 'Завантаження нотаток…')}</p>
+              <p className="text-sm">
+                {t('Loading your notes…', 'Загрузка заметок…', 'Завантаження нотаток…')}
+              </p>
             </div>
           ) : (
             <div className="max-w-xs space-y-3.5 flex flex-col items-center">
