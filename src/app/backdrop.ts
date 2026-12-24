@@ -3,6 +3,7 @@ import type React from 'react';
 export type BackdropPreset =
   'acrylic' | 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
 export type GlassLevel = 'solid' | 'frosted' | 'airy';
+export type NavMode = 'top' | 'sidebar-autohide' | 'sidebar-pinned';
 
 export interface BackdropSettings {
   preset: BackdropPreset;
@@ -12,8 +13,10 @@ export interface BackdropSettings {
   scrim: number; // backdrop readability scrim: 0 - 75 %
   cardTransparency: number; // 0 - 80 % (alpha = 1 - pct/100)
   railTransparency: number; // 0 - 80 %
-  cardBlur: number; // frosted card blur: 0 - 28 px
+  cardBlur: number; // frosted card blur: 0 - 24 px
   windowTransparency: number; // 0 - 100 % (DWM acrylic desktop visibility)
+  backdropFrost: number; // 0 - 100 % (backdrop frosted matte intensity)
+  navMode: NavMode;
   autoHideRail: boolean;
 }
 
@@ -23,9 +26,9 @@ export const GLASS_PRESETS: Record<
   GlassLevel,
   { cardTransparency: number; railTransparency: number; cardBlur: number }
 > = {
-  airy: { cardTransparency: 46, railTransparency: 52, cardBlur: 16 },
+  airy: { cardTransparency: 46, railTransparency: 52, cardBlur: 18 },
   frosted: { cardTransparency: 32, railTransparency: 38, cardBlur: 14 },
-  solid: { cardTransparency: 8, railTransparency: 16, cardBlur: 10 },
+  solid: { cardTransparency: 8, railTransparency: 16, cardBlur: 6 },
 };
 
 const DEFAULT_BACKDROP: BackdropSettings = {
@@ -38,6 +41,8 @@ const DEFAULT_BACKDROP: BackdropSettings = {
   railTransparency: 38,
   cardBlur: 14,
   windowTransparency: 72,
+  backdropFrost: 35,
+  navMode: 'top',
   autoHideRail: true,
 };
 
@@ -218,12 +223,18 @@ export function loadBackdropSettings(): BackdropSettings {
     const parsed = JSON.parse(raw) as Partial<BackdropSettings>;
     const validPresets: BackdropPreset[] = [...BACKDROP_PRESETS.map(({ id }) => id), 'custom'];
     const validGlass: GlassLevel[] = ['solid', 'frosted', 'airy'];
+    const validNavModes: NavMode[] = ['top', 'sidebar-autohide', 'sidebar-pinned'];
     const preset = validPresets.includes(parsed.preset as BackdropPreset)
       ? (parsed.preset as BackdropPreset)
       : DEFAULT_BACKDROP.preset;
     const glass = validGlass.includes(parsed.glass as GlassLevel)
       ? (parsed.glass as GlassLevel)
       : DEFAULT_BACKDROP.glass;
+    const navMode: NavMode = validNavModes.includes(parsed.navMode as NavMode)
+      ? (parsed.navMode as NavMode)
+      : parsed.autoHideRail === false
+        ? 'sidebar-autohide'
+        : 'top';
     const fallbackGlass = GLASS_PRESETS[glass];
     const customImage =
       typeof parsed.customImage === 'string' && parsed.customImage.startsWith('data:image/')
@@ -244,12 +255,17 @@ export function loadBackdropSettings(): BackdropSettings {
         typeof parsed.railTransparency === 'number'
           ? clamp(parsed.railTransparency, 0, 80)
           : fallbackGlass.railTransparency,
-      cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 28) : fallbackGlass.cardBlur,
+      cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 24) : fallbackGlass.cardBlur,
       windowTransparency:
         typeof parsed.windowTransparency === 'number'
           ? clamp(parsed.windowTransparency, 0, 100)
           : DEFAULT_BACKDROP.windowTransparency,
-      autoHideRail: typeof parsed.autoHideRail === 'boolean' ? parsed.autoHideRail : true,
+      backdropFrost:
+        typeof parsed.backdropFrost === 'number'
+          ? clamp(parsed.backdropFrost, 0, 100)
+          : DEFAULT_BACKDROP.backdropFrost,
+      navMode,
+      autoHideRail: navMode === 'top',
     };
   } catch {
     return DEFAULT_BACKDROP;
@@ -270,21 +286,30 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   root.setAttribute('data-backdrop', isRich ? 'rich' : 'solid');
 
   root.dataset.preset = settings.preset;
-  const cardAlpha = Math.max(0.2, 1 - settings.cardTransparency / 100);
-  const insetAlpha = Math.max(0.5, cardAlpha * 0.84);
+  const cardAlpha = Math.max(0.18, 1 - settings.cardTransparency / 100);
+  const insetAlpha = Math.max(0.42, cardAlpha * 0.84);
   const railAlpha = Math.max(0.24, 1 - settings.railTransparency / 100);
+  const cardBlur = clamp(settings.cardBlur, 0, 24);
+  const railBlur = clamp(settings.cardBlur, 0, 20);
+  const cardFrostAlpha = (cardBlur / 24) * 0.14;
+  const backdropFrost = clamp(settings.backdropFrost ?? DEFAULT_BACKDROP.backdropFrost, 0, 100);
+  const backdropFrostAlpha = (backdropFrost / 100) * 0.34;
+  const backdropFrostBlur = Math.round((backdropFrost / 100) * 16);
 
   root.style.setProperty('--card-alpha', cardAlpha.toFixed(2));
   root.style.setProperty('--inset-alpha', insetAlpha.toFixed(2));
   root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
-  const clampedBlur = clamp(settings.cardBlur, 0, 20);
-  root.style.setProperty('--rail-blur', `${clampedBlur}px`);
+  root.style.setProperty('--card-blur', `${cardBlur}px`);
+  root.style.setProperty('--rail-blur', `${railBlur}px`);
+  root.style.setProperty('--card-frost-alpha', cardFrostAlpha.toFixed(3));
+  root.style.setProperty('--backdrop-frost-alpha', backdropFrostAlpha.toFixed(3));
+  root.style.setProperty('--backdrop-frost-blur', `${backdropFrostBlur}px`);
   const winTrans = clamp(settings.windowTransparency, 0, 100);
   const windowTintAlpha = Math.max(0, 0.72 * (1 - winTrans / 100));
   const backdropAcrylicOpacity = Math.max(0, 0.85 * (1 - winTrans / 100));
   root.style.setProperty('--window-tint-alpha', windowTintAlpha.toFixed(2));
   root.style.setProperty('--backdrop-acrylic-opacity', backdropAcrylicOpacity.toFixed(2));
-  root.style.setProperty('--backdrop-blur', `${clamp(settings.blur, 0, 24)}px`);
+  root.style.setProperty('--backdrop-blur', `${Math.max(clamp(settings.blur, 0, 24), backdropFrostBlur)}px`);
 }
 
 export async function compressImageToDataUrl(file: File): Promise<string> {

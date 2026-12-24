@@ -23,9 +23,11 @@ import {
   compressImageToDataUrl,
   GLASS_PRESETS,
   GlassLevel,
+  NavMode,
 } from '../../../app/backdrop';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { GlassSwitch } from '../../../components/ui/GlassSwitch';
 import { SUPPORTED_DISPLAY_CURRENCIES } from '../../../services/CurrencyService';
 
 interface GeneralSettingsProps {
@@ -277,7 +279,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                     onClick={() => setThemeMode(mode)}
                     aria-pressed={themeMode === mode}
                     className={`inline-flex items-center gap-1 px-2.5 max-[320px]:px-0.5 py-1 rounded-full font-medium transition-colors ${
-                      themeMode === mode ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                      themeMode === mode ? 'glass-pill-active' : 'text-muted hover:text-ink'
                     }`}
                   >
                     <Icon className="w-3 h-3 max-[320px]:hidden" />
@@ -313,7 +315,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   onClick={() => setLocale(lang)}
                   aria-pressed={locale === lang}
                   className={`px-3 py-1 rounded-full font-medium uppercase transition-colors ${
-                    locale === lang ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                    locale === lang ? 'glass-pill-active' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {label}
@@ -343,7 +345,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                     aria-pressed={displayCurrency === curr}
                     onClick={() => setDisplayCurrency(curr)}
                     className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
-                      displayCurrency === curr ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                      displayCurrency === curr ? 'glass-pill-active' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {curr}
@@ -543,17 +545,14 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   </p>
                 </div>
               </div>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label={t(
+              <GlassSwitch
+                checked={acrylic.enabled}
+                onChange={acrylic.toggle}
+                ariaLabel={t(
                   'Windows Acrylic for this backdrop',
                   'Windows Acrylic для этого фона',
                   'Windows Acrylic для цього тла'
                 )}
-                className="h-4 w-4 accent-accent-ink shrink-0 cursor-pointer"
-                checked={acrylic.enabled}
-                onChange={acrylic.toggle}
               />
             </div>
 
@@ -577,17 +576,41 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                 disabled={!acrylic.enabled || backdrop.preset === 'solid'}
                 value={backdrop.windowTransparency}
                 onChange={(e) => updateBackdrop({ windowTransparency: Number(e.target.value) })}
-                className="w-full accent-accent-ink cursor-pointer"
+                className="w-full cursor-pointer"
               />
               <div className="flex items-center justify-between text-[10.5px] text-muted">
                 <span>{t('Matte', 'Матовый', 'Матовий')}</span>
                 <span>{t('Clear glass', 'Чистое стекло', 'Чисте скло')}</span>
               </div>
             </label>
+
+            <label className="block space-y-1.5 pt-2.5 border-t border-line/60">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-ink">
+                  {t('Background frost', 'Матовость фона', 'Матовість фону')}
+                </span>
+                <span className="tabular-nums font-semibold text-ink">{backdrop.backdropFrost}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={2}
+                aria-label={t('Background frost', 'Матовость фона', 'Матовість фону')}
+                disabled={backdrop.preset === 'solid'}
+                value={backdrop.backdropFrost}
+                onChange={(e) => updateBackdrop({ backdropFrost: Number(e.target.value) })}
+                className="w-full cursor-pointer"
+              />
+              <div className="flex items-center justify-between text-[10.5px] text-muted">
+                <span>{t('Clear', 'Прозрачный', 'Прозорий')}</span>
+                <span>{t('Frosted matte', 'Матовый', 'Матовий')}</span>
+              </div>
+            </label>
           </div>
         </BentoCard>
 
-        {/* Block 2: Simplified Glass Intensity, Navigation & Collapsible Fine-Tune */}
+        {/* Block 2: Glass Intensity, Widget Sliders, Navigation & Collapsible Fine-Tune */}
         <BentoCard tone="settings" className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium text-ink">
@@ -614,7 +637,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   aria-pressed={backdrop.glass === lvl}
                   onClick={() => updateBackdrop({ glass: lvl, ...GLASS_PRESETS[lvl] })}
                   className={`px-2.5 max-[320px]:px-1 py-1 rounded-full font-medium transition-colors ${
-                    backdrop.glass === lvl ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                    backdrop.glass === lvl ? 'glass-pill-active' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {lbl}
@@ -642,39 +665,91 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </div>
           )}
 
-          {/* Top Navigation toggle */}
-          <div className="bento-inner p-3.5 flex items-center justify-between gap-3">
+          {/* Primary widget glass sliders (directly visible) */}
+          <div className="bento-inner p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-ink">
+                  {t('Widget transparency', 'Прозрачность виджетов', 'Прозорість віджетів')}
+                </span>
+                <span className="tabular-nums font-semibold text-ink">{backdrop.cardTransparency}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={80}
+                step={2}
+                aria-label={t('Widget transparency', 'Прозрачность виджетов', 'Прозорість віджетів')}
+                disabled={backdrop.preset === 'solid'}
+                value={backdrop.cardTransparency}
+                onChange={(e) => updateBackdrop({ cardTransparency: Number(e.target.value) })}
+                className="w-full cursor-pointer"
+              />
+            </label>
+
+            <label className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-ink">
+                  {t('Widget frost', 'Матовость виджетов', 'Матовість віджетів')}
+                </span>
+                <span className="tabular-nums font-semibold text-ink">{backdrop.cardBlur} px</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={24}
+                step={1}
+                aria-label={t('Widget frost', 'Матовость виджетов', 'Матовість віджетів')}
+                disabled={backdrop.preset === 'solid'}
+                value={Math.min(24, backdrop.cardBlur)}
+                onChange={(e) => updateBackdrop({ cardBlur: Number(e.target.value) })}
+                className="w-full cursor-pointer"
+              />
+            </label>
+          </div>
+
+          {/* Navigation layout 3-way segmented control */}
+          <div className="bento-inner p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <PanelLeft className="w-4 h-4 text-muted shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  {t('Top navigation', 'Верхняя навигация', 'Верхня навігація')}
+                  {t('Navigation layout', 'Расположение панели', 'Розташування панелі')}
                 </div>
                 <div className="text-[11px] text-muted">
                   {t(
-                    'Turn off to switch to a fixed side rail',
-                    'Выключите для фиксированной боковой панели',
-                    'Вимкніть для фіксованої бічної панелі'
+                    'Top bar, minimalist slide-out dock, or pinned side rail',
+                    'Верхняя панель, выдвижная боковая или фиксированная',
+                    'Верхня панель, висувна бічна або фіксована'
                   )}
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={backdrop.autoHideRail}
-              aria-label={t('Auto-hide sidebar when idle', 'Скрывать боковую панель', 'Ховати бічну панель')}
-              onClick={() => updateBackdrop({ autoHideRail: !backdrop.autoHideRail })}
-              className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                backdrop.autoHideRail ? 'bg-accent-ink' : 'bg-line'
-              }`}
+            <div
+              role="group"
+              aria-label={t('Navigation layout', 'Расположение панели', 'Розташування панелі')}
+              className="inline-flex rounded-full bg-inset border border-line p-1 text-xs"
             >
-              <span
-                className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                  backdrop.autoHideRail ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                }`}
-              />
-            </button>
+              {(
+                [
+                  ['top', t('Top', 'Сверху', 'Зверху')],
+                  ['sidebar-autohide', t('Side (auto)', 'Сбоку (авто)', 'Збоку (авто)')],
+                  ['sidebar-pinned', t('Side (pinned)', 'Сбоку (фикс.)', 'Збоку (фікс.)')],
+                ] as [NavMode, string][]
+              ).map(([mode, lbl]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={backdrop.navMode === mode}
+                  onClick={() => updateBackdrop({ navMode: mode, autoHideRail: mode === 'top' })}
+                  className={`px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                    backdrop.navMode === mode ? 'glass-pill-active' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Collapsible Fine-Tune disclosure */}
@@ -695,7 +770,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   <label className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted">
-                        {t('Backdrop blur', 'Размытие фона', 'Розмиття фону')}
+                        {t('Extra backdrop blur', 'Доп. размытие фона', 'Дод. розмиття фону')}
                       </span>
                       <span className="tabular-nums font-medium text-ink">{backdrop.blur} px</span>
                     </div>
@@ -707,7 +782,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                       disabled={backdrop.preset === 'solid'}
                       value={Math.min(16, backdrop.blur)}
                       onChange={(e) => updateBackdrop({ blur: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
+                      className="w-full cursor-pointer"
                     />
                   </label>
 
@@ -726,65 +801,27 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                       disabled={backdrop.preset === 'solid'}
                       value={backdrop.scrim}
                       onChange={(e) => updateBackdrop({ scrim: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Cards transparency', 'Прозрачность карточек', 'Прозорість карток')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.cardTransparency}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={80}
-                      step={2}
-                      disabled={backdrop.preset === 'solid'}
-                      value={backdrop.cardTransparency}
-                      onChange={(e) => updateBackdrop({ cardTransparency: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Sidebar transparency', 'Прозрачность панели', 'Прозорість панелі')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.railTransparency}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={76}
-                      step={2}
-                      disabled={backdrop.preset === 'solid'}
-                      value={Math.min(76, backdrop.railTransparency)}
-                      onChange={(e) => updateBackdrop({ railTransparency: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
+                      className="w-full cursor-pointer"
                     />
                   </label>
                 </div>
 
                 <label className="block space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted">{t('Glass blur', 'Размытие стекла', 'Розмиття скла')}</span>
-                    <span className="tabular-nums font-medium text-ink">{backdrop.cardBlur} px</span>
+                    <span className="text-muted">
+                      {t('Sidebar transparency', 'Прозрачность панели', 'Прозорість панелі')}
+                    </span>
+                    <span className="tabular-nums font-medium text-ink">{backdrop.railTransparency}%</span>
                   </div>
                   <input
                     type="range"
                     min={0}
-                    max={20}
-                    step={1}
+                    max={76}
+                    step={2}
                     disabled={backdrop.preset === 'solid'}
-                    value={Math.min(20, backdrop.cardBlur)}
-                    onChange={(e) => updateBackdrop({ cardBlur: Number(e.target.value) })}
-                    className="w-full accent-accent-ink cursor-pointer"
+                    value={Math.min(76, backdrop.railTransparency)}
+                    onChange={(e) => updateBackdrop({ railTransparency: Number(e.target.value) })}
+                    className="w-full cursor-pointer"
                   />
                 </label>
               </div>

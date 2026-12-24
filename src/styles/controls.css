@@ -120,6 +120,60 @@ label.search-shell input:focus-visible {
   box-shadow: none;
 }
 
+/* Cohesive frosted active pill & range slider accent */
+.glass-pill-active {
+  background: rgb(var(--pill-active-bg));
+  color: rgb(var(--pill-active-ink));
+  border: 1px solid rgb(var(--pill-active-border));
+  box-shadow: var(--pill-active-shadow);
+}
+
+input[type='range'] {
+  accent-color: rgb(var(--focus));
+}
+
+/* Cohesive Light & Dark Glass Switch */
+.glass-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--soft-glass-border);
+  background: rgb(var(--switch-off));
+  padding: 2px;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.glass-switch[aria-checked='true'] {
+  background: rgb(var(--switch-on));
+  border-color: rgb(var(--switch-on));
+}
+
+.glass-switch:focus-visible {
+  outline: 2px solid rgb(var(--focus));
+  outline-offset: 2px;
+}
+
+.glass-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.glass-switch-thumb {
+  display: block;
+  border-radius: 999px;
+  background: rgb(var(--switch-thumb));
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.24),
+    0 0.5px 1px rgb(0 0 0 / 0.14);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 /* Rail brand button */
 button.rail-logo {
   background: transparent;

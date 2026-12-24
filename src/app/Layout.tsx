@@ -95,6 +95,7 @@ export const Layout: React.FC<LayoutProps> = ({
   const locale = useUIStore((s) => s.locale);
   const rawUserName = useUIStore((s) => s.userName);
   const scene = useUIStore((s) => s.backdrop.preset);
+  const navMode = useUIStore((s) => s.backdrop.navMode);
   const hotkeys = useUIStore((s) => s.hotkeys);
   const openSyncSettings = useUIStore((s) => s.openSyncSettings);
   const globalSyncStatus = useUIStore((s) => s.globalSyncStatus);
@@ -222,8 +223,8 @@ export const Layout: React.FC<LayoutProps> = ({
               </button>
             </div>
 
-            {/* Center: Unified segmented navigation (hidden on mobile; moves to bottom tab bar) */}
-            {!isMobile && (
+            {/* Center: Unified segmented navigation (only in top nav mode on desktop) */}
+            {!isMobile && navMode === 'top' && (
               <div className="min-w-0 flex items-center justify-center">
                 <NavigationRail activeSection={activeSection} onNavigate={onNavigate} variant="segmented" />
               </div>
@@ -271,7 +272,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 title={settingsTitle}
                 className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
                   activeSection === 'settings'
-                    ? 'bg-ink text-canvas'
+                    ? 'glass-pill-active'
                     : 'text-muted hover:text-ink hover:bg-inset/80'
                 }`}
               >
@@ -310,18 +311,34 @@ export const Layout: React.FC<LayoutProps> = ({
           </header>
         </div>
 
-        {/* Workspace content scroll container */}
-        <div className={`workspace-scroll relative flex-1 overflow-y-auto ${isMobile ? 'pb-20' : ''}`}>
-          <div className="sky-content max-w-[1480px] mx-auto px-4 sm:px-5 md:px-7 pt-5 pb-6">
-            {activeSection !== 'overview' && (
-              <div className="mb-5">
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title}</h1>
-                <p className="text-sm text-muted dark:text-ink mt-0.5">{subtitle}</p>
-              </div>
-            )}
-            <main id="main-content" tabIndex={-1} className="outline-none">
-              {children}
-            </main>
+        {/* Body row: optional desktop side rail + scrollable workspace */}
+        <div className="relative flex-1 min-h-0 flex">
+          {!isMobile && (navMode === 'sidebar-autohide' || navMode === 'sidebar-pinned') && (
+            <NavigationRail
+              variant={navMode}
+              activeSection={activeSection}
+              onNavigate={onNavigate}
+              theme={theme}
+              onToggleTheme={onToggleTheme}
+            />
+          )}
+
+          <div
+            className={`workspace-scroll relative flex-1 min-w-0 overflow-y-auto ${
+              isMobile ? 'pb-20' : navMode === 'sidebar-autohide' ? 'md:pl-[46px]' : ''
+            }`}
+          >
+            <div className="sky-content max-w-[1480px] mx-auto px-4 sm:px-5 md:px-7 pt-5 pb-6">
+              {activeSection !== 'overview' && (
+                <div className="mb-5">
+                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title}</h1>
+                  <p className="text-sm text-muted dark:text-ink mt-0.5">{subtitle}</p>
+                </div>
+              )}
+              <main id="main-content" tabIndex={-1} className="outline-none">
+                {children}
+              </main>
+            </div>
           </div>
         </div>
 

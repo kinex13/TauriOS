@@ -6,7 +6,13 @@ html[data-acrylic='true'] #root {
 }
 
 html[data-acrylic='true'] .lifeos-shell {
-  background: rgb(var(--canvas) / var(--window-tint-alpha, 0.20)) !important;
+  background:
+    linear-gradient(
+      145deg,
+      rgb(var(--surface) / var(--backdrop-frost-alpha, 0.12)),
+      rgb(var(--canvas) / calc(var(--backdrop-frost-alpha, 0.12) * 0.65))
+    ),
+    rgb(var(--canvas) / var(--window-tint-alpha, 0.20)) !important;
 }
 
 html[data-acrylic='true'] .lifeos-shell .sky-window::before {
