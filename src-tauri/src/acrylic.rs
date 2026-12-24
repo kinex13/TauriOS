@@ -1,14 +1,107 @@
+#[cfg(any(windows, test))]
+const MIN_ACRYLIC_ALPHA: u8 = 1;
+#[cfg(any(windows, test))]
+const MAX_ACRYLIC_ALPHA: u8 = 235;
+#[cfg(any(windows, test))]
+const DEFAULT_ACRYLIC_ALPHA: u8 = 64;
+
+#[cfg(any(windows, test))]
+fn clamp_acrylic_alpha(opacity: Option<u8>) -> u8 {
+    opacity
+        .unwrap_or(DEFAULT_ACRYLIC_ALPHA)
+        .clamp(MIN_ACRYLIC_ALPHA, MAX_ACRYLIC_ALPHA)
+}
+
+#[cfg(any(windows, test))]
+fn pack_abgr_color(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16) | (u32::from(a) << 24)
+}
+
+#[cfg(windows)]
+#[allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
+mod win_swca {
+    use std::ffi::c_void;
+    use windows::core::{s, BOOL};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+
+    pub const WCA_ACCENT_POLICY: u32 = 19;
+    pub const ACCENT_DISABLED: u32 = 0;
+    pub const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+
+    #[repr(C)]
+    struct ACCENT_POLICY {
+        AccentState: u32,
+        AccentFlags: u32,
+        GradientColor: u32,
+        AnimationId: u32,
+    }
+
+    #[repr(C)]
+    struct WINDOWCOMPOSITIONATTRIBDATA {
+        Attrib: u32,
+        pvData: *mut c_void,
+        cbData: usize,
+    }
+
+    type SetWindowCompositionAttributeFn =
+        unsafe extern "system" fn(HWND, *mut WINDOWCOMPOSITIONATTRIBDATA) -> BOOL;
+
+    pub fn apply_swca_accent(hwnd: HWND, accent_state: u32, r: u8, g: u8, b: u8, a: u8) -> bool {
+        let is_acrylic = accent_state == ACCENT_ENABLE_ACRYLICBLURBEHIND;
+        let alpha = if is_acrylic { a.max(1) } else { a };
+        let mut policy = ACCENT_POLICY {
+            AccentState: accent_state,
+            AccentFlags: if is_acrylic { 0 } else { 2 },
+            GradientColor: super::pack_abgr_color(r, g, b, alpha),
+            AnimationId: 0,
+        };
+        let mut data = WINDOWCOMPOSITIONATTRIBDATA {
+            Attrib: WCA_ACCENT_POLICY,
+            pvData: (&mut policy as *mut ACCENT_POLICY).cast::<c_void>(),
+            cbData: std::mem::size_of_val(&policy),
+        };
+        // SAFETY: user32.dll is loaded in every GUI process; we look up
+        // SetWindowCompositionAttribute by exact signature and pass a valid
+        // stack-allocated struct synchronously.
+        unsafe {
+            let Ok(module) = GetModuleHandleA(s!("user32.dll")) else {
+                return false;
+            };
+            let Some(proc_addr) = GetProcAddress(module, s!("SetWindowCompositionAttribute"))
+            else {
+                return false;
+            };
+            let func: SetWindowCompositionAttributeFn = std::mem::transmute::<
+                unsafe extern "system" fn() -> isize,
+                SetWindowCompositionAttributeFn,
+            >(proc_addr);
+            func(hwnd, &mut data).as_bool()
+        }
+    }
+}
+
 #[tauri::command]
-pub fn set_acrylic(window: tauri::WebviewWindow, enabled: bool) -> bool {
+pub fn set_acrylic(
+    window: tauri::WebviewWindow,
+    enabled: bool,
+    dark: Option<bool>,
+    opacity: Option<u8>,
+) -> bool {
     if window.label() != "main" {
         return false;
     }
     #[cfg(windows)]
     {
+        use windows::core::BOOL;
         use windows::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
+            DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE,
+            DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         };
+        use windows::Win32::UI::Controls::MARGINS;
         use windows::UI::ViewManagement::UISettings;
+
         let Ok(hwnd) = window.hwnd() else {
             return false;
         };
@@ -16,26 +109,109 @@ pub fn set_acrylic(window: tauri::WebviewWindow, enabled: bool) -> bool {
             && UISettings::new()
                 .and_then(|settings| settings.AdvancedEffectsEnabled())
                 .unwrap_or(false);
-        // Windows 11 22H2+ maps transient windows to Desktop Acrylic.
-        let backdrop = if active {
-            DWMSBT_TRANSIENTWINDOW
-        } else {
-            DWMSBT_NONE
-        };
-        // SAFETY: DWM copies the typed value synchronously for this window.
-        let applied = unsafe {
-            DwmSetWindowAttribute(
+
+        if active {
+            let is_dark = dark.unwrap_or(true);
+            let (r, g, b) = if is_dark {
+                (20, 21, 28)
+            } else {
+                (243, 244, 247)
+            };
+            let alpha = clamp_acrylic_alpha(opacity);
+            let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+
+            let full_margins = MARGINS {
+                cxLeftWidth: -1,
+                cxRightWidth: -1,
+                cyTopHeight: -1,
+                cyBottomHeight: -1,
+            };
+            let immersive_dark = BOOL::from(is_dark);
+            let corner_round = DWMWCP_ROUND;
+            let backdrop_acrylic = DWMSBT_TRANSIENTWINDOW;
+
+            // SAFETY: DWM copies each typed attribute synchronously for this HWND.
+            // Preserve tao's startup DwmEnableBlurBehindWindow compositing so the
+            // native Windows 11 Desktop Acrylic backdrop renders behind WebView2.
+            let applied = unsafe {
+                let _ = DwmExtendFrameIntoClientArea(hwnd, &full_margins);
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE,
+                    std::ptr::from_ref(&immersive_dark).cast(),
+                    std::mem::size_of_val(&immersive_dark) as u32,
+                );
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE,
+                    std::ptr::from_ref(&corner_round).cast(),
+                    std::mem::size_of_val(&corner_round) as u32,
+                );
+                DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    std::ptr::from_ref(&backdrop_acrylic).cast(),
+                    std::mem::size_of_val(&backdrop_acrylic) as u32,
+                )
+            };
+
+            if applied.is_ok() {
+                return true;
+            }
+
+            // Fallback for Windows 10 (< 22621) where DWMWA_SYSTEMBACKDROP_TYPE is unsupported.
+            win_swca::apply_swca_accent(
                 hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE,
-                std::ptr::from_ref(&backdrop).cast(),
-                std::mem::size_of_val(&backdrop) as u32,
+                win_swca::ACCENT_ENABLE_ACRYLICBLURBEHIND,
+                r,
+                g,
+                b,
+                alpha,
             )
-        };
-        active && applied.is_ok()
+        } else {
+            let backdrop_none = DWMSBT_NONE;
+            let shadow_margins = MARGINS {
+                cxLeftWidth: 0,
+                cxRightWidth: 0,
+                cyTopHeight: 0,
+                cyBottomHeight: 1,
+            };
+            // SAFETY: DWM copies each typed attribute synchronously for this HWND.
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    std::ptr::from_ref(&backdrop_none).cast(),
+                    std::mem::size_of_val(&backdrop_none) as u32,
+                );
+                let _ = win_swca::apply_swca_accent(hwnd, win_swca::ACCENT_DISABLED, 0, 0, 0, 0);
+                let _ = DwmExtendFrameIntoClientArea(hwnd, &shadow_margins);
+            }
+            false
+        }
     }
     #[cfg(not(windows))]
     {
-        let _ = enabled;
+        let _ = (enabled, dark, opacity);
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{clamp_acrylic_alpha, pack_abgr_color};
+
+    #[test]
+    fn packs_abgr_color_bytes_in_windows_order() {
+        assert_eq!(pack_abgr_color(0x14, 0x15, 0x1C, 0x38), 0x381C_1514);
+        assert_eq!(pack_abgr_color(0xF3, 0xF4, 0xF7, 0x01), 0x01F7_F4F3);
+    }
+
+    #[test]
+    fn clamps_acrylic_alpha_bounds() {
+        assert_eq!(clamp_acrylic_alpha(None), 64);
+        assert_eq!(clamp_acrylic_alpha(Some(0)), 1);
+        assert_eq!(clamp_acrylic_alpha(Some(56)), 56);
+        assert_eq!(clamp_acrylic_alpha(Some(255)), 235);
     }
 }

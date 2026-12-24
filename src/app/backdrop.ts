@@ -1,7 +1,7 @@
 import type React from 'react';
 
 export type BackdropPreset =
-  'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
+  'acrylic' | 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
 export type GlassLevel = 'solid' | 'frosted' | 'airy';
 
 export interface BackdropSettings {
@@ -13,6 +13,7 @@ export interface BackdropSettings {
   cardTransparency: number; // 0 - 80 % (alpha = 1 - pct/100)
   railTransparency: number; // 0 - 80 %
   cardBlur: number; // frosted card blur: 0 - 28 px
+  windowTransparency: number; // 0 - 100 % (DWM acrylic desktop visibility)
   autoHideRail: boolean;
 }
 
@@ -22,20 +23,21 @@ export const GLASS_PRESETS: Record<
   GlassLevel,
   { cardTransparency: number; railTransparency: number; cardBlur: number }
 > = {
-  airy: { cardTransparency: 22, railTransparency: 46, cardBlur: 16 },
-  frosted: { cardTransparency: 12, railTransparency: 36, cardBlur: 14 },
-  solid: { cardTransparency: 4, railTransparency: 14, cardBlur: 10 },
+  airy: { cardTransparency: 46, railTransparency: 52, cardBlur: 16 },
+  frosted: { cardTransparency: 32, railTransparency: 38, cardBlur: 14 },
+  solid: { cardTransparency: 8, railTransparency: 16, cardBlur: 10 },
 };
 
 const DEFAULT_BACKDROP: BackdropSettings = {
-  preset: 'dusk',
+  preset: 'acrylic',
   customImage: null,
   glass: 'frosted',
   blur: 0,
   scrim: 0,
-  cardTransparency: 12,
-  railTransparency: 36,
+  cardTransparency: 32,
+  railTransparency: 38,
   cardBlur: 14,
+  windowTransparency: 72,
   autoHideRail: true,
 };
 
@@ -106,6 +108,20 @@ interface BackdropPresetMeta {
 }
 
 export const BACKDROP_PRESETS: BackdropPresetMeta[] = [
+  {
+    id: 'acrylic',
+    labelEn: 'Desktop Glass',
+    labelRu: 'Стекло рабочего стола',
+    labelUk: 'Скло робочого столу',
+    swatch:
+      'linear-gradient(135deg, rgba(148, 163, 184, 0.35) 0%, rgba(56, 189, 248, 0.24) 52%, rgba(30, 41, 59, 0.55) 100%)',
+    getStyle: (theme) => ({
+      backgroundImage:
+        theme === 'dark'
+          ? 'radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.16), transparent 52%), radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.14), transparent 55%), linear-gradient(145deg, #14151c 0%, #1c1e28 55%, #12141c 100%)'
+          : 'radial-gradient(circle at 20% 20%, rgba(125, 211, 252, 0.35), transparent 52%), radial-gradient(circle at 80% 80%, rgba(165, 180, 252, 0.28), transparent 55%), linear-gradient(145deg, #e8edf5 0%, #eef2f7 55%, #e2e8f0 100%)',
+    }),
+  },
   {
     id: 'solid',
     labelEn: 'Minimal',
@@ -229,6 +245,10 @@ export function loadBackdropSettings(): BackdropSettings {
           ? clamp(parsed.railTransparency, 0, 80)
           : fallbackGlass.railTransparency,
       cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 28) : fallbackGlass.cardBlur,
+      windowTransparency:
+        typeof parsed.windowTransparency === 'number'
+          ? clamp(parsed.windowTransparency, 0, 100)
+          : DEFAULT_BACKDROP.windowTransparency,
       autoHideRail: typeof parsed.autoHideRail === 'boolean' ? parsed.autoHideRail : true,
     };
   } catch {
@@ -259,6 +279,12 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
   const clampedBlur = clamp(settings.cardBlur, 0, 20);
   root.style.setProperty('--rail-blur', `${clampedBlur}px`);
+  const winTrans = clamp(settings.windowTransparency, 0, 100);
+  const windowTintAlpha = Math.max(0, 0.72 * (1 - winTrans / 100));
+  const backdropAcrylicOpacity = Math.max(0, 0.85 * (1 - winTrans / 100));
+  root.style.setProperty('--window-tint-alpha', windowTintAlpha.toFixed(2));
+  root.style.setProperty('--backdrop-acrylic-opacity', backdropAcrylicOpacity.toFixed(2));
+  root.style.setProperty('--backdrop-blur', `${clamp(settings.blur, 0, 24)}px`);
 }
 
 export async function compressImageToDataUrl(file: File): Promise<string> {

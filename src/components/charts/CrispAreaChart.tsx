@@ -31,6 +31,8 @@ interface CrispAreaChartProps {
   formatValue?: (value: number) => string;
   /** Custom compact formatter for Y-axis tick labels. */
   formatAxisValue?: (value: number) => string;
+  /** Optional explicit upper bound for the Y axis (e.g. `100` for percentages). */
+  yDomainMax?: number;
   /** Show X-axis labels (auto-hidden when container height < 90px unless explicitly set). */
   showXAxis?: boolean;
   /** Show Y-axis labels (auto-hidden when container height < 90px unless explicitly set). */
@@ -194,6 +196,7 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
     positive = true,
     formatValue,
     formatAxisValue,
+    yDomainMax,
     showXAxis,
     showYAxis,
     showGrid = true,
@@ -267,12 +270,13 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
         if (pt.value < rawMin) rawMin = pt.value;
       }
 
-      const allZero = rawMax === 0 && rawMin === 0;
-      const yMax = allZero ? 1 : computeNiceMax(rawMax);
+      const hasFixedMax = typeof yDomainMax === 'number' && Number.isFinite(yDomainMax) && yDomainMax > 0;
+      const allZero = !hasFixedMax && rawMax === 0 && rawMin === 0;
+      const yMax = hasFixedMax ? Math.max(yDomainMax, rawMax) : allZero ? 1 : computeNiceMax(rawMax);
       const yMin = rawMin < 0 ? -computeNiceMax(Math.abs(rawMin)) : 0;
       const ySpan = yMax - yMin || 1;
 
-      const tickCount = allZero ? 1 : h >= 148 ? 3 : 2;
+      const tickCount = allZero ? 1 : hasFixedMax ? 4 : h >= 148 ? 3 : 2;
       const yTicks: Array<{ value: number; label: string }> = [];
       for (let i = 0; i <= tickCount; i += 1) {
         const val = yMin + (ySpan * i) / tickCount;
@@ -346,7 +350,7 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
         xTickIndices,
         allZero,
       };
-    }, [w, h, data, deltaLabel, effectiveShowX, effectiveShowY, renderAxisValue]);
+    }, [w, h, data, deltaLabel, effectiveShowX, effectiveShowY, renderAxisValue, yDomainMax]);
 
     const handlePointerMove = useCallback(
       (event: React.MouseEvent<SVGSVGElement>) => {

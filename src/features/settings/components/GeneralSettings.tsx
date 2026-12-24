@@ -46,6 +46,9 @@ const BackdropPreviewArt: React.FC<{
   const isDark = theme === 'dark';
 
   const bgByPreset: Record<Exclude<BackdropPreset, 'custom'>, string> = {
+    acrylic: isDark
+      ? 'radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.55), transparent 48%), radial-gradient(circle at 78% 72%, rgba(99, 102, 241, 0.52), transparent 50%), linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #111827 100%)'
+      : 'radial-gradient(circle at 22% 28%, rgba(125, 211, 252, 0.72), transparent 50%), radial-gradient(circle at 78% 72%, rgba(165, 180, 252, 0.62), transparent 52%), linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 55%, #dbeafe 100%)',
     solid: isDark
       ? 'linear-gradient(135deg, #14151c 0%, #1c1e27 55%, #262935 100%)'
       : 'linear-gradient(135deg, #f3f4f7 0%, #ebedf2 60%, #e4e7ee 100%)',
@@ -80,6 +83,29 @@ const BackdropPreviewArt: React.FC<{
   return (
     <div className="absolute inset-0" style={{ background: bgByPreset[presetId] }}>
       {/* Subtle preset-specific landscape/atmosphere silhouette */}
+      {presetId === 'acrylic' && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isDark ? 'rgba(18, 22, 34, 0.35)' : 'rgba(255, 255, 255, 0.4)',
+              backdropFilter: 'blur(3px)',
+            }}
+            aria-hidden="true"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-medium border"
+            style={{
+              background: isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.72)',
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.14)',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            }}
+          >
+            Acrylic
+          </span>
+        </>
+      )}
       {presetId === 'ocean' && (
         <svg viewBox="0 0 120 56" className="absolute inset-0 w-full h-full opacity-55" aria-hidden="true">
           <path
@@ -383,7 +409,13 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   key={preset.id}
                   aria-pressed={selected}
                   type="button"
-                  onClick={() => updateBackdrop({ preset: preset.id })}
+                  onClick={() =>
+                    updateBackdrop(
+                      preset.id === 'acrylic' && backdrop.cardTransparency < 20
+                        ? { preset: preset.id, cardTransparency: 32 }
+                        : { preset: preset.id }
+                    )
+                  }
                   className={`group relative rounded-2xl border p-2 text-left transition-all ${
                     selected
                       ? 'border-accent-ink bg-accent/15'
@@ -483,46 +515,76 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </div>
           </div>
 
-          {/* Per-backdrop Windows Acrylic toggle */}
-          <label className="bento-inner p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <Sparkles className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-ink">
-                  {t(
-                    `Windows Acrylic for “${activePresetLabel}”`,
-                    `Windows Acrylic для фона «${activePresetLabel}»`,
-                    `Windows Acrylic для тла «${activePresetLabel}»`
-                  )}
+          {/* Per-backdrop Windows Acrylic toggle & window transparency slider */}
+          <div className="bento-inner p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Sparkles className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-ink">
+                    {t(
+                      `Windows Acrylic for “${activePresetLabel}”`,
+                      `Windows Acrylic для фона «${activePresetLabel}»`,
+                      `Windows Acrylic для тла «${activePresetLabel}»`
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted leading-snug mt-0.5">
+                    {acrylic.unavailable
+                      ? t(
+                          'Desktop blur is unavailable on this platform or display mode.',
+                          'Системное размытие рабочего стола недоступно в этом окружении.',
+                          'Системне розмиття робочого столу недоступне в цьому середовищі.'
+                        )
+                      : t(
+                          'Blurs your Windows desktop and open windows behind frosted cards.',
+                          'Размывает рабочий стол Windows и открытые окна позади приложения.',
+                          'Розмиває робочий стіл Windows і відкриті вікна позаду застосунку.'
+                        )}
+                  </p>
                 </div>
-                <p className="text-[11px] text-muted leading-snug mt-0.5">
-                  {acrylic.unavailable
-                    ? t(
-                        'Desktop blur is unavailable on this platform or display mode.',
-                        'Системное размытие рабочего стола недоступно в этом окружении.',
-                        'Системне розмиття робочого столу недоступне в цьому середовищі.'
-                      )
-                    : t(
-                        'Saved independently per backdrop. Translucent Windows DWM blur shows your desktop behind frosted cards.',
-                        'Сохраняется отдельно для каждого фона. Пропускает размытый рабочий стол Windows позади карточек.',
-                        'Зберігається окремо для кожного фону. Пропускає розмитий робочий стіл Windows позаду карток.'
-                      )}
-                </p>
               </div>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={t(
+                  'Windows Acrylic for this backdrop',
+                  'Windows Acrylic для этого фона',
+                  'Windows Acrylic для цього тла'
+                )}
+                className="h-4 w-4 accent-accent-ink shrink-0 cursor-pointer"
+                checked={acrylic.enabled}
+                onChange={acrylic.toggle}
+              />
             </div>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t(
-                'Windows Acrylic for this backdrop',
-                'Windows Acrylic для этого фона',
-                'Windows Acrylic для цього тла'
-              )}
-              className="h-4 w-4 accent-accent-ink shrink-0 cursor-pointer"
-              checked={acrylic.enabled}
-              onChange={acrylic.toggle}
-            />
-          </label>
+
+            <label className="block space-y-1.5 pt-2.5 border-t border-line/60">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-ink">
+                  {t('Window background transparency', 'Прозрачность фона окна', 'Прозорість фону вікна')}
+                </span>
+                <span className="tabular-nums font-semibold text-ink">{backdrop.windowTransparency}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={2}
+                aria-label={t(
+                  'Window background transparency',
+                  'Прозрачность фона окна',
+                  'Прозорість фону вікна'
+                )}
+                disabled={!acrylic.enabled || backdrop.preset === 'solid'}
+                value={backdrop.windowTransparency}
+                onChange={(e) => updateBackdrop({ windowTransparency: Number(e.target.value) })}
+                className="w-full accent-accent-ink cursor-pointer"
+              />
+              <div className="flex items-center justify-between text-[10.5px] text-muted">
+                <span>{t('Matte', 'Матовый', 'Матовий')}</span>
+                <span>{t('Clear glass', 'Чистое стекло', 'Чисте скло')}</span>
+              </div>
+            </label>
+          </div>
         </BentoCard>
 
         {/* Block 2: Simplified Glass Intensity, Navigation & Collapsible Fine-Tune */}

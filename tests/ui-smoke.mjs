@@ -33,9 +33,17 @@ const browser = await chromium.launch({
   timeout: 20000,
 });
 
+const acrylicCalls = [];
 function attachMockBridge(targetPage) {
   return targetPage.exposeFunction('__testInvoke', (command, args = {}) => {
-    if (command === 'set_acrylic') return Boolean(args.enabled);
+    if (command === 'set_acrylic') {
+      acrylicCalls.push({
+        enabled: Boolean(args.enabled),
+        dark: args.dark,
+        opacity: args.opacity,
+      });
+      return Boolean(args.enabled);
+    }
     if (command === 'plugin:sql|load') return args.db;
     if (command === 'get_db_path') return 'Isolated UI test database';
     if (command === 'plugin:event|listen') return 1;
@@ -68,6 +76,13 @@ function attachMockBridge(targetPage) {
 const failures = [];
 let page;
 let nav;
+let cdpSession;
+async function setSimulatedDesktop(isDark) {
+  if (!cdpSession) return;
+  await cdpSession.send('Emulation.setDefaultBackgroundColorOverride', {
+    color: isDark ? { r: 16, g: 20, b: 28, a: 1 } : { r: 235, g: 240, b: 246, a: 1 },
+  });
+}
 async function resetViewport(width, height, deviceScaleFactor = 1) {
   const storageState = await page?.context().storageState();
   await page?.close();
@@ -84,6 +99,11 @@ async function resetViewport(width, height, deviceScaleFactor = 1) {
     storageState,
     reducedMotion: 'reduce',
   });
+  cdpSession = await page.context().newCDPSession(page);
+  const savedTheme = storageState?.origins?.[0]?.localStorage?.find(
+    (item) => item.name === 'lifeos_theme_mode'
+  )?.value;
+  await setSimulatedDesktop(savedTheme !== 'light');
   await page.clock.setFixedTime(new Date('2026-06-17T12:00:00Z'));
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === baseOrigin ? route.continue() : route.abort()
@@ -324,12 +344,11 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
       }
     }
     if (isOverview) {
-      const chart = document.querySelector('main svg[role="img"]');
-      if (document.querySelectorAll('main svg[role="img"]').length !== 1)
-        errors.push('expected one consolidated activity chart');
-      if (!chart) {
-        errors.push('expected overview activity chart');
-      } else {
+      const charts = [...document.querySelectorAll('main svg[role="img"]')];
+      if (charts.length !== 2) {
+        errors.push(`expected two overview charts (activity + completion), got ${charts.length}`);
+      }
+      for (const chart of charts) {
         const r = rect(chart);
         const card = rect(chart.closest('section'));
         if (
@@ -340,7 +359,7 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
           r.top < card.top - 1 ||
           r.bottom > card.bottom + 1
         ) {
-          errors.push('overview chart outside card or collapsed');
+          errors.push(`overview chart outside card or collapsed: ${chart.getAttribute('aria-label')}`);
         }
       }
     }
@@ -363,21 +382,33 @@ try {
   await resetViewport(1440, 880);
   await nav.waitFor();
   await theme('dark');
+  await page.waitForFunction(() => document.documentElement.dataset.acrylic === 'true');
+  assert.ok(
+    acrylicCalls.some((c) => c.enabled && c.dark === true && typeof c.opacity === 'number'),
+    'Expected initial set_acrylic call with dark: true and opacity byte'
+  );
   await inspect('overview-dark', { overview: true, checkContrast: true });
 
-  // Switch to Light mode and verify authentic light surface (#F3F4F7 range, NOT dark burgundy!)
+  // Switch to Light mode and verify Desktop Glass syncs dark: false and renders light frosted cards
   await button('Switch to light theme').click();
+  await setSimulatedDesktop(false);
   await theme('light');
   await page.waitForFunction(() => {
-    const raw = getComputedStyle(document.body).backgroundColor;
+    const card = document.querySelector('.bento-card');
+    if (!card) return false;
+    const raw = getComputedStyle(card).backgroundColor;
     const parts = raw
       .match(/[\d.]+/g)
       ?.slice(0, 3)
       .map(Number) ?? [0, 0, 0];
     return parts[0] > 180 && parts[1] > 180 && parts[2] > 180;
   });
-  const lightCanvasRgb = await page.evaluate(() => {
-    const raw = getComputedStyle(document.body).backgroundColor;
+  assert.ok(
+    acrylicCalls.some((c) => c.enabled && c.dark === false),
+    'Expected set_acrylic call with dark: false after switching to light mode'
+  );
+  const lightCardRgb = await page.evaluate(() => {
+    const raw = getComputedStyle(document.querySelector('.bento-card')).backgroundColor;
     return (
       raw
         .match(/[\d.]+/g)
@@ -385,10 +416,18 @@ try {
         .map(Number) ?? [0, 0, 0]
     );
   });
-  const lightLum = luminance(lightCanvasRgb);
+  const lightLum = luminance(lightCardRgb);
   assert.ok(
     lightLum >= 0.78,
-    `Light mode canvas is too dark! rgb(${lightCanvasRgb.join(',')}), luminance=${lightLum.toFixed(3)}`
+    `Light mode card surface is too dark! rgb(${lightCardRgb.join(',')}), luminance=${lightLum.toFixed(3)}`
+  );
+  assert.ok(
+    await page.evaluate(() =>
+      ['html', 'body', '#root'].every(
+        (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor === 'rgba(0, 0, 0, 0)'
+      )
+    ),
+    'Default Desktop Glass mode must keep root layers transparent for Windows Acrylic'
   );
 
   // Full 7-section sweep across 1440×880, 1024×680, 390×844 in Light mode
@@ -522,6 +561,34 @@ try {
   }
   await button('Новая задача').waitFor();
   await inspect('overview-ru', { overview: true });
+
+  await button('Настройки').click();
+  assert.equal(
+    await button('Стекло рабочего стола').getAttribute('aria-pressed'),
+    'true',
+    'Desktop Glass preset must be selected by default'
+  );
+  const transparencySlider = page.getByRole('slider', { name: 'Прозрачность фона окна' });
+  const beforeTint = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim()
+  );
+  const prevCalls = acrylicCalls.length;
+  await transparencySlider.fill('40');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() !== prev,
+    beforeTint
+  );
+  assert.ok(
+    acrylicCalls.slice(prevCalls).some((c) => c.enabled && c.opacity === 120),
+    'Window transparency slider must send updated opacity byte to set_acrylic'
+  );
+  await transparencySlider.fill('72');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() === prev,
+    beforeTint
+  );
 
   for (const [name, preset] of [
     ['Дымка', 'mist'],
@@ -760,7 +827,10 @@ try {
       await catDialog.getByRole('listbox', { name: 'Category' }).waitFor();
       for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab', 'Tab']) {
         await page.keyboard.press(key);
-        assert.ok(await catDialog.evaluate((el) => el.contains(document.activeElement)), key + ' left picker');
+        assert.ok(
+          await catDialog.evaluate((el) => el.contains(document.activeElement)),
+          key + ' left picker'
+        );
       }
       await page.keyboard.press('Escape');
       await catDialog.waitFor({ state: 'hidden' });
@@ -834,9 +904,11 @@ try {
       await navigate(section[locale]);
       await inspect('compact-' + locale + '-' + section.id);
     }
-    const labels = await nav.locator('button span.relative').evaluateAll((nodes) =>
-      nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.innerText)
-    );
+    const labels = await nav
+      .locator('button span.relative')
+      .evaluateAll((nodes) =>
+        nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.innerText)
+      );
     assert.deepEqual(labels, [], 'Truncated compact navigation');
   }
 
@@ -863,7 +935,17 @@ try {
       for (const scale of [1, 1.25, 1.5]) {
         await resetViewport(width, height, scale);
         for (const mode of ['light', 'dark']) {
-          for (const preset of ['solid', 'dusk', 'mist', 'sunset', 'night', 'ocean', 'sage', 'aurora', 'custom']) {
+          for (const preset of [
+            'solid',
+            'dusk',
+            'mist',
+            'sunset',
+            'night',
+            'ocean',
+            'sage',
+            'aurora',
+            'custom',
+          ]) {
             for (const locale of ['en', 'ru', 'uk']) {
               await page.evaluate(
                 ({ loc, p, mode }) => {
@@ -919,6 +1001,10 @@ try {
     reducedMotion: 'no-preference',
   });
   try {
+    const motionCdp = await motionPage.context().newCDPSession(motionPage);
+    await motionCdp.send('Emulation.setDefaultBackgroundColorOverride', {
+      color: { r: 16, g: 20, b: 28, a: 1 },
+    });
     await motionPage.route('**/*', (route) =>
       new URL(route.request().url()).origin === baseOrigin ? route.continue() : route.abort()
     );
