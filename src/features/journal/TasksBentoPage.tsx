@@ -288,6 +288,8 @@ export const TasksBentoPage: React.FC = () => {
     });
   }, [tags, weekTasks]);
 
+  const handleSelectTask = useCallback((task: TaskWithDetails) => setEditingTaskId(task.id), []);
+  const handleClearTagFilter = useCallback(() => setSelectedTagFilter(''), []);
   const handleToggleSearch = useCallback(() => setShowSearch((s) => !s), []);
   const handleToggleTagFilter = useCallback(
     (tagId: string) => setSelectedTagFilter((prev) => (prev === tagId ? '' : tagId)),
@@ -347,7 +349,7 @@ export const TasksBentoPage: React.FC = () => {
           filter={filter}
           onChangeFilter={setFilter}
           selectedTagFilter={selectedTagFilter}
-          onClearTagFilter={() => setSelectedTagFilter('')}
+          onClearTagFilter={handleClearTagFilter}
           showSearch={showSearch}
           onToggleSearch={handleToggleSearch}
           searchQuery={searchQuery}
@@ -365,7 +367,7 @@ export const TasksBentoPage: React.FC = () => {
           onChangeQuickTime={setQuickTime}
           onQuickAdd={handleQuickAdd}
           onToggleDone={handleToggleDone}
-          onSelectTask={(tk) => setEditingTaskId(tk.id)}
+          onSelectTask={handleSelectTask}
           onDelete={handleDelete}
           onRollover={handleRollover}
         />
@@ -386,7 +388,7 @@ export const TasksBentoPage: React.FC = () => {
           weekTasksCount={weekTasks.length}
           selectedTagFilter={selectedTagFilter}
           onToggleTagFilter={handleToggleTagFilter}
-          onSelectFocusTask={(tk) => setEditingTaskId(tk.id)}
+          onSelectFocusTask={handleSelectTask}
           onFocusQuickAdd={focusQuickAdd}
           onOpenCalendar={handleOpenCalendar}
         />

@@ -265,9 +265,12 @@ export function SpendingCategoryWidget({
   }, []);
 
   useEffect(() => {
-    updateScrollFade();
     const el = legendRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
+    if (typeof ResizeObserver === 'undefined') {
+      updateScrollFade();
+      return;
+    }
     const observer = new ResizeObserver(updateScrollFade);
     observer.observe(el);
     return () => observer.disconnect();

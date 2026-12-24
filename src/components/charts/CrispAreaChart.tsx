@@ -213,30 +213,19 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       const node = containerRef.current;
       if (!node) return;
 
-      const measure = () => {
-        const rect = node.getBoundingClientRect();
+      const measure = (rect: DOMRectReadOnly) => {
         const nextW = Math.max(0, Math.round(rect.width));
         const nextH = Math.max(0, Math.round(rect.height || (typeof height === 'number' ? height : 0)));
         setSize((prev) =>
           prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
         );
       };
-
-      measure();
-
-      if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        const nextW = Math.max(0, Math.round(entry.contentRect.width));
-        const nextH = Math.max(
-          0,
-          Math.round(entry.contentRect.height || (typeof height === 'number' ? height : 0))
-        );
-        setSize((prev) =>
-          prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
-        );
-      });
+      // The initial ResizeObserver delivery already contains the laid-out size.
+      if (typeof ResizeObserver === 'undefined') {
+        measure(node.getBoundingClientRect());
+        return;
+      }
+      const observer = new ResizeObserver(([entry]) => measure(entry.contentRect));
       observer.observe(node);
       return () => observer.disconnect();
     }, [height]);

@@ -83,6 +83,14 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
       [locale]
     );
     const intlLoc = getIntlLocale(locale);
+    const amountFormatter = useMemo(
+      () => new Intl.NumberFormat(intlLoc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      [intlLoc]
+    );
+    const convertedFormatter = useMemo(
+      () => new Intl.NumberFormat(intlLoc, { maximumFractionDigits: 2 }),
+      [intlLoc]
+    );
     const dfLocale = getDateFnsLocale(locale);
 
     const txTypeLabel = (type: 'all' | TransactionType) => {
@@ -285,10 +293,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                       const title =
                         tx.description || tx.category_name || t('Transaction', 'Операция', 'Операція');
                       const sign = tx.type === 'transfer' ? '↔ ' : tx.type === 'income' ? '+' : '−';
-                      const amountStr = tx.amount.toLocaleString(intlLoc, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      });
+                      const amountStr = amountFormatter.format(tx.amount);
 
                       return (
                         <div
@@ -386,9 +391,9 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                               {tx.currency !== displayCurrency && (
                                 <div className="text-[10px] text-muted tabular-nums leading-tight mt-0.5">
                                   ≈{' '}
-                                  {currencyService
-                                    .convert(tx.amount, tx.currency, displayCurrency)
-                                    .toLocaleString(intlLoc, { maximumFractionDigits: 2 })}{' '}
+                                  {convertedFormatter.format(
+                                    currencyService.convert(tx.amount, tx.currency, displayCurrency)
+                                  )}{' '}
                                   {displayCurrency}
                                 </div>
                               )}

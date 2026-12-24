@@ -438,6 +438,13 @@ export const NotesBentoPage: React.FC = () => {
     });
   };
 
+  const createNote = useCallback(() => void handleCreateNote(), [handleCreateNote]);
+  const openNewNotebook = useCallback(() => setNewNotebookModal(true), []);
+  const openRenameNotebook = useCallback((name: string) => {
+    setRenameNotebookValue(name);
+    setRenameNotebookTarget(name);
+  }, []);
+
   const handleSelectAll = useCallback(() => {
     setShowTrash(false);
     setFavoritesOnly(false);
@@ -555,11 +562,8 @@ export const NotesBentoPage: React.FC = () => {
           onSelectTrash={handleSelectTrash}
           onSelectNotebook={handleSelectNotebook}
           onToggleTag={handleToggleTag}
-          onOpenNewNotebookModal={() => setNewNotebookModal(true)}
-          onRenameNotebook={(name) => {
-            setRenameNotebookValue(name);
-            setRenameNotebookTarget(name);
-          }}
+          onOpenNewNotebookModal={openNewNotebook}
+          onRenameNotebook={openRenameNotebook}
           onDeleteNotebook={setDeleteNotebookTarget}
           className={mobilePane === 'folders' ? 'flex' : 'hidden lg:flex'}
         />
@@ -575,8 +579,8 @@ export const NotesBentoPage: React.FC = () => {
           loading={loading}
           busy={busy}
           onChangeSearch={setSearch}
-          onCreateNote={() => void handleCreateNote()}
-          onSelectNote={(id) => void handleSelectNote(id)}
+          onCreateNote={createNote}
+          onSelectNote={handleSelectNote}
           onDeleteNote={handleDeleteById}
           onRestoreNote={handleRestoreNote}
           onRequestHardDelete={setHardDeleteTarget}
@@ -593,7 +597,7 @@ export const NotesBentoPage: React.FC = () => {
           busy={busy}
           saving={saving}
           savedToast={savedToast}
-          onCreateNote={() => void handleCreateNote()}
+          onCreateNote={createNote}
           onEditDraft={editDraft}
           onChangeNotebook={handleChangeNoteNotebook}
           onSave={handleSave}

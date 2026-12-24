@@ -98,15 +98,20 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
       const node = containerRef.current;
       if (!node || typeof ResizeObserver === 'undefined') return;
       let timer: number | null = null;
-      const observer = new ResizeObserver((entries) => {
-        const nextWidth = Math.round(entries[0]?.contentRect.width ?? node.clientWidth);
+      let initial = true;
+      const observer = new ResizeObserver(([entry]) => {
+        const nextWidth = Math.round(entry.contentRect.width);
+        if (initial) {
+          initial = false;
+          setContainerWidth(nextWidth);
+          return;
+        }
         if (timer !== null) window.clearTimeout(timer);
         timer = window.setTimeout(() => {
           setContainerWidth((prev) => (Math.abs(prev - nextWidth) >= 4 ? nextWidth : prev));
         }, 80);
       });
       observer.observe(node);
-      setContainerWidth(node.clientWidth);
       return () => {
         if (timer !== null) window.clearTimeout(timer);
         observer.disconnect();
