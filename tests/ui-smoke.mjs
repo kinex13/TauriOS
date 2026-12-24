@@ -345,8 +345,8 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
     }
     if (isOverview) {
       const charts = [...document.querySelectorAll('main svg[role="img"]')];
-      if (charts.length !== 2) {
-        errors.push(`expected two overview charts (activity + completion), got ${charts.length}`);
+      if (charts.length !== 1) {
+        errors.push(`expected one merged overview chart (activity + completion), got ${charts.length}`);
       }
       for (const chart of charts) {
         const r = rect(chart);
@@ -360,6 +360,16 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
           r.bottom > card.bottom + 1
         ) {
           errors.push(`overview chart outside card or collapsed: ${chart.getAttribute('aria-label')}`);
+        }
+        if (!chart.querySelector('[data-series="completed"]') || !chart.querySelector('[data-series="planned"]')) {
+          errors.push('merged overview chart missing completed or planned data-series path');
+        }
+      }
+      const distDots = [...document.querySelectorAll('main [data-dist-dot]')];
+      if (distDots.length === 4) {
+        const colors = new Set(distDots.map((el) => getComputedStyle(el).backgroundColor));
+        if (colors.size < 4) {
+          errors.push(`expected 4 distinct Task Distribution colors, got ${colors.size}: ${[...colors].join(', ')}`);
         }
       }
     }
@@ -428,6 +438,14 @@ try {
       )
     ),
     'Default Desktop Glass mode must keep root layers transparent for Windows Acrylic'
+  );
+  const lightActivePillBg = await page.evaluate(() => {
+    const active = document.querySelector('nav[aria-label="Primary navigation"] button[aria-current="page"] .glass-pill-active');
+    return active ? getComputedStyle(active).backgroundColor : null;
+  });
+  assert.ok(
+    lightActivePillBg && lightActivePillBg !== 'rgb(15, 23, 42)',
+    `Light active nav pill should use cohesive frosted surface instead of black inversion, got: ${lightActivePillBg}`
   );
 
   // Full 7-section sweep across 1440×880, 1024×680, 390×844 in Light mode
@@ -569,6 +587,15 @@ try {
     'Desktop Glass preset must be selected by default'
   );
   const transparencySlider = page.getByRole('slider', { name: 'Прозрачность фона окна' });
+  const backdropFrostSlider = page.getByRole('slider', { name: 'Матовость фона' });
+  const widgetTransparencySlider = page.getByRole('slider', { name: 'Прозрачность виджетов' });
+  const widgetFrostSlider = page.getByRole('slider', { name: 'Матовость виджетов' });
+  await transparencySlider.waitFor({ state: 'visible' });
+  await backdropFrostSlider.waitFor({ state: 'visible' });
+  await widgetTransparencySlider.waitFor({ state: 'visible' });
+  await widgetFrostSlider.waitFor({ state: 'visible' });
+  await page.screenshot({ path: resolve(output, 'settings-ru.png'), animations: 'disabled' });
+
   const beforeTint = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim()
   );
@@ -589,6 +616,70 @@ try {
       getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() === prev,
     beforeTint
   );
+
+  // Verify background frost, widget transparency & widget frost sliders directly update tokens & blur
+  const beforeFrost = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim()
+  );
+  await backdropFrostSlider.fill('60');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() !== prev,
+    beforeFrost
+  );
+  await backdropFrostSlider.fill('35');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() === prev,
+    beforeFrost
+  );
+
+  const beforeCardAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim()
+  );
+  await widgetTransparencySlider.fill('48');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() !== prev,
+    beforeCardAlpha
+  );
+  await widgetTransparencySlider.fill('32');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === prev,
+    beforeCardAlpha
+  );
+
+  await widgetFrostSlider.fill('20');
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '20px' &&
+      getComputedStyle(document.querySelector('.bento-card')).backdropFilter.includes('blur(20px)')
+  );
+  await widgetFrostSlider.fill('14');
+  await page.waitForFunction(
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '14px'
+  );
+
+  // Verify minimalist slide-out sidebar mode
+  await button('Сбоку (авто)').click();
+  const autoRail = page.locator('aside[data-sidebar-mode="autohide"]');
+  await autoRail.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('header nav[aria-label="Primary navigation"]').count(), 0);
+  await autoRail.hover();
+  await page.waitForFunction(
+    () => document.querySelector('aside[data-sidebar-mode="autohide"]')?.getAttribute('data-expanded') === 'true'
+  );
+  await autoRail.getByText('Обзор', { exact: true }).waitFor({ state: 'visible' });
+  await autoRail.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await page.locator('.lifeos-shell[data-section="overview"]').waitFor();
+  await autoRail.hover();
+  await page.waitForFunction(
+    () => document.querySelector('aside[data-sidebar-mode="autohide"]')?.getAttribute('data-expanded') === 'true'
+  );
+  await page.screenshot({ path: resolve(output, 'sidebar-autohide.png'), animations: 'disabled' });
+  await autoRail.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await page.locator('.lifeos-shell[data-section="settings"]').waitFor();
+  await button('Сверху').click();
+  await page.locator('header nav[aria-label="Primary navigation"]').waitFor({ state: 'visible' });
 
   for (const [name, preset] of [
     ['Дымка', 'mist'],

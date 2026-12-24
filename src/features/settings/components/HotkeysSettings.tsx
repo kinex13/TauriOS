@@ -109,11 +109,7 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
           <GlassSwitch
             checked={hotkeys.enabled}
             onChange={() => setHotkeysEnabled(!hotkeys.enabled)}
-            ariaLabel={t(
-              'Enable keyboard shortcuts',
-              'Включить горячие клавиши',
-              'Увімкнути гарячі клавіші'
-            )}
+            ariaLabel={t('Enable keyboard shortcuts', 'Включить горячие клавиши', 'Увімкнути гарячі клавіші')}
           />
         </div>
       </BentoCard>

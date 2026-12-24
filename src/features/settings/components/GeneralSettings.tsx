@@ -595,7 +595,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                 type="range"
                 min={0}
                 max={100}
-                step={2}
+                step={1}
                 aria-label={t('Background frost', 'Матовость фона', 'Матовість фону')}
                 disabled={backdrop.preset === 'solid'}
                 value={backdrop.backdropFrost}
@@ -728,7 +728,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             <div
               role="group"
               aria-label={t('Navigation layout', 'Расположение панели', 'Розташування панелі')}
-              className="inline-flex rounded-full bg-inset border border-line p-1 text-xs"
+              className="inline-flex flex-wrap max-w-full rounded-2xl sm:rounded-full bg-inset border border-line p-1 text-xs gap-0.5"
             >
               {(
                 [
@@ -742,7 +742,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   type="button"
                   aria-pressed={backdrop.navMode === mode}
                   onClick={() => updateBackdrop({ navMode: mode, autoHideRail: mode === 'top' })}
-                  className={`px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                  className={`px-2.5 max-[359px]:px-2 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
                     backdrop.navMode === mode ? 'glass-pill-active' : 'text-muted hover:text-ink'
                   }`}
                 >

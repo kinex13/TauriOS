@@ -117,6 +117,10 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
       theme === 'dark'
         ? tr(locale, 'Light theme', 'Светлая тема', 'Світла тема')
         : tr(locale, 'Dark theme', 'Тёмная тема', 'Темна тема');
+    const themeAriaLabel =
+      theme === 'dark'
+        ? tr(locale, 'Switch to light theme', 'Переключить на светлую тему', 'Перемкнути на світлу тему')
+        : tr(locale, 'Switch to dark theme', 'Переключить на тёмную тему', 'Перемкнути на темну тему');
 
     if (variant === 'sidebar-autohide') {
       const renderSidebarButton = (id: NavSection) => {
@@ -148,9 +152,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
               />
             )}
             <Icon className="relative z-10 w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
-            {railExpanded && (
-              <span className="relative z-10 text-[13px] leading-none truncate">{text}</span>
-            )}
+            {railExpanded && <span className="relative z-10 text-[13px] leading-none truncate">{text}</span>}
           </button>
         );
       };
@@ -188,8 +190,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
               <button
                 type="button"
                 onClick={onToggleTheme}
-                aria-label={themeLabel}
-                title={themeLabel}
+                aria-label={themeAriaLabel}
+                title={themeAriaLabel}
                 className={`relative rounded-xl flex items-center text-muted hover:text-ink hover:bg-inset/60 transition-colors shrink-0 ${
                   railExpanded ? 'w-full h-9 px-2.5 justify-start gap-2.5' : 'w-9 h-9 justify-center ml-auto'
                 }`}
@@ -199,9 +201,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
                 ) : (
                   <Moon className="w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
                 )}
-                {railExpanded && (
-                  <span className="text-[13px] leading-none truncate">{themeLabel}</span>
-                )}
+                {railExpanded && <span className="text-[13px] leading-none truncate">{themeLabel}</span>}
               </button>
             )}
           </div>
@@ -224,9 +224,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
             aria-label={text}
             aria-current={active ? 'page' : undefined}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
-              active
-                ? 'text-[rgb(var(--pill-active-ink))]'
-                : 'text-muted hover:text-ink hover:bg-inset/60'
+              active ? 'text-[rgb(var(--pill-active-ink))]' : 'text-muted hover:text-ink hover:bg-inset/60'
             }`}
           >
             {active && (
@@ -258,8 +256,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
               <button
                 type="button"
                 onClick={onToggleTheme}
-                aria-label={themeLabel}
-                title={themeLabel}
+                aria-label={themeAriaLabel}
+                title={themeAriaLabel}
                 className="w-10 h-10 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-inset/60 transition-colors shrink-0"
               >
                 {theme === 'dark' ? (
@@ -337,9 +335,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
               aria-label={text}
               aria-current={active ? 'page' : undefined}
               className={`relative h-8 w-8 min-[960px]:w-auto min-[960px]:px-3 lg:px-3.5 rounded-full flex items-center justify-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
-                active
-                  ? 'text-[rgb(var(--pill-active-ink))]'
-                  : 'text-muted hover:text-ink hover:bg-card/60'
+                active ? 'text-[rgb(var(--pill-active-ink))]' : 'text-muted hover:text-ink hover:bg-card/60'
               }`}
             >
               {active && (

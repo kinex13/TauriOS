@@ -265,8 +265,7 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       [formatValue, formatters]
     );
     const renderSecondaryTooltipValue = useCallback(
-      (v: number) =>
-        secondarySeries?.formatValue ? secondarySeries.formatValue(v) : renderTooltipValue(v),
+      (v: number) => (secondarySeries?.formatValue ? secondarySeries.formatValue(v) : renderTooltipValue(v)),
       [secondarySeries, renderTooltipValue]
     );
     const renderAxisValue = useCallback(
@@ -395,7 +394,18 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
         xTickIndices,
         allZero,
       };
-    }, [w, h, data, hasSecondary, secondarySeries, deltaLabel, effectiveShowX, effectiveShowY, renderAxisValue, yDomainMax]);
+    }, [
+      w,
+      h,
+      data,
+      hasSecondary,
+      secondarySeries,
+      deltaLabel,
+      effectiveShowX,
+      effectiveShowY,
+      renderAxisValue,
+      yDomainMax,
+    ]);
 
     const handlePointerMove = useCallback(
       (event: React.MouseEvent<SVGSVGElement>) => {
@@ -658,19 +668,17 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
                 {/* Single-point marker when only 1 sample exists */}
                 {geometry.coords.length === 1 && (
                   <>
-                    {hasSecondary &&
-                      geometry.secondaryCoords &&
-                      geometry.secondaryCoords.length === 1 && (
-                        <circle
-                          data-series="planned"
-                          cx={geometry.secondaryCoords[0].x}
-                          cy={geometry.secondaryCoords[0].y}
-                          r={4.25}
-                          fill={secondaryStroke}
-                          stroke="rgb(var(--surface))"
-                          strokeWidth={2}
-                        />
-                      )}
+                    {hasSecondary && geometry.secondaryCoords && geometry.secondaryCoords.length === 1 && (
+                      <circle
+                        data-series="planned"
+                        cx={geometry.secondaryCoords[0].x}
+                        cy={geometry.secondaryCoords[0].y}
+                        r={4.25}
+                        fill={secondaryStroke}
+                        stroke="rgb(var(--surface))"
+                        strokeWidth={2}
+                      />
+                    )}
                     <circle
                       data-series={hasSecondary ? 'completed' : undefined}
                       cx={geometry.coords[0].x}

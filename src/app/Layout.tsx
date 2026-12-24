@@ -239,45 +239,49 @@ export const Layout: React.FC<LayoutProps> = ({
                 onNavigateCalendar={() => onNavigate('calendar')}
               />
 
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                aria-label={themeToggleLabel}
-                title={themeToggleLabel}
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-inset/80 transition-colors shrink-0"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={theme}
-                    initial={{ rotate: -45, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: 45, opacity: 0 }}
-                    transition={{ duration: 0.16 }}
-                    className="flex items-center justify-center"
+              {(isMobile || navMode === 'top') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    aria-label={themeToggleLabel}
+                    title={themeToggleLabel}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-inset/80 transition-colors shrink-0"
                   >
-                    {theme === 'dark' ? (
-                      <Sun className="w-[16px] h-[16px]" strokeWidth={1.75} />
-                    ) : (
-                      <Moon className="w-[16px] h-[16px]" strokeWidth={1.75} />
-                    )}
-                  </motion.span>
-                </AnimatePresence>
-              </button>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={theme}
+                        initial={{ rotate: -45, opacity: 0 }}
+                        animate={{ rotate: 0, opacity: 1 }}
+                        exit={{ rotate: 45, opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                        className="flex items-center justify-center"
+                      >
+                        {theme === 'dark' ? (
+                          <Sun className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                        ) : (
+                          <Moon className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                        )}
+                      </motion.span>
+                    </AnimatePresence>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                aria-label={settingsLabel}
-                aria-current={activeSection === 'settings' ? 'page' : undefined}
-                title={settingsTitle}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
-                  activeSection === 'settings'
-                    ? 'glass-pill-active'
-                    : 'text-muted hover:text-ink hover:bg-inset/80'
-                }`}
-              >
-                <Settings className="w-[16px] h-[16px]" strokeWidth={1.75} />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('settings')}
+                    aria-label={settingsLabel}
+                    aria-current={activeSection === 'settings' ? 'page' : undefined}
+                    title={settingsTitle}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
+                      activeSection === 'settings'
+                        ? 'glass-pill-active'
+                        : 'text-muted hover:text-ink hover:bg-inset/80'
+                    }`}
+                  >
+                    <Settings className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
 
               {isTauriRuntime() && (
                 <div className="flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-line/60">
