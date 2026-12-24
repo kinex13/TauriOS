@@ -840,6 +840,18 @@ try {
     assert.deepEqual(labels, [], 'Truncated compact navigation');
   }
 
+  // The standard Mist sweep disables Acrylic. Check the default translucent scene too.
+  await page.evaluate(() => {
+    localStorage.lifeos_locale = 'ru';
+    localStorage.lifeos_theme_mode = 'light';
+    localStorage.setItem('lifeos.acrylic.mist', 'true');
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.acrylic === 'true');
+  await navigate('Календарь');
+  await inspect('calendar-compact-acrylic', { checkContrast: true });
+  await page.evaluate(() => localStorage.setItem('lifeos.acrylic.mist', 'false'));
+
   // Optional full matrix sweep (pass --matrix)
   if (process.argv.includes('--matrix')) {
     for (const [width, height] of [

@@ -196,14 +196,25 @@
   }
 }
 
-/* The light sky behind the compact heading can remain visible through Acrylic. */
+/* Keep secondary text legible over both the sky and mountain slopes on compact Mist. */
 @media (max-width: 480px) {
+  :root[data-acrylic='true'] [data-scene='mist'] .workspace-backdrop {
+    opacity: 0.4;
+  }
+
   :root.dark[data-acrylic='true'] [data-scene='mist'] .workspace-backdrop {
     opacity: 0.48;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* A nonzero duration keeps opaque canvas colors until the next rendered frame. */
+  html,
+  body,
+  #root {
+    transition-property: none;
+  }
+
   *,
   *::before,
   *::after {
