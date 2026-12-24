@@ -100,11 +100,21 @@
   color: rgb(var(--ink));
 }
 
-.dial[data-dial-tone='warn'] {
+:root.dark .dial {
+  color: rgb(var(--ink));
+}
+
+:root:not(.dark) .dial {
+  color: rgb(var(--info) / 0.88);
+}
+
+:root.dark .dial[data-dial-tone='warn'],
+:root:not(.dark) .dial[data-dial-tone='warn'] {
   color: rgb(var(--warn));
 }
 
-.dial[data-dial-tone='danger'] {
+:root.dark .dial[data-dial-tone='danger'],
+:root:not(.dark) .dial[data-dial-tone='danger'] {
   color: rgb(var(--danger));
 }
 
@@ -179,7 +189,7 @@
 
 .sky-charts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
 }

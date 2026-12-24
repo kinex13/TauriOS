@@ -51,7 +51,7 @@ export const PeriodSegmentedToggle: React.FC<{
             aria-selected={active}
             onClick={() => onChange(opt.value)}
             className={`px-2.5 py-1 rounded-[10px] font-medium transition-colors ${
-              active ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
+              active ? 'glass-pill-active' : 'text-muted hover:text-ink'
             }`}
           >
             {opt.label}

@@ -23,6 +23,13 @@ import { Period, PeriodSelect, QuickActionRow, RadialDial, UsageRow } from './co
 import { TaskComposerDialog } from './components/TaskComposerDialog';
 import { TodayTasksCard } from './components/TodayTasksCard';
 
+const PRIORITY_COLORS: Record<TaskPriority, string> = {
+  urgent: 'rgb(var(--danger))',
+  high: 'rgb(var(--warn))',
+  medium: 'rgb(var(--info))',
+  low: 'rgb(var(--accent))',
+};
+
 export const OverviewBentoPage: React.FC = () => {
   const { locale, displayCurrency, fxRates } = usePreferences();
   const { markMessageRead } = useIntegrations();
@@ -126,11 +133,14 @@ export const OverviewBentoPage: React.FC = () => {
         const iso = format(d, 'yyyy-MM-dd');
         const list = tasks.filter((x) => x.scheduled_date === iso);
         const done = list.filter((x) => x.status === 'done').length;
+        const total = list.length;
+        const bucketRate = total ? Math.round((done / total) * 100) : 0;
+        const dateLabel = format(d, 'dd MMM', { locale: dfLocale });
         rawBuckets.push({
           label: format(d, 'EEE', { locale: dfLocale }),
-          tooltipLabel: `${format(d, 'dd MMM', { locale: dfLocale })} · ${done}/${list.length}`,
+          tooltipLabel: `${dateLabel} · ${done}/${total} (${bucketRate}%)`,
           done,
-          total: list.length,
+          total,
         });
       }
     } else {
@@ -141,33 +151,27 @@ export const OverviewBentoPage: React.FC = () => {
         const e = format(end, 'yyyy-MM-dd');
         const list = tasks.filter((x) => x.scheduled_date >= s && x.scheduled_date <= e);
         const done = list.filter((x) => x.status === 'done').length;
+        const total = list.length;
+        const bucketRate = total ? Math.round((done / total) * 100) : 0;
+        const dateLabel = `${format(start, 'dd MMM', { locale: dfLocale })} – ${format(end, 'dd MMM', { locale: dfLocale })}`;
         rawBuckets.push({
           label: `${format(start, 'd')}–${format(end, 'd MMM', { locale: dfLocale })}`,
-          tooltipLabel: `${format(start, 'dd MMM', { locale: dfLocale })} – ${format(end, 'dd MMM', { locale: dfLocale })} · ${done}/${list.length}`,
+          tooltipLabel: `${dateLabel} · ${done}/${total} (${bucketRate}%)`,
           done,
-          total: list.length,
+          total,
         });
       }
     }
 
-    let cumDone = 0;
-    let cumTotal = 0;
-    const activityPoints: CrispAreaPoint[] = [];
-    const ratePoints: CrispAreaPoint[] = [];
+    const completedPoints: CrispAreaPoint[] = [];
+    const plannedPoints: CrispAreaPoint[] = [];
 
     for (const b of rawBuckets) {
-      cumDone += b.done;
-      cumTotal += b.total;
-      const rate = cumTotal ? Math.round((cumDone / cumTotal) * 100) : 0;
-      activityPoints.push({ label: b.label, tooltipLabel: b.tooltipLabel, value: b.done });
-      ratePoints.push({
-        label: b.label,
-        tooltipLabel: `${b.tooltipLabel} (${rate}%)`,
-        value: rate,
-      });
+      completedPoints.push({ label: b.label, tooltipLabel: b.tooltipLabel, value: b.done });
+      plannedPoints.push({ label: b.label, tooltipLabel: b.tooltipLabel, value: b.total });
     }
 
-    return { activityPoints, ratePoints };
+    return { completedPoints, plannedPoints };
   }, [tasks, period, dfLocale]);
 
   const distribution = useMemo(() => {
@@ -189,13 +193,13 @@ export const OverviewBentoPage: React.FC = () => {
       };
       rows = (Object.keys(pri) as TaskPriority[]).map((p) => ({
         name: pri[p],
-        color: '',
+        color: PRIORITY_COLORS[p],
         count: periodTasks.filter((x) => x.priority === p).length,
       }));
     }
     const top = rows.slice(0, 4);
     const rest = rows.slice(4).reduce((s, r) => s + r.count, 0);
-    if (rest > 0) top.push({ name: t('Others', 'Другое', 'Інше'), color: '', count: rest });
+    if (rest > 0) top.push({ name: t('Others', 'Другое', 'Інше'), color: 'rgb(var(--muted))', count: rest });
     const max = Math.max(1, ...top.map((r) => r.count));
     return top.map((r) => ({ ...r, pct: (r.count / max) * 100 }));
   }, [periodTasks, t]);
@@ -553,22 +557,54 @@ export const OverviewBentoPage: React.FC = () => {
         <div className="sky-charts">
           <BentoCard tone="analytics" className="p-4 flex flex-col gap-2.5 min-w-0">
             <CardHeader
-              title={t('Tasks Activity', 'Активность задач', 'Активність завдань')}
-              action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
+              className="flex-wrap gap-y-2"
+              title={t('Tasks Activity & Completion', 'Активность и выполнение', 'Активність і виконання')}
+              action={
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-muted whitespace-nowrap">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: 'rgb(var(--chart-planned, 255 255 255))',
+                        boxShadow: '0 0 0 1px rgb(var(--hairline))',
+                      }}
+                    />
+                    {t('Planned', 'Запланировано', 'Заплановано')}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-muted whitespace-nowrap">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: 'rgb(var(--info))' }}
+                    />
+                    {t('Completed', 'Выполнено', 'Виконано')}
+                  </span>
+                  <PeriodSelect value={period} onChange={setPeriod} locale={locale} />
+                </div>
+              }
             />
-            <div>
-              <div className="text-[11px] text-muted">
-                {t('Completed / planned', 'Готово / запланировано', 'Готово / заплановано')}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-[11px] text-muted">
+                  {t('Completed / planned', 'Готово / запланировано', 'Готово / заплановано')}
+                </div>
+                <div className="text-[26px] leading-tight font-medium text-ink tabular-nums">
+                  {counts.done}
+                  <span className="text-muted font-normal"> / {totalPeriod}</span>
+                </div>
               </div>
-              <div className="text-[26px] leading-tight font-medium text-ink tabular-nums">
-                {counts.done}
-                <span className="text-muted font-normal"> / {totalPeriod}</span>
+              <div className="text-right min-w-0">
+                <div className="text-[11px] text-muted">
+                  {t('Completion rate', 'Выполнение', 'Виконання')}
+                </div>
+                <div className="text-[26px] leading-tight font-medium text-ink tabular-nums">
+                  {completionRate}%
+                </div>
               </div>
             </div>
             <WidgetErrorBoundary>
               <CrispAreaChart
-                data={chartSeries.activityPoints}
-                height={128}
+                data={chartSeries.completedPoints}
+                height={144}
                 tone="info"
                 locale={locale}
                 seriesLabel={t('Completed', 'Выполнено', 'Виконано')}
@@ -576,58 +612,21 @@ export const OverviewBentoPage: React.FC = () => {
                 formatAxisValue={(v) => `${Math.round(v)}`}
                 emptyLabel={t('No activity yet', 'Пока нет активности', 'Поки немає активності')}
                 ariaLabel={t(
-                  'Tasks completed activity chart',
-                  'График выполненных задач',
-                  'Графік виконаних завдань'
+                  'Tasks planned vs completed and completion rate chart',
+                  'График запланированных и выполненных задач и доли выполнения',
+                  'Графік запланованих і виконаних завдань та частки виконання'
                 )}
+                secondarySeries={{
+                  data: chartSeries.plannedPoints,
+                  label: t('Planned', 'Запланировано', 'Заплановано'),
+                  stroke: 'rgb(var(--chart-planned, 255 255 255) / 0.92)',
+                  fill: 'rgb(var(--chart-planned, 255 255 255))',
+                  formatValue: (v) => `${Math.round(v)}`,
+                }}
               />
             </WidgetErrorBoundary>
-            <div className="flex items-center justify-between gap-2 mt-auto pt-1">
-              {segments.slice(0, 2).map((v) => (
-                <span
-                  key={v.key}
-                  className="inline-flex items-center text-[11px] text-muted tabular-nums truncate"
-                >
-                  <span className="sky-status-dot" style={{ backgroundColor: v.color }} />
-                  {v.count} · {v.label}
-                </span>
-              ))}
-            </div>
-          </BentoCard>
-
-          <BentoCard tone="balance" className="p-4 flex flex-col gap-2.5 min-w-0">
-            <CardHeader
-              title={t('Completion rate', 'Выполнение', 'Виконання')}
-              action={<PeriodSelect value={period} onChange={setPeriod} locale={locale} />}
-            />
-            <div>
-              <div className="text-[11px] text-muted">
-                {t('Cumulative', 'Нарастающим итогом', 'Наростаючим підсумком')}
-              </div>
-              <div className="text-[26px] leading-tight font-medium text-ink tabular-nums">
-                {completionRate}%
-              </div>
-            </div>
-            <WidgetErrorBoundary>
-              <CrispAreaChart
-                data={chartSeries.ratePoints}
-                height={128}
-                tone="accent"
-                locale={locale}
-                yDomainMax={100}
-                seriesLabel={t('Completion', 'Выполнение', 'Виконання')}
-                formatValue={(v) => `${Math.round(v)}%`}
-                formatAxisValue={(v) => `${Math.round(v)}%`}
-                emptyLabel={t('No activity yet', 'Пока нет активности', 'Поки немає активності')}
-                ariaLabel={t(
-                  'Cumulative task completion rate chart',
-                  'График доли выполненных задач',
-                  'Графік частки виконаних завдань'
-                )}
-              />
-            </WidgetErrorBoundary>
-            <div className="flex items-center justify-between gap-2 mt-auto pt-1">
-              {segments.slice(2, 4).map((v) => (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-auto pt-1">
+              {segments.map((v) => (
                 <span
                   key={v.key}
                   className="inline-flex items-center text-[11px] text-muted tabular-nums truncate"
@@ -692,11 +691,19 @@ export const OverviewBentoPage: React.FC = () => {
             {distribution.map((row) => (
               <div key={row.name} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-[12px]">
-                  <span className="text-ink truncate">{row.name}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <span
+                      data-dist-dot=""
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: row.color || 'rgb(var(--info))' }}
+                    />
+                    <span className="text-ink truncate">{row.name}</span>
+                  </span>
                   <span className="text-muted tabular-nums shrink-0">{row.count}</span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-inset overflow-hidden">
                   <motion.div
+                    data-dist-bar=""
                     className="h-full rounded-full"
                     style={{ backgroundColor: row.color || 'rgb(var(--info))' }}
                     initial={{ width: 0 }}

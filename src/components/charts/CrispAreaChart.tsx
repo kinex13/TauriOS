@@ -9,10 +9,20 @@ export interface CrispAreaPoint {
   tooltipLabel?: string;
 }
 
+export interface CrispAreaSecondarySeries {
+  data: CrispAreaPoint[];
+  label?: string;
+  stroke?: string;
+  fill?: string;
+  formatValue?: (value: number) => string;
+}
+
 export type ChartTone = 'accent' | 'info' | 'danger' | 'warn';
 
 interface CrispAreaChartProps {
   data: CrispAreaPoint[];
+  /** Optional secondary series (e.g. Planned vs Completed) plotted on the same Y-axis underneath the primary series. */
+  secondarySeries?: CrispAreaSecondarySeries;
   /** Fixed CSS pixel height or `'100%'` to fill a flex/grid parent. Defaults to `180`. */
   height?: number | '100%';
   /** Semantic color tone mapped to P1 CSS tokens. Defaults to `'accent'`. */
@@ -187,6 +197,7 @@ function createValueFormatters(locale: Locale, currency?: string) {
 export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
   ({
     data,
+    secondarySeries,
     height = 180,
     tone = 'accent',
     currency,
@@ -205,6 +216,10 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
     className = '',
   }) => {
     const gradientId = useId().replace(/:/g, '');
+    const secondaryGradientId = `${gradientId}-sec`;
+    const hasSecondary = Boolean(secondarySeries && secondarySeries.data.length === data.length);
+    const secondaryStroke = secondarySeries?.stroke ?? 'rgb(var(--chart-planned, 255 255 255) / 0.92)';
+    const secondaryFill = secondarySeries?.fill ?? 'rgb(var(--chart-planned, 255 255 255))';
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [size, setSize] = useState<{ width: number; height: number }>({
       width: 0,
@@ -249,6 +264,11 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       (v: number) => (formatValue ? formatValue(v) : formatters.formatFull(v)),
       [formatValue, formatters]
     );
+    const renderSecondaryTooltipValue = useCallback(
+      (v: number) =>
+        secondarySeries?.formatValue ? secondarySeries.formatValue(v) : renderTooltipValue(v),
+      [secondarySeries, renderTooltipValue]
+    );
     const renderAxisValue = useCallback(
       (v: number) => (formatAxisValue ? formatAxisValue(v) : formatters.formatCompact(v)),
       [formatAxisValue, formatters]
@@ -268,6 +288,12 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       for (const pt of data) {
         if (pt.value > rawMax) rawMax = pt.value;
         if (pt.value < rawMin) rawMin = pt.value;
+      }
+      if (hasSecondary && secondarySeries) {
+        for (const pt of secondarySeries.data) {
+          if (pt.value > rawMax) rawMax = pt.value;
+          if (pt.value < rawMin) rawMin = pt.value;
+        }
       }
 
       const hasFixedMax = typeof yDomainMax === 'number' && Number.isFinite(yDomainMax) && yDomainMax > 0;
@@ -316,6 +342,22 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
           ? `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baseY.toFixed(2)} L ${coords[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
           : '';
 
+      const secondaryCoords: Coord[] | null =
+        hasSecondary && secondarySeries
+          ? secondarySeries.data.map((pt, i) => {
+              const x = data.length === 1 ? padLeft + innerW / 2 : padLeft + i * step;
+              const y = allZero
+                ? Math.round(baseY - 1)
+                : padTop + innerH - ((pt.value - yMin) / ySpan) * innerH;
+              return { x, y };
+            })
+          : null;
+      const secondaryLinePath = secondaryCoords ? buildMonotonePath(secondaryCoords) : '';
+      const secondaryAreaPath =
+        secondaryCoords && secondaryCoords.length > 1 && !allZero
+          ? `${secondaryLinePath} L ${secondaryCoords[secondaryCoords.length - 1].x.toFixed(2)} ${baseY.toFixed(2)} L ${secondaryCoords[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
+          : '';
+
       // Choose evenly spaced X-axis indices so labels never collide
       const xTickIndices: number[] = [];
       if (effectiveShowX && data.length > 0) {
@@ -347,10 +389,13 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
         coords,
         linePath,
         areaPath,
+        secondaryCoords,
+        secondaryLinePath,
+        secondaryAreaPath,
         xTickIndices,
         allZero,
       };
-    }, [w, h, data, deltaLabel, effectiveShowX, effectiveShowY, renderAxisValue, yDomainMax]);
+    }, [w, h, data, hasSecondary, secondarySeries, deltaLabel, effectiveShowX, effectiveShowY, renderAxisValue, yDomainMax]);
 
     const handlePointerMove = useCallback(
       (event: React.MouseEvent<SVGSVGElement>) => {
@@ -377,7 +422,14 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
 
     const active =
       geometry && hoverIdx !== null && data[hoverIdx] && geometry.coords[hoverIdx]
-        ? { item: data[hoverIdx], pos: geometry.coords[hoverIdx], index: hoverIdx }
+        ? {
+            item: data[hoverIdx],
+            pos: geometry.coords[hoverIdx],
+            secondaryItem: hasSecondary && secondarySeries ? secondarySeries.data[hoverIdx] : undefined,
+            secondaryPos:
+              hasSecondary && geometry.secondaryCoords ? geometry.secondaryCoords[hoverIdx] : undefined,
+            index: hoverIdx,
+          }
         : null;
 
     const palette = TONE_VARS[tone];
@@ -386,12 +438,13 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
     const tooltipStyle = useMemo<React.CSSProperties | undefined>(() => {
       if (!active || !geometry || w <= 0) return undefined;
       const margin = 8;
-      const placeBelow = active.pos.y < Math.max(46, geometry.padTop + 34);
+      const anchorY = active.secondaryPos ? Math.min(active.pos.y, active.secondaryPos.y) : active.pos.y;
+      const placeBelow = anchorY < Math.max(46, geometry.padTop + 34);
       const pct = Math.max(0, Math.min(1, active.pos.x / w));
       const clampedLeft = Math.max(margin, Math.min(w - margin, active.pos.x));
       return {
         left: `${clampedLeft}px`,
-        top: placeBelow ? `${Math.min(h - 32, active.pos.y + 12)}px` : `${Math.max(4, active.pos.y - 12)}px`,
+        top: placeBelow ? `${Math.min(h - 32, anchorY + 12)}px` : `${Math.max(4, anchorY - 12)}px`,
         transform: placeBelow
           ? `translate(${-Math.round(pct * 100)}%, 0)`
           : `translate(${-Math.round(pct * 100)}%, -100%)`,
@@ -424,22 +477,59 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
           <>
             {active && tooltipStyle && (
               <div
-                className="pointer-events-none absolute z-30 w-max max-w-[220px] rounded-xl glass-popover border px-2.5 py-1.5 text-[11px] text-ink"
+                className="pointer-events-none absolute z-30 w-max max-w-[240px] rounded-xl glass-popover border px-2.5 py-1.5 text-[11px] text-ink"
                 style={tooltipStyle}
               >
-                <div className="flex items-center gap-1.5 text-[10.5px] text-muted leading-tight">
-                  <span
-                    className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: palette.stroke }}
-                  />
-                  <span className="truncate">{active.item.tooltipLabel ?? active.item.label}</span>
-                </div>
-                <div className="mt-0.5 flex items-baseline gap-1.5 leading-tight">
-                  {seriesLabel && <span className="text-[10.5px] text-muted">{seriesLabel}</span>}
-                  <span className="font-semibold text-ink tabular-nums">
-                    {renderTooltipValue(active.item.value)}
-                  </span>
-                </div>
+                {hasSecondary && active.secondaryItem ? (
+                  <>
+                    <div className="text-[10.5px] text-muted leading-tight truncate">
+                      {active.item.tooltipLabel ?? active.item.label}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-3 leading-tight">
+                      <span className="inline-flex items-center gap-1.5 text-[10.5px] text-muted">
+                        <span
+                          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: secondaryStroke,
+                            boxShadow: '0 0 0 1px rgb(var(--hairline))',
+                          }}
+                        />
+                        <span>{secondarySeries?.label ?? 'Planned'}</span>
+                      </span>
+                      <span className="font-semibold text-ink tabular-nums">
+                        {renderSecondaryTooltipValue(active.secondaryItem.value)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-3 leading-tight">
+                      <span className="inline-flex items-center gap-1.5 text-[10.5px] text-muted">
+                        <span
+                          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: palette.stroke }}
+                        />
+                        <span>{seriesLabel ?? 'Completed'}</span>
+                      </span>
+                      <span className="font-semibold text-ink tabular-nums">
+                        {renderTooltipValue(active.item.value)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1.5 text-[10.5px] text-muted leading-tight">
+                      <span
+                        className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: palette.stroke }}
+                      />
+                      <span className="truncate">{active.item.tooltipLabel ?? active.item.label}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1.5 leading-tight">
+                      {seriesLabel && <span className="text-[10.5px] text-muted">{seriesLabel}</span>}
+                      <span className="font-semibold text-ink tabular-nums">
+                        {renderTooltipValue(active.item.value)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -459,6 +549,12 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
                     <stop offset="0%" stopColor={palette.fill} stopOpacity="0.16" />
                     <stop offset="100%" stopColor={palette.fill} stopOpacity="0" />
                   </linearGradient>
+                  {hasSecondary && (
+                    <linearGradient id={secondaryGradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={secondaryFill} stopOpacity="0.09" />
+                      <stop offset="100%" stopColor={secondaryFill} stopOpacity="0" />
+                    </linearGradient>
+                  )}
                 </defs>
 
                 {/* Crisp 1px horizontal gridlines aligned on half-pixels */}
@@ -516,16 +612,44 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
                     );
                   })}
 
+                {/* Secondary (Planned) area fill & curve rendered under primary */}
+                {hasSecondary && geometry.secondaryAreaPath && (
+                  <path d={geometry.secondaryAreaPath} fill={`url(#${secondaryGradientId})`} />
+                )}
+                {hasSecondary &&
+                  geometry.secondaryLinePath &&
+                  geometry.secondaryCoords &&
+                  geometry.secondaryCoords.length > 1 && (
+                    <path
+                      data-series="planned"
+                      d={geometry.secondaryLinePath}
+                      fill="none"
+                      stroke={secondaryStroke}
+                      strokeOpacity={geometry.allZero ? 0.55 : 1}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
                 {/* Soft area fill under monotone curve */}
                 {geometry.areaPath && <path d={geometry.areaPath} fill={`url(#${gradientId})`} />}
 
                 {/* Crisp monotone curve */}
                 {geometry.linePath && geometry.coords.length > 1 && (
                   <path
+                    data-series={hasSecondary ? 'completed' : undefined}
                     d={geometry.linePath}
                     fill="none"
-                    stroke={geometry.allZero ? 'rgb(var(--muted) / 0.45)' : palette.stroke}
-                    strokeWidth={geometry.allZero ? 1.5 : 2.15}
+                    stroke={
+                      hasSecondary
+                        ? palette.stroke
+                        : geometry.allZero
+                          ? 'rgb(var(--muted) / 0.45)'
+                          : palette.stroke
+                    }
+                    strokeOpacity={hasSecondary && geometry.allZero ? 0.7 : 1}
+                    strokeWidth={hasSecondary ? 2.15 : geometry.allZero ? 1.5 : 2.15}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -533,17 +657,33 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
 
                 {/* Single-point marker when only 1 sample exists */}
                 {geometry.coords.length === 1 && (
-                  <circle
-                    cx={geometry.coords[0].x}
-                    cy={geometry.coords[0].y}
-                    r={4.5}
-                    fill={palette.stroke}
-                    stroke="rgb(var(--surface))"
-                    strokeWidth={2}
-                  />
+                  <>
+                    {hasSecondary &&
+                      geometry.secondaryCoords &&
+                      geometry.secondaryCoords.length === 1 && (
+                        <circle
+                          data-series="planned"
+                          cx={geometry.secondaryCoords[0].x}
+                          cy={geometry.secondaryCoords[0].y}
+                          r={4.25}
+                          fill={secondaryStroke}
+                          stroke="rgb(var(--surface))"
+                          strokeWidth={2}
+                        />
+                      )}
+                    <circle
+                      data-series={hasSecondary ? 'completed' : undefined}
+                      cx={geometry.coords[0].x}
+                      cy={geometry.coords[0].y}
+                      r={4.5}
+                      fill={palette.stroke}
+                      stroke="rgb(var(--surface))"
+                      strokeWidth={2}
+                    />
+                  </>
                 )}
 
-                {/* Active hover crosshair and true circular marker */}
+                {/* Active hover crosshair and true circular markers */}
                 {active && (
                   <>
                     <line
@@ -556,6 +696,25 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
                       strokeWidth={1}
                       shapeRendering="crispEdges"
                     />
+                    {active.secondaryPos && (
+                      <>
+                        <circle
+                          cx={active.secondaryPos.x}
+                          cy={active.secondaryPos.y}
+                          r={7.5}
+                          fill={secondaryFill}
+                          fillOpacity={0.14}
+                        />
+                        <circle
+                          cx={active.secondaryPos.x}
+                          cy={active.secondaryPos.y}
+                          r={4}
+                          fill={secondaryStroke}
+                          stroke="rgb(var(--surface))"
+                          strokeWidth={2}
+                        />
+                      </>
+                    )}
                     <circle
                       cx={active.pos.x}
                       cy={active.pos.y}
