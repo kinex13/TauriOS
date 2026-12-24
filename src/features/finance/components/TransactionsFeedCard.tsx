@@ -124,7 +124,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
     const hasActiveFilter = activeFilterCount > 0;
 
     return (
-      <BentoCard className="lg:col-span-4 p-5 flex flex-col gap-3 min-h-0 h-full">
+      <BentoCard className="lg:col-span-4 p-5 flex flex-col gap-3 min-w-0">
         {/* Header with title, active filter counter, search toggle, and CSV/XLSX import */}
         <div className="flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -253,7 +253,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
         </div>
 
         {/* Feed list */}
-        <div className="flex-1 min-h-0 max-h-[60vh] xl:max-h-none overflow-y-auto scroll-fade-y pb-5 pr-0.5 -mr-1">
+        <div className="flex-1 min-h-0 max-h-[580px] overflow-y-auto scroll-fade-y pb-5 pr-0.5 -mr-1">
           {groups.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted">
               {hasActiveFilter
@@ -304,13 +304,13 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                               onSelectTx(tx);
                             }
                           }}
-                          className={`group bento-row min-h-[54px] px-2.5 py-2 flex items-center justify-between gap-2.5 cursor-pointer border transition-colors ${
+                          className={`group bento-row flex-wrap min-h-[54px] px-2.5 py-2 flex items-center justify-between gap-2.5 cursor-pointer border transition-colors ${
                             isSelected
                               ? 'bg-inset border-accent-ink/45'
                               : 'border-transparent hover:border-line/60'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-[1_1_170px] overflow-hidden">
                             <div
                               className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                                 isTransferLike
@@ -346,7 +346,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                                     {tx.account_name} → {tx.to_account_name}
                                   </span>
                                 ) : isFxTransfer ? (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-info/10 border border-info/30 text-info text-[10px] font-medium shrink-0">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-info/10 border border-info/30 text-info text-[10px] font-medium truncate max-w-full">
                                     {t('FX Transfer', 'Валютный перевод', 'Валютний переказ')}
                                   </span>
                                 ) : (
@@ -368,7 +368,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                             <div className="text-right">
                               <div
                                 className={`text-[13px] font-semibold tabular-nums leading-tight ${

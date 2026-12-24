@@ -50,6 +50,7 @@ export interface SpendingCategoryWidgetProps {
   items: SpendingCategoryItem[];
   currency: string;
   locale: Locale;
+  selectedCategoryId?: string | null;
   onSelectCategory?: (id: string | null) => void;
   /** Optional callback for the empty-state CTA button (e.g. add transaction / import). */
   onEmptyAction?: () => void;
@@ -183,6 +184,7 @@ export function SpendingCategoryWidget({
   items,
   currency,
   locale,
+  selectedCategoryId,
   onSelectCategory,
   onEmptyAction,
   emptyActionLabel,
@@ -321,7 +323,11 @@ export function SpendingCategoryWidget({
     );
   }
 
-  const interactiveKey = hover ?? focus ?? pinned;
+  const selectedKey =
+    selectedCategoryId === undefined
+      ? undefined
+      : rows.find((row) => row.key !== OTHER_KEY && row.categoryId === selectedCategoryId)?.key;
+  const interactiveKey = hover ?? focus ?? selectedKey ?? pinned;
   const isInteracting = interactiveKey !== undefined;
   const active = rows.find((row) => row.key === interactiveKey) ?? rows[0];
   const activeSegment = segments.some((seg) => seg.key === active.key) ? active.key : OTHER_KEY;
@@ -476,14 +482,18 @@ export function SpendingCategoryWidget({
           {rows.map((row, index) => {
             const isChild = index >= segments.length;
             const isRowActive = active.key === row.key;
-            const isPinned = row.key !== OTHER_KEY && !onSelectCategory && pinned === row.key;
+            const isPinned = row.key !== OTHER_KEY && (onSelectCategory ? selectedKey : pinned) === row.key;
             return (
               <button
                 key={row.key}
                 type="button"
                 className="spending-row"
                 aria-expanded={row.key === OTHER_KEY ? expanded : undefined}
-                aria-pressed={row.key !== OTHER_KEY && !onSelectCategory ? isPinned : undefined}
+                aria-pressed={
+                  row.key !== OTHER_KEY && (!onSelectCategory || selectedCategoryId !== undefined)
+                    ? isPinned
+                    : undefined
+                }
                 data-active={isRowActive}
                 data-pinned={isPinned}
                 data-child={isChild}

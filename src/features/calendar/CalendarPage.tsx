@@ -360,7 +360,7 @@ export const CalendarPage: React.FC = () => {
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink capitalize leading-tight truncate">
             {titleLabel}
           </h1>
-          <p className="text-[12px] text-muted mt-0.5 truncate">
+          <p className="text-[12px] text-muted dark:text-ink mt-0.5 truncate">
             {t(
               'Schedule, recurring tasks & Windows reminders',
               'Расписание, повторяющиеся задачи и Windows-напоминания',

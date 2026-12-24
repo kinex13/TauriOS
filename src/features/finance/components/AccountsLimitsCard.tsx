@@ -178,7 +178,7 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
         )}
 
         <div className="min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,168px),1fr))] gap-3">
             {/* Total Balance with live currency conversion switcher */}
             <div className="flex-1 min-w-0 bento-inner p-3.5 flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-muted">
@@ -295,7 +295,7 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
               )}
               className="flex-1 min-w-0 bento-inner p-3.5 flex flex-col justify-between gap-1.5 hover:border-accent/60 transition-colors text-left"
             >
-              <div className="flex items-center justify-between gap-2 w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
                   <span>{t('Monthly Budget', 'Бюджет месяца', 'Бюджет місяця')}</span>
                   <SlidersHorizontal className="w-3 h-3 opacity-75" />
@@ -305,7 +305,7 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
                   {t('d left', 'д ост.', 'д зал.')}
                 </span>
               </div>
-              <div className="flex items-baseline justify-between gap-2 w-full">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 w-full">
                 <div className="text-base font-semibold text-ink tabular-nums truncate">
                   {effectiveMonthlyLimit > 0
                     ? effectiveMonthlyLimit.toLocaleString(intlLoc, { maximumFractionDigits: 0 })

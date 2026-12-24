@@ -280,7 +280,7 @@ export const OverviewBentoPage: React.FC = () => {
       {/* ── Top Action-First Header Row (no duplicate GlobalSearch) ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[12px] font-medium text-muted capitalize">
+          <p className="text-[12px] font-medium text-muted dark:text-ink capitalize">
             {format(new Date(), 'EEEE, d MMMM', { locale: dfLocale })}
           </p>
           <h1 className="text-[22px] md:text-[24px] font-semibold tracking-[-0.02em] text-ink leading-tight truncate">
@@ -404,7 +404,7 @@ export const OverviewBentoPage: React.FC = () => {
 
         <WidgetErrorBoundary className="lg:col-span-5">
           <NotificationsCard
-            className="h-full"
+            className="lg:col-span-5 h-full"
             busy={busy}
             onCreateTaskFromMessage={(msg) => void createTaskFromMessage(msg)}
           />

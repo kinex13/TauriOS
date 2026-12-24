@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, ChevronDown, Clock, Plus, Search, Tag, X } from 'lucide-react';
 import { tr } from '../../app/i18n';
 import { usePreferences } from '../../app/LifeOSContext';
@@ -70,6 +70,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
   disabled = false,
   className = '',
 }) => {
+  const reduceMotion = useReducedMotion();
   const { locale } = usePreferences();
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
@@ -280,7 +281,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
               e.stopPropagation();
             }
           }}
-          className={`inline-flex items-center gap-1 max-w-[165px] rounded-md px-1.5 py-0.5 text-[10.5px] border transition-colors ${
+          className={`inline-flex items-center gap-1 min-w-0 max-w-full rounded-md px-1.5 py-0.5 text-[10.5px] border transition-colors ${
             selectedCategory
               ? 'bg-inset border-line text-ink hover:border-accent-ink/50'
               : 'bg-inset/60 border-dashed border-line text-muted hover:text-ink hover:border-accent-ink/50'
@@ -352,6 +353,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
       )}
 
       {typeof document !== 'undefined' &&
+        (open || !reduceMotion) &&
         createPortal(
           <AnimatePresence>
             {open && pos && (

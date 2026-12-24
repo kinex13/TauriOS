@@ -111,7 +111,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
                     />
                   )}
                   <Icon className="relative z-10 w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
-                  <span className="relative z-10 text-[10px] font-medium leading-none truncate max-w-full px-1">
+                  <span className="relative z-10 text-[10px] font-medium leading-[1.25] pb-0.5 truncate max-w-full px-0.5">
                     {text}
                   </span>
                 </button>

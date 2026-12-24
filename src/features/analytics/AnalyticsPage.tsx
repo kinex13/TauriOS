@@ -284,6 +284,7 @@ export const AnalyticsPage: React.FC = () => {
                   items={summary.byCategory}
                   currency={summary.currency}
                   locale={locale}
+                  selectedCategoryId={selectedCategoryItem?.categoryId}
                   onSelectCategory={handleSelectCategory}
                 />
               </WidgetErrorBoundary>

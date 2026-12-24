@@ -222,7 +222,7 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(
                         />
                         <span className="text-[12.5px] font-medium text-ink truncate">{tag.name}</span>
                       </span>
-                      <span className="text-[11px] text-muted tabular-nums shrink-0">{count}</span>
+                      <span className="text-[11px] text-ink tabular-nums shrink-0">{count}</span>
                     </button>
                   );
                 })}

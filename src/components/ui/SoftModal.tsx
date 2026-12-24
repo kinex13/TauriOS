@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { tr } from '../../app/i18n';
 import { useUIStore } from '../../stores';
@@ -44,6 +44,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
   children,
 }) => {
   const locale = useUIStore((s) => s.locale);
+  const reduceMotion = useReducedMotion();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -109,7 +110,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
     };
   }, [open, titleId]);
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (!open && reduceMotion)) return null;
 
   const isRight = placement === 'right';
 

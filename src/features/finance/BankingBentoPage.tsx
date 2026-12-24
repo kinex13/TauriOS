@@ -732,9 +732,9 @@ export const BankingBentoPage: React.FC = () => {
           </button>
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT COLUMN: Connected Accounts & Limits + Spending Trend */}
-        <div className="lg:col-span-4 flex flex-col gap-4 min-h-0 xl:overflow-y-auto">
+        <div className="lg:col-span-4 flex flex-col gap-4 min-w-0">
           <WidgetErrorBoundary>
             <AccountsLimitsCard
               accounts={accounts}
@@ -749,7 +749,7 @@ export const BankingBentoPage: React.FC = () => {
           </WidgetErrorBoundary>
 
           {/* Spending vs Budget Trend */}
-          <BentoCard className="p-4 flex-auto grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_auto_minmax(64px,1fr)] min-h-min gap-3">
+          <BentoCard className="p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium text-ink">
                 {t(
@@ -811,10 +811,19 @@ export const BankingBentoPage: React.FC = () => {
 
             {(trend?.totalExpense ?? 0) > 0 && trend ? (
               <WidgetErrorBoundary>
-                <TrendAreaChart data={trend.points} height="100%" />
+                <TrendAreaChart
+                  data={trend.points.map(({ label, value }) => ({
+                    label: label.split(' · ')[0],
+                    tooltipLabel: label,
+                    value,
+                  }))}
+                  height={148}
+                  locale={locale}
+                  currency={displayCurrency}
+                />
               </WidgetErrorBoundary>
             ) : (
-              <div className="flex items-center justify-center text-xs text-muted">
+              <div className="flex h-28 items-center justify-center text-xs text-muted">
                 {t(
                   `No expenses in ${displayCurrency} for selected period`,
                   `Нет расходов за выбранный период (${displayCurrency})`,

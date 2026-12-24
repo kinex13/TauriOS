@@ -316,7 +316,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {activeSection !== 'overview' && (
               <div className="mb-5">
                 <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title}</h1>
-                <p className="text-sm text-muted mt-0.5">{subtitle}</p>
+                <p className="text-sm text-muted dark:text-ink mt-0.5">{subtitle}</p>
               </div>
             )}
             <main id="main-content" tabIndex={-1} className="outline-none">

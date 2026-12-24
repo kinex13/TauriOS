@@ -272,7 +272,7 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       const yMin = rawMin < 0 ? -computeNiceMax(Math.abs(rawMin)) : 0;
       const ySpan = yMax - yMin || 1;
 
-      const tickCount = h >= 148 ? 3 : 2;
+      const tickCount = allZero ? 1 : h >= 148 ? 3 : 2;
       const yTicks: Array<{ value: number; label: string }> = [];
       for (let i = 0; i <= tickCount; i += 1) {
         const val = yMin + (ySpan * i) / tickCount;
@@ -315,24 +315,19 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       // Choose evenly spaced X-axis indices so labels never collide
       const xTickIndices: number[] = [];
       if (effectiveShowX && data.length > 0) {
-        const maxXLabels = Math.max(2, Math.floor(innerW / 54));
-        if (data.length <= maxXLabels) {
-          for (let i = 0; i < data.length; i += 1) xTickIndices.push(i);
-        } else {
-          const stride = Math.ceil((data.length - 1) / (maxXLabels - 1));
-          for (let i = 0; i < data.length; i += stride) {
+        // End labels extend inward, so reserve an extra half label at each edge.
+        const labelWidth = data.reduce((max, point) => Math.max(max, point.label.length * 7), 32);
+        const last = data.length - 1;
+        xTickIndices.push(0);
+        if (last > 0 && innerW >= labelWidth * 2 + 6) {
+          let right = coords[0].x + labelWidth;
+          for (let i = 1; i < last; i += 1) {
+            const left = coords[i].x - labelWidth / 2;
+            if (left < right + 6 || left + labelWidth + 6 > coords[last].x - labelWidth) continue;
             xTickIndices.push(i);
+            right = left + labelWidth;
           }
-          const lastIdx = data.length - 1;
-          if (xTickIndices[xTickIndices.length - 1] !== lastIdx) {
-            // Avoid crowding the final label against the penultimate one
-            const prevIdx = xTickIndices[xTickIndices.length - 1];
-            if (coords[lastIdx].x - coords[prevIdx].x < 36) {
-              xTickIndices[xTickIndices.length - 1] = lastIdx;
-            } else {
-              xTickIndices.push(lastIdx);
-            }
-          }
+          xTickIndices.push(last);
         }
       }
 
