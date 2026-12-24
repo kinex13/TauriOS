@@ -41,6 +41,7 @@ function attachMockBridge(targetPage) {
         enabled: Boolean(args.enabled),
         dark: args.dark,
         opacity: args.opacity,
+        material: args.material,
       });
       return Boolean(args.enabled);
     }
@@ -372,6 +373,17 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
           errors.push(`expected 4 distinct Task Distribution colors, got ${colors.size}: ${[...colors].join(', ')}`);
         }
       }
+      for (const chart of charts) {
+        const yLabels = [...chart.querySelectorAll('text[text-anchor="end"]')].map((el) =>
+          (el.textContent || '').trim()
+        );
+        for (let i = 1; i < yLabels.length; i += 1) {
+          if (yLabels[i] && yLabels[i] === yLabels[i - 1]) {
+            errors.push(`duplicate Y-axis tick label "${yLabels[i]}" in chart: [${yLabels.join(', ')}]`);
+            break;
+          }
+        }
+      }
     }
     return errors;
   }, overview);
@@ -398,6 +410,32 @@ try {
     'Expected initial set_acrylic call with dark: true and opacity byte'
   );
   await inspect('overview-dark', { overview: true, checkContrast: true });
+
+  // Capture Dark-mode Tasks Productivity tooltip and verify it stays strictly inside the viewport
+  await navigate('Tasks');
+  await page.screenshot({ path: resolve(output, 'tasks-dark.png'), animations: 'disabled' });
+  const darkLastBar = page.locator('main [tabindex="0"][aria-label]').last();
+  await darkLastBar.hover();
+  const darkTip = page.locator('[data-hatch-tooltip]');
+  await darkTip.waitFor({ state: 'visible' });
+  const darkTipBox = await darkTip.boundingBox();
+  assert.ok(
+    darkTipBox &&
+      darkTipBox.width > 40 &&
+      darkTipBox.x >= 0 &&
+      darkTipBox.x + darkTipBox.width <= 1440 &&
+      darkTipBox.y >= 0 &&
+      darkTipBox.y + darkTipBox.height <= 880,
+    `Dark Productivity tooltip clipped or misplaced at 1440x880: ${JSON.stringify(darkTipBox)}`
+  );
+  await page.screenshot({ path: resolve(output, 'tasks-tooltip-dark.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await darkTip.waitFor({ state: 'hidden' });
+
+  // Capture Dark-mode Transparency Studio
+  await navigate('Settings');
+  await page.screenshot({ path: resolve(output, 'settings-studio-dark.png'), animations: 'disabled' });
+  await navigate('Overview');
 
   // Switch to Light mode and verify Desktop Glass syncs dark: false and renders light frosted cards
   await button('Switch to light theme').click();
@@ -476,6 +514,61 @@ try {
           return null;
         });
         if (notesCheck) failures.push(`notes-${width} ${notesCheck}`);
+      }
+      if (section.id === 'overview' && width === 1440) {
+        const inboxActiveAll = await page.evaluate(() => {
+          const btn = [...document.querySelectorAll('main button')].find(
+            (b) => b.textContent?.trim() === 'All' && b.className.includes('glass-pill-active')
+          );
+          return btn ? getComputedStyle(btn).backgroundColor : null;
+        });
+        assert.ok(
+          inboxActiveAll && inboxActiveAll !== 'rgb(15, 23, 42)',
+          `Overview Inbox "All" chip must use .glass-pill-active in Light mode, got: ${inboxActiveAll}`
+        );
+      }
+      if (section.id === 'settings' && width === 1440) {
+        const settingsTabOk = await page.evaluate(() => {
+          const tab = document.querySelector('main [role="tab"][aria-selected="true"]');
+          return tab
+            ? tab.classList.contains('glass-pill-active') &&
+                getComputedStyle(tab).backgroundColor !== 'rgb(15, 23, 42)'
+            : false;
+        });
+        assert.ok(settingsTabOk, 'Active Settings tab must use .glass-pill-active in Light mode');
+        await page.screenshot({ path: resolve(output, 'settings-studio-light.png'), animations: 'disabled' });
+      }
+      if (section.id === 'tasks' && (width === 1440 || width === 1024)) {
+        if (width === 1440) {
+          const tasksPillOk = await page.evaluate(() => {
+            const allBtn = [...document.querySelectorAll('main button')].find(
+              (b) => b.textContent?.trim() === 'All'
+            );
+            const sevenDayTab = document.querySelector('main [role="tab"][aria-selected="true"]');
+            return Boolean(
+              allBtn?.classList.contains('glass-pill-active') &&
+                getComputedStyle(allBtn).backgroundColor !== 'rgb(15, 23, 42)' &&
+                sevenDayTab?.classList.contains('glass-pill-active')
+            );
+          });
+          assert.ok(tasksPillOk, 'Tasks active filter pill and 7d tab must use .glass-pill-active in Light mode');
+        }
+        const lastBar = page.locator('main [tabindex="0"][aria-label]').last();
+        await lastBar.hover();
+        const tip = page.locator('[data-hatch-tooltip]');
+        await tip.waitFor({ state: 'visible' });
+        const tipBox = await tip.boundingBox();
+        assert.ok(
+          tipBox &&
+            tipBox.width > 40 &&
+            tipBox.x >= 0 &&
+            tipBox.x + tipBox.width <= width &&
+            tipBox.y >= 0 &&
+            tipBox.y + tipBox.height <= height,
+          `Light Productivity tooltip clipped at ${width}x${height}: ${JSON.stringify(tipBox)}`
+        );
+        await page.keyboard.press('Escape');
+        await tip.waitFor({ state: 'hidden' });
       }
       if (section.id === 'tasks' && width === 1024) {
         const quickBox = await page.locator('#quick-add-task-input').boundingBox();
@@ -588,13 +681,103 @@ try {
   );
   const transparencySlider = page.getByRole('slider', { name: 'Прозрачность фона окна' });
   const backdropFrostSlider = page.getByRole('slider', { name: 'Матовость фона' });
+  const topbarTransparencySlider = page.getByRole('slider', { name: 'Прозрачность верхней панели' });
+  const seamlessSwitch = page.getByRole('switch', { name: 'Бесшовная верхняя панель' });
   const widgetTransparencySlider = page.getByRole('slider', { name: 'Прозрачность виджетов' });
   const widgetFrostSlider = page.getByRole('slider', { name: 'Матовость виджетов' });
+  const sidebarTransparencySlider = page.getByRole('slider', { name: 'Прозрачность панели' });
+  const vibrancySlider = page.getByRole('slider', { name: 'Насыщенность стекла' });
   await transparencySlider.waitFor({ state: 'visible' });
   await backdropFrostSlider.waitFor({ state: 'visible' });
+  await topbarTransparencySlider.waitFor({ state: 'visible' });
+  await seamlessSwitch.waitFor({ state: 'visible' });
   await widgetTransparencySlider.waitFor({ state: 'visible' });
   await widgetFrostSlider.waitFor({ state: 'visible' });
+  await sidebarTransparencySlider.waitFor({ state: 'visible' });
+  await vibrancySlider.waitFor({ state: 'visible' });
   await page.screenshot({ path: resolve(output, 'settings-ru.png'), animations: 'disabled' });
+
+  // Verify Desktop material 4-way selector invokes set_acrylic with material
+  for (const [label, expected] of [
+    ['Mica', 'mica'],
+    ['Mica Alt', 'mica-alt'],
+    ['Чистое размытие', 'clear'],
+    ['Acrylic', 'acrylic'],
+  ]) {
+    const prevMatCalls = acrylicCalls.length;
+    await button(label).click();
+    await page.waitForFunction(
+      (mat) => document.documentElement.dataset.desktopMaterial === mat,
+      expected
+    );
+    assert.ok(
+      acrylicCalls.slice(prevMatCalls).some((c) => c.enabled && c.material === expected),
+      `Expected set_acrylic call with material: ${expected}`
+    );
+  }
+
+  // Verify Top bar transparency, Seamless titlebar, Sidebar transparency & Glass vibrancy
+  const beforeHeaderAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim()
+  );
+  await topbarTransparencySlider.fill('40');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() !== prev,
+    beforeHeaderAlpha
+  );
+  await seamlessSwitch.click();
+  await page.waitForFunction(() => document.documentElement.dataset.seamlessHeader === 'false');
+  await seamlessSwitch.click();
+  await page.waitForFunction(() => document.documentElement.dataset.seamlessHeader === 'true');
+
+  const beforeRailAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--rail-alpha').trim()
+  );
+  await sidebarTransparencySlider.fill('60');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--rail-alpha').trim() !== prev,
+    beforeRailAlpha
+  );
+
+  const beforeSaturate = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--glass-saturate').trim()
+  );
+  await vibrancySlider.fill('165');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--glass-saturate').trim() !== prev,
+    beforeSaturate
+  );
+
+  // Verify Fine-tune Glass border glow slider
+  await page.getByRole('button', { name: 'Тонкая настройка' }).click();
+  const borderGlowSlider = page.getByRole('slider', { name: 'Свечение граней стекла' });
+  await borderGlowSlider.waitFor({ state: 'visible' });
+  const beforeBorderLight = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--glass-border-alpha-light').trim()
+  );
+  await borderGlowSlider.fill('80');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--glass-border-alpha-light').trim() !==
+      prev,
+    beforeBorderLight
+  );
+
+  // Verify Crystal profile & Reset button
+  await button('Кристалл').click();
+  await page.waitForFunction(
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.36'
+  );
+  await button('Сбросить настройки стекла').click();
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.68' &&
+      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() === '0.24' &&
+      document.documentElement.dataset.desktopMaterial === 'acrylic' &&
+      document.documentElement.dataset.seamlessHeader === 'true'
+  );
 
   const beforeTint = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim()

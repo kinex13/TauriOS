@@ -1,4 +1,23 @@
 #[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackdropMaterial {
+    Acrylic,
+    Mica,
+    MicaAlt,
+    ClearBlur,
+}
+
+#[cfg(any(windows, test))]
+fn parse_material(material: Option<&str>) -> BackdropMaterial {
+    match material.map(str::trim) {
+        Some("mica") => BackdropMaterial::Mica,
+        Some("mica-alt") => BackdropMaterial::MicaAlt,
+        Some("clear") | Some("blur") => BackdropMaterial::ClearBlur,
+        _ => BackdropMaterial::Acrylic,
+    }
+}
+
+#[cfg(any(windows, test))]
 const MIN_ACRYLIC_ALPHA: u8 = 1;
 #[cfg(any(windows, test))]
 const MAX_ACRYLIC_ALPHA: u8 = 235;
@@ -87,6 +106,7 @@ pub fn set_acrylic(
     enabled: bool,
     dark: Option<bool>,
     opacity: Option<u8>,
+    material: Option<String>,
 ) -> bool {
     if window.label() != "main" {
         return false;
@@ -95,16 +115,42 @@ pub fn set_acrylic(
     {
         use windows::core::BOOL;
         use windows::Win32::Graphics::Dwm::{
-            DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE,
-            DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+            DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMSBT_NONE,
+            DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
+            DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         };
         use windows::Win32::UI::Controls::MARGINS;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_SYSMENU,
+        };
         use windows::UI::ViewManagement::UISettings;
 
         let Ok(hwnd) = window.hwnd() else {
             return false;
         };
+
+        // Strip WS_SYSMENU on the frameless window so Windows 11 DWM does not paint ghost
+        // native caption buttons behind our custom transparent titlebar when maximized,
+        // while keeping WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX intact.
+        // SAFETY: hwnd is a valid top-level window handle belonging to this process.
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let sys_menu = WS_SYSMENU.0 as isize;
+            if (style & sys_menu) != 0 {
+                let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style & !sys_menu);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+
         let active = enabled
             && UISettings::new()
                 .and_then(|settings| settings.AdvancedEffectsEnabled())
@@ -118,6 +164,7 @@ pub fn set_acrylic(
                 (243, 244, 247)
             };
             let alpha = clamp_acrylic_alpha(opacity);
+            let parsed_material = parse_material(material.as_deref());
             let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
 
             let full_margins = MARGINS {
@@ -128,12 +175,11 @@ pub fn set_acrylic(
             };
             let immersive_dark = BOOL::from(is_dark);
             let corner_round = DWMWCP_ROUND;
-            let backdrop_acrylic = DWMSBT_TRANSIENTWINDOW;
 
             // SAFETY: DWM copies each typed attribute synchronously for this HWND.
-            // Preserve tao's startup DwmEnableBlurBehindWindow compositing so the
-            // native Windows 11 Desktop Acrylic backdrop renders behind WebView2.
-            let applied = unsafe {
+            // Preserve tao's startup DwmEnableBlurBehindWindow compositing so native
+            // Windows 11 backdrops render behind WebView2.
+            unsafe {
                 let _ = DwmExtendFrameIntoClientArea(hwnd, &full_margins);
                 let _ = DwmSetWindowAttribute(
                     hwnd,
@@ -147,11 +193,59 @@ pub fn set_acrylic(
                     std::ptr::from_ref(&corner_round).cast(),
                     std::mem::size_of_val(&corner_round) as u32,
                 );
+            }
+
+            if parsed_material == BackdropMaterial::ClearBlur {
+                // Clear DWMSBT_* first so SWCA and DWM system backdrops never stack.
+                let backdrop_none = DWMSBT_NONE;
+                // SAFETY: DWM copies the typed value synchronously for this HWND.
+                unsafe {
+                    let _ = DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_SYSTEMBACKDROP_TYPE,
+                        std::ptr::from_ref(&backdrop_none).cast(),
+                        std::mem::size_of_val(&backdrop_none) as u32,
+                    );
+                }
+                if win_swca::apply_swca_accent(
+                    hwnd,
+                    win_swca::ACCENT_ENABLE_ACRYLICBLURBEHIND,
+                    r,
+                    g,
+                    b,
+                    alpha,
+                ) {
+                    return true;
+                }
+                // Fallback if SWCA is unavailable.
+                let backdrop_acrylic = DWMSBT_TRANSIENTWINDOW;
+                let applied = unsafe {
+                    DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_SYSTEMBACKDROP_TYPE,
+                        std::ptr::from_ref(&backdrop_acrylic).cast(),
+                        std::mem::size_of_val(&backdrop_acrylic) as u32,
+                    )
+                };
+                return applied.is_ok();
+            }
+
+            let backdrop_type = match parsed_material {
+                BackdropMaterial::Mica => DWMSBT_MAINWINDOW,
+                BackdropMaterial::MicaAlt => DWMSBT_TABBEDWINDOW,
+                BackdropMaterial::Acrylic | BackdropMaterial::ClearBlur => DWMSBT_TRANSIENTWINDOW,
+            };
+
+            // Disable any prior SWCA accent before applying DWMSBT_* so passes never conflict.
+            let _ = win_swca::apply_swca_accent(hwnd, win_swca::ACCENT_DISABLED, 0, 0, 0, 0);
+
+            // SAFETY: DWM copies the typed attribute synchronously for this HWND.
+            let applied = unsafe {
                 DwmSetWindowAttribute(
                     hwnd,
                     DWMWA_SYSTEMBACKDROP_TYPE,
-                    std::ptr::from_ref(&backdrop_acrylic).cast(),
-                    std::mem::size_of_val(&backdrop_acrylic) as u32,
+                    std::ptr::from_ref(&backdrop_type).cast(),
+                    std::mem::size_of_val(&backdrop_type) as u32,
                 )
             };
 
@@ -192,14 +286,14 @@ pub fn set_acrylic(
     }
     #[cfg(not(windows))]
     {
-        let _ = (enabled, dark, opacity);
+        let _ = (enabled, dark, opacity, material);
         false
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{clamp_acrylic_alpha, pack_abgr_color};
+    use super::{clamp_acrylic_alpha, pack_abgr_color, parse_material, BackdropMaterial};
 
     #[test]
     fn packs_abgr_color_bytes_in_windows_order() {
@@ -213,5 +307,17 @@ mod tests {
         assert_eq!(clamp_acrylic_alpha(Some(0)), 1);
         assert_eq!(clamp_acrylic_alpha(Some(56)), 56);
         assert_eq!(clamp_acrylic_alpha(Some(255)), 235);
+    }
+
+    #[test]
+    fn parses_desktop_backdrop_materials() {
+        assert_eq!(parse_material(None), BackdropMaterial::Acrylic);
+        assert_eq!(parse_material(Some("acrylic")), BackdropMaterial::Acrylic);
+        assert_eq!(parse_material(Some("mica")), BackdropMaterial::Mica);
+        assert_eq!(parse_material(Some("mica-alt")), BackdropMaterial::MicaAlt);
+        assert_eq!(parse_material(Some("clear")), BackdropMaterial::ClearBlur);
+        assert_eq!(parse_material(Some("blur")), BackdropMaterial::ClearBlur);
+        assert_eq!(parse_material(Some(" mica ")), BackdropMaterial::Mica);
+        assert_eq!(parse_material(Some("unknown")), BackdropMaterial::Acrylic);
     }
 }

@@ -390,7 +390,7 @@ export const CalendarPage: React.FC = () => {
                 aria-selected={view === id}
                 onClick={() => setView(id)}
                 className={`px-3 py-1.5 rounded-[10px] text-xs font-medium transition-colors ${
-                  view === id ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  view === id ? 'glass-pill-active' : 'text-muted hover:text-ink'
                 }`}
               >
                 {label}
@@ -497,20 +497,18 @@ export const CalendarPage: React.FC = () => {
                 }}
                 className={`py-2 rounded-xl flex flex-col items-center gap-0.5 transition-colors border ${
                   selected
-                    ? 'bg-ink text-canvas border-ink'
+                    ? 'glass-pill-active'
                     : today
                       ? 'bg-info/10 text-ink border-info/40'
                       : 'bg-inset/50 text-ink border-transparent hover:border-line'
                 }`}
               >
-                <span className={`text-[10px] uppercase ${selected ? 'text-canvas/75' : 'text-muted'}`}>
+                <span className={`text-[10px] uppercase ${selected ? 'text-ink/80' : 'text-muted'}`}>
                   {format(day, 'EEEEEE', { locale: dfLocale })}
                 </span>
                 <span className="text-xs font-semibold tabular-nums">{format(day, 'd')}</span>
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    count > 0 ? (selected ? 'bg-canvas' : 'bg-accent-ink') : 'bg-transparent'
-                  }`}
+                  className={`w-1.5 h-1.5 rounded-full ${count > 0 ? 'bg-accent-ink' : 'bg-transparent'}`}
                 />
               </button>
             );

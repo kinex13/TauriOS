@@ -185,14 +185,14 @@ export const AccountsLimitsCard: React.FC<AccountsLimitsCardProps> = memo(
                 <span className="font-medium leading-tight">
                   {t('Total balance', 'Общий баланс', 'Загальний баланс')}
                 </span>
-                <div className="inline-flex rounded-full bg-card border border-line p-0.5 text-[10px] shrink-0">
+                <div className="inline-flex rounded-full bg-inset/80 border border-line p-0.5 text-[10px] shrink-0">
                   {SUPPORTED_DISPLAY_CURRENCIES.map((curr) => (
                     <button
                       key={curr}
                       type="button"
                       onClick={() => setDisplayCurrency(curr)}
                       className={`px-1.5 py-0.5 rounded-full font-medium transition-colors ${
-                        displayCurrency === curr ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                        displayCurrency === curr ? 'glass-pill-active' : 'text-muted hover:text-ink'
                       }`}
                     >
                       {curr}

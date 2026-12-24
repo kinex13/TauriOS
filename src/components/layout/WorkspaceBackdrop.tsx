@@ -11,9 +11,10 @@ export const WorkspaceBackdrop: React.FC = memo(() => {
   const backdropFrost = useUIStore((s) => s.backdrop.backdropFrost);
   const scrim = useUIStore((s) => s.backdrop.scrim);
   const windowTransparency = useUIStore((s) => s.backdrop.windowTransparency);
+  const desktopMaterial = useUIStore((s) => s.backdrop.desktopMaterial);
   const theme = useUIStore((s) => s.theme);
 
-  useDesktopAcrylic(preset, theme, windowTransparency);
+  useDesktopAcrylic(preset, theme, windowTransparency, desktopMaterial);
 
   const bgStyle = useMemo<React.CSSProperties>(() => {
     if (preset === 'solid') return {};

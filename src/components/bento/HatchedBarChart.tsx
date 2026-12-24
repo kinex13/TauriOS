@@ -1,4 +1,13 @@
-import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -51,10 +60,12 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
     const hatchId = useId().replace(/:/g, '');
     const [hover, setHover] = useState<number | null>(null);
     const [anchor, setAnchor] = useState<TooltipAnchor | null>(null);
+    const [tipWidth, setTipWidth] = useState<number>(160);
     const [containerWidth, setContainerWidth] = useState<number>(0);
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const tooltipRef = useRef<HTMLDivElement | null>(null);
 
     const bars = useMemo<NormalizedBar[]>(
       () =>
@@ -113,29 +124,43 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
       };
     }, []);
 
+    useLayoutEffect(() => {
+      if (hover === null || !tooltipRef.current) return;
+      const measured = Math.round(tooltipRef.current.getBoundingClientRect().width);
+      if (measured > 0 && Math.abs(measured - tipWidth) > 1) {
+        setTipWidth(measured);
+      }
+    }, [hover, anchor, tipWidth]);
+
     useEffect(() => {
       if (hover === null) return;
       const handleClear = () => clearHover();
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') clearHover();
+      };
       window.addEventListener('scroll', handleClear, true);
       window.addEventListener('resize', handleClear);
+      window.addEventListener('keydown', handleKeyDown);
       return () => {
         window.removeEventListener('scroll', handleClear, true);
         window.removeEventListener('resize', handleClear);
+        window.removeEventListener('keydown', handleKeyDown);
       };
     }, [hover, clearHover]);
 
     const isCompact = containerWidth > 0 && containerWidth < 320;
     const activeItem = hover !== null ? bars[hover] : undefined;
 
-    const { clampedX, arrowOffset } = useMemo(() => {
-      if (!anchor) return { clampedX: 0, arrowOffset: 0 };
-      const cx =
-        typeof window !== 'undefined' ? Math.max(112, Math.min(window.innerWidth - 112, anchor.x)) : anchor.x;
+    const { clampedLeft, arrowLeft } = useMemo(() => {
+      if (!anchor) return { clampedLeft: 0, arrowLeft: 0 };
+      const pad = 12;
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const left = Math.max(pad, Math.min(vw - tipWidth - pad, Math.round(anchor.x - tipWidth / 2)));
       return {
-        clampedX: cx,
-        arrowOffset: Math.max(-64, Math.min(64, anchor.x - cx)),
+        clampedLeft: left,
+        arrowLeft: Math.max(14, Math.min(tipWidth - 14, Math.round(anchor.x - left))),
       };
-    }, [anchor]);
+    }, [anchor, tipWidth]);
 
     return (
       <div
@@ -251,59 +276,65 @@ export const HatchedBarChart: React.FC<HatchedBarChartProps> = memo(
           createPortal(
             <AnimatePresence>
               {activeItem && anchor && (
-                <motion.div
+                <div
                   key={`hatch-tip-${hover}`}
-                  initial={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
-                  transition={{ duration: 0.13, ease: BAR_EASE }}
-                  className="pointer-events-none fixed z-[60] whitespace-nowrap rounded-xl px-3 py-2 text-[11.5px] glass-popover border text-ink"
+                  ref={tooltipRef}
+                  data-hatch-tooltip=""
+                  className="pointer-events-none fixed z-[60] whitespace-nowrap"
                   style={{
-                    left: clampedX,
+                    left: clampedLeft,
                     top: anchor.y,
-                    transform: anchor.flipBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
-                    willChange: 'transform, opacity',
+                    transform: anchor.flipBelow ? 'translate3d(0, 0, 0)' : 'translate3d(0, -100%, 0)',
                   }}
                 >
-                  {activeItem.details?.length ? (
-                    <div className="space-y-1">
-                      {activeItem.details.map((d) => (
-                        <div key={d.label} className="flex items-center justify-between gap-3">
-                          <span className="inline-flex items-center gap-2">
-                            <span
-                              className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${
-                                d.swatch === 'hatch'
-                                  ? 'border border-[var(--soft-glass-border)] opacity-85'
-                                  : 'bg-accent'
-                              }`}
-                              style={
-                                d.swatch === 'hatch'
-                                  ? {
-                                      backgroundImage:
-                                        'repeating-linear-gradient(-45deg, transparent 0 2px, currentColor 2px 3px)',
-                                    }
-                                  : undefined
-                              }
-                            />
-                            <span className="text-muted">{d.label}</span>
-                          </span>
-                          <span className="font-medium tabular-nums text-ink">{d.value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-ink tabular-nums">{activeItem.ariaText}</span>
-                  )}
-                  <span
-                    className={`absolute w-2.5 h-2.5 rotate-45 bg-[rgb(var(--surface)/0.94)] border-[var(--soft-glass-border)] ${
-                      anchor.flipBelow ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-r border-b'
-                    }`}
-                    style={{
-                      left: `calc(50% + ${arrowOffset}px)`,
-                      transform: 'translateX(-50%) rotate(45deg)',
-                    }}
-                  />
-                </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: anchor.flipBelow ? -3 : 3 }}
+                    transition={{ duration: 0.13, ease: BAR_EASE }}
+                    className="relative rounded-xl px-3 py-2 text-[11.5px] glass-popover border text-ink"
+                    style={{ willChange: 'transform, opacity' }}
+                  >
+                    {activeItem.details?.length ? (
+                      <div className="space-y-1">
+                        {activeItem.details.map((d) => (
+                          <div key={d.label} className="flex items-center justify-between gap-3">
+                            <span className="inline-flex items-center gap-2">
+                              <span
+                                className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${
+                                  d.swatch === 'hatch'
+                                    ? 'border border-[var(--soft-glass-border)] opacity-85'
+                                    : 'bg-accent'
+                                }`}
+                                style={
+                                  d.swatch === 'hatch'
+                                    ? {
+                                        backgroundImage:
+                                          'repeating-linear-gradient(-45deg, transparent 0 2px, currentColor 2px 3px)',
+                                      }
+                                    : undefined
+                                }
+                              />
+                              <span className="text-muted">{d.label}</span>
+                            </span>
+                            <span className="font-medium tabular-nums text-ink">{d.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-ink tabular-nums">{activeItem.ariaText}</span>
+                    )}
+                    <span
+                      className={`absolute w-2.5 h-2.5 bg-[rgb(var(--surface)/0.94)] border-[var(--soft-glass-border)] ${
+                        anchor.flipBelow ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-r border-b'
+                      }`}
+                      style={{
+                        left: arrowLeft,
+                        transform: 'translateX(-50%) rotate(45deg)',
+                      }}
+                    />
+                  </motion.div>
+                </div>
               )}
             </AnimatePresence>,
             document.body

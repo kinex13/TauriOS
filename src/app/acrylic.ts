@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import type { DesktopMaterial } from './backdrop';
 
 const key = (preset: string) => 'lifeos.acrylic.' + preset;
 const defaults = new Set(['acrylic', 'mist']);
@@ -35,7 +36,12 @@ export function useAcrylic(preset: string) {
 
 // Serialize native changes so a late reply cannot reverse a newer choice.
 let pending = Promise.resolve();
-export function useDesktopAcrylic(preset: string, theme: 'light' | 'dark', windowTransparency: number) {
+export function useDesktopAcrylic(
+  preset: string,
+  theme: 'light' | 'dark',
+  windowTransparency: number,
+  material: DesktopMaterial = 'acrylic'
+) {
   const { enabled } = useAcrylic(preset);
   useEffect(() => {
     let current = true;
@@ -49,6 +55,7 @@ export function useDesktopAcrylic(preset: string, theme: 'light' | 'dark', windo
           enabled,
           dark: theme === 'dark',
           opacity: tintAlpha,
+          material,
         }).catch(() => false));
       if (!current) return;
       if (enabled && applied === true) root.dataset.acrylic = 'true';
@@ -58,5 +65,5 @@ export function useDesktopAcrylic(preset: string, theme: 'light' | 'dark', windo
     return () => {
       current = false;
     };
-  }, [enabled, theme, windowTransparency]);
+  }, [enabled, theme, windowTransparency, material]);
 }

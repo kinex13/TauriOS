@@ -246,7 +246,7 @@ export const SettingsPage: React.FC = () => {
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                  active ? 'bg-ink text-canvas shadow-sm' : 'text-muted hover:text-ink hover:bg-inset/70'
+                  active ? 'glass-pill-active' : 'text-muted hover:text-ink hover:bg-inset/70'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export const SettingsPage: React.FC = () => {
                 {tab.badge && (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
-                      active ? 'bg-canvas/20 text-canvas' : 'bg-accent/25 text-accent-ink'
+                      active ? 'bg-accent/20 text-accent-ink' : 'bg-accent/25 text-accent-ink'
                     }`}
                   >
                     {tab.badge}

@@ -2,20 +2,26 @@ import type React from 'react';
 
 export type BackdropPreset =
   'acrylic' | 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
-export type GlassLevel = 'solid' | 'frosted' | 'airy';
+export type GlassLevel = 'solid' | 'frosted' | 'airy' | 'crystal';
+export type DesktopMaterial = 'acrylic' | 'mica' | 'mica-alt' | 'clear';
 export type NavMode = 'top' | 'sidebar-autohide' | 'sidebar-pinned';
 
 export interface BackdropSettings {
   preset: BackdropPreset;
   customImage: string | null;
   glass: GlassLevel;
+  desktopMaterial: DesktopMaterial;
   blur: number; // backdrop image blur: 0 - 24 px
   scrim: number; // backdrop readability scrim: 0 - 75 %
-  cardTransparency: number; // 0 - 80 % (alpha = 1 - pct/100)
-  railTransparency: number; // 0 - 80 %
-  cardBlur: number; // frosted card blur: 0 - 24 px
+  cardTransparency: number; // 0 - 85 % (alpha = 1 - pct/100)
+  railTransparency: number; // 0 - 85 %
+  cardBlur: number; // frosted card blur: 0 - 28 px
   windowTransparency: number; // 0 - 100 % (DWM acrylic desktop visibility)
   backdropFrost: number; // 0 - 100 % (backdrop frosted matte intensity)
+  headerTransparency: number; // 0 - 95 % (top bar transparency)
+  seamlessHeader: boolean; // blend top bar into window backdrop without opaque seam
+  glassSaturation: number; // 100 - 180 % (backdrop saturation boost)
+  borderLuminosity: number; // 0 - 100 % (specular border & rim intensity)
   navMode: NavMode;
   autoHideRail: boolean;
 }
@@ -24,17 +30,64 @@ const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
 
 export const GLASS_PRESETS: Record<
   GlassLevel,
-  { cardTransparency: number; railTransparency: number; cardBlur: number }
+  {
+    cardTransparency: number;
+    railTransparency: number;
+    cardBlur: number;
+    windowTransparency: number;
+    backdropFrost: number;
+    headerTransparency: number;
+    glassSaturation: number;
+    borderLuminosity: number;
+  }
 > = {
-  airy: { cardTransparency: 46, railTransparency: 52, cardBlur: 18 },
-  frosted: { cardTransparency: 32, railTransparency: 38, cardBlur: 14 },
-  solid: { cardTransparency: 8, railTransparency: 16, cardBlur: 6 },
+  solid: {
+    cardTransparency: 10,
+    railTransparency: 18,
+    cardBlur: 6,
+    windowTransparency: 40,
+    backdropFrost: 55,
+    headerTransparency: 34,
+    glassSaturation: 110,
+    borderLuminosity: 40,
+  },
+  frosted: {
+    cardTransparency: 32,
+    railTransparency: 38,
+    cardBlur: 14,
+    windowTransparency: 72,
+    backdropFrost: 35,
+    headerTransparency: 76,
+    glassSaturation: 130,
+    borderLuminosity: 45,
+  },
+  airy: {
+    cardTransparency: 50,
+    railTransparency: 52,
+    cardBlur: 18,
+    windowTransparency: 84,
+    backdropFrost: 24,
+    headerTransparency: 84,
+    glassSaturation: 145,
+    borderLuminosity: 55,
+  },
+  crystal: {
+    cardTransparency: 64,
+    railTransparency: 64,
+    cardBlur: 8,
+    windowTransparency: 92,
+    backdropFrost: 10,
+    headerTransparency: 92,
+    glassSaturation: 155,
+    borderLuminosity: 68,
+  },
 };
 
-const DEFAULT_BACKDROP: BackdropSettings = {
+export const DEFAULT_BACKDROP: BackdropSettings = {
   preset: 'acrylic',
   customImage: null,
   glass: 'frosted',
+  desktopMaterial: 'acrylic',
   blur: 0,
   scrim: 0,
   cardTransparency: 32,
@@ -42,8 +95,21 @@ const DEFAULT_BACKDROP: BackdropSettings = {
   cardBlur: 14,
   windowTransparency: 72,
   backdropFrost: 35,
+  headerTransparency: 76,
+  seamlessHeader: true,
+  glassSaturation: 130,
+  borderLuminosity: 45,
   navMode: 'top',
   autoHideRail: true,
+};
+
+export const DEFAULT_GLASS_OPTICS: Partial<BackdropSettings> = {
+  glass: DEFAULT_BACKDROP.glass,
+  desktopMaterial: DEFAULT_BACKDROP.desktopMaterial,
+  blur: DEFAULT_BACKDROP.blur,
+  scrim: DEFAULT_BACKDROP.scrim,
+  ...GLASS_PRESETS.frosted,
+  seamlessHeader: DEFAULT_BACKDROP.seamlessHeader,
 };
 
 const OCEAN_SVG_DARK = encodeURIComponent(
@@ -222,7 +288,8 @@ export function loadBackdropSettings(): BackdropSettings {
     if (!raw) return DEFAULT_BACKDROP;
     const parsed = JSON.parse(raw) as Partial<BackdropSettings>;
     const validPresets: BackdropPreset[] = [...BACKDROP_PRESETS.map(({ id }) => id), 'custom'];
-    const validGlass: GlassLevel[] = ['solid', 'frosted', 'airy'];
+    const validGlass: GlassLevel[] = ['solid', 'frosted', 'airy', 'crystal'];
+    const validMaterials: DesktopMaterial[] = ['acrylic', 'mica', 'mica-alt', 'clear'];
     const validNavModes: NavMode[] = ['top', 'sidebar-autohide', 'sidebar-pinned'];
     const preset = validPresets.includes(parsed.preset as BackdropPreset)
       ? (parsed.preset as BackdropPreset)
@@ -230,6 +297,9 @@ export function loadBackdropSettings(): BackdropSettings {
     const glass = validGlass.includes(parsed.glass as GlassLevel)
       ? (parsed.glass as GlassLevel)
       : DEFAULT_BACKDROP.glass;
+    const desktopMaterial = validMaterials.includes(parsed.desktopMaterial as DesktopMaterial)
+      ? (parsed.desktopMaterial as DesktopMaterial)
+      : DEFAULT_BACKDROP.desktopMaterial;
     const navMode: NavMode = validNavModes.includes(parsed.navMode as NavMode)
       ? (parsed.navMode as NavMode)
       : parsed.autoHideRail === false
@@ -245,25 +315,40 @@ export function loadBackdropSettings(): BackdropSettings {
       preset: preset === 'custom' && !customImage ? 'ocean' : preset,
       customImage,
       glass,
+      desktopMaterial,
       blur: typeof parsed.blur === 'number' ? clamp(parsed.blur, 0, 24) : DEFAULT_BACKDROP.blur,
       scrim: typeof parsed.scrim === 'number' ? clamp(parsed.scrim, 0, 75) : DEFAULT_BACKDROP.scrim,
       cardTransparency:
         typeof parsed.cardTransparency === 'number'
-          ? clamp(parsed.cardTransparency, 0, 80)
+          ? clamp(parsed.cardTransparency, 0, 85)
           : fallbackGlass.cardTransparency,
       railTransparency:
         typeof parsed.railTransparency === 'number'
-          ? clamp(parsed.railTransparency, 0, 80)
+          ? clamp(parsed.railTransparency, 0, 85)
           : fallbackGlass.railTransparency,
-      cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 24) : fallbackGlass.cardBlur,
+      cardBlur: typeof parsed.cardBlur === 'number' ? clamp(parsed.cardBlur, 0, 28) : fallbackGlass.cardBlur,
       windowTransparency:
         typeof parsed.windowTransparency === 'number'
           ? clamp(parsed.windowTransparency, 0, 100)
-          : DEFAULT_BACKDROP.windowTransparency,
+          : fallbackGlass.windowTransparency,
       backdropFrost:
         typeof parsed.backdropFrost === 'number'
           ? clamp(parsed.backdropFrost, 0, 100)
-          : DEFAULT_BACKDROP.backdropFrost,
+          : fallbackGlass.backdropFrost,
+      headerTransparency:
+        typeof parsed.headerTransparency === 'number'
+          ? clamp(parsed.headerTransparency, 0, 95)
+          : fallbackGlass.headerTransparency,
+      seamlessHeader:
+        typeof parsed.seamlessHeader === 'boolean' ? parsed.seamlessHeader : DEFAULT_BACKDROP.seamlessHeader,
+      glassSaturation:
+        typeof parsed.glassSaturation === 'number'
+          ? clamp(parsed.glassSaturation, 100, 180)
+          : fallbackGlass.glassSaturation,
+      borderLuminosity:
+        typeof parsed.borderLuminosity === 'number'
+          ? clamp(parsed.borderLuminosity, 0, 100)
+          : fallbackGlass.borderLuminosity,
       navMode,
       autoHideRail: navMode === 'top',
     };
@@ -286,25 +371,53 @@ export function applyBackdropCssTokens(settings: BackdropSettings): void {
   root.setAttribute('data-backdrop', isRich ? 'rich' : 'solid');
 
   root.dataset.preset = settings.preset;
-  const cardAlpha = Math.max(0.18, 1 - settings.cardTransparency / 100);
-  const insetAlpha = Math.max(0.42, cardAlpha * 0.84);
-  const railAlpha = Math.max(0.24, 1 - settings.railTransparency / 100);
-  const cardBlur = clamp(settings.cardBlur, 0, 24);
-  const railBlur = clamp(settings.cardBlur, 0, 20);
-  const cardFrostAlpha = (cardBlur / 24) * 0.14;
+  root.dataset.seamlessHeader =
+    (settings.seamlessHeader ?? DEFAULT_BACKDROP.seamlessHeader) ? 'true' : 'false';
+  root.dataset.desktopMaterial = settings.desktopMaterial ?? DEFAULT_BACKDROP.desktopMaterial;
+
+  const cardTransparency = clamp(settings.cardTransparency ?? DEFAULT_BACKDROP.cardTransparency, 0, 85);
+  const railTransparency = clamp(settings.railTransparency ?? DEFAULT_BACKDROP.railTransparency, 0, 85);
+  const headerTransparency = clamp(settings.headerTransparency ?? DEFAULT_BACKDROP.headerTransparency, 0, 95);
+  const glassSaturation = clamp(settings.glassSaturation ?? DEFAULT_BACKDROP.glassSaturation, 100, 180);
+  const borderLuminosity = clamp(settings.borderLuminosity ?? DEFAULT_BACKDROP.borderLuminosity, 0, 100);
+  const seamlessHeader = settings.seamlessHeader ?? DEFAULT_BACKDROP.seamlessHeader;
+
+  const cardAlpha = Math.max(0.14, 1 - cardTransparency / 100);
+  const insetAlpha = Math.max(0.36, cardAlpha * 0.84);
+  const railAlpha = Math.max(0.16, 1 - railTransparency / 100);
+  const headerAlpha = Math.max(0.04, 1 - headerTransparency / 100);
+  const cardBlur = clamp(settings.cardBlur ?? DEFAULT_BACKDROP.cardBlur, 0, 28);
+  const railBlur = clamp(cardBlur, 0, 24);
+  const headerBlur = seamlessHeader
+    ? Math.min(12, Math.round(cardBlur * 0.5))
+    : Math.min(20, Math.max(8, cardBlur));
+  const cardFrostAlpha = (cardBlur / 28) * 0.14;
   const backdropFrost = clamp(settings.backdropFrost ?? DEFAULT_BACKDROP.backdropFrost, 0, 100);
   const backdropFrostAlpha = (backdropFrost / 100) * 0.34;
   const backdropFrostBlur = Math.round((backdropFrost / 100) * 16);
+  const borderScale = 0.45 + (borderLuminosity / 100) * 1.25;
+  const borderAlphaLight = 0.04 + (borderLuminosity / 100) * 0.11;
+  const borderAlphaDark = 0.05 + (borderLuminosity / 100) * 0.16;
+  const rimAlphaLight = 0.35 + (borderLuminosity / 100) * 0.55;
+  const rimAlphaDark = 0.03 + (borderLuminosity / 100) * 0.15;
 
   root.style.setProperty('--card-alpha', cardAlpha.toFixed(2));
   root.style.setProperty('--inset-alpha', insetAlpha.toFixed(2));
   root.style.setProperty('--rail-alpha', railAlpha.toFixed(2));
+  root.style.setProperty('--header-alpha', headerAlpha.toFixed(2));
+  root.style.setProperty('--header-blur', `${headerBlur}px`);
   root.style.setProperty('--card-blur', `${cardBlur}px`);
   root.style.setProperty('--rail-blur', `${railBlur}px`);
+  root.style.setProperty('--glass-saturate', `${glassSaturation}%`);
   root.style.setProperty('--card-frost-alpha', cardFrostAlpha.toFixed(3));
+  root.style.setProperty('--glass-border-scale', borderScale.toFixed(2));
+  root.style.setProperty('--glass-border-alpha-light', borderAlphaLight.toFixed(3));
+  root.style.setProperty('--glass-border-alpha-dark', borderAlphaDark.toFixed(3));
+  root.style.setProperty('--glass-rim-alpha-light', rimAlphaLight.toFixed(3));
+  root.style.setProperty('--glass-rim-alpha-dark', rimAlphaDark.toFixed(3));
   root.style.setProperty('--backdrop-frost-alpha', backdropFrostAlpha.toFixed(3));
   root.style.setProperty('--backdrop-frost-blur', `${backdropFrostBlur}px`);
-  const winTrans = clamp(settings.windowTransparency, 0, 100);
+  const winTrans = clamp(settings.windowTransparency ?? DEFAULT_BACKDROP.windowTransparency, 0, 100);
   const windowTintAlpha = Math.max(0, 0.72 * (1 - winTrans / 100));
   const backdropAcrylicOpacity = Math.max(0, 0.85 * (1 - winTrans / 100));
   root.style.setProperty('--window-tint-alpha', windowTintAlpha.toFixed(2));

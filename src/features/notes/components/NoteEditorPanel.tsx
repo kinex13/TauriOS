@@ -178,7 +178,7 @@ export const NoteEditorPanel: React.FC<NoteEditorPanelProps> = memo(
                 onClick={() => setMode('edit')}
                 aria-pressed={mode === 'edit'}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors ${
-                  mode === 'edit' ? 'bg-card text-ink font-medium shadow-xs' : 'text-muted hover:text-ink'
+                  mode === 'edit' ? 'glass-pill-active font-medium' : 'text-muted hover:text-ink'
                 }`}
               >
                 <Pencil className="w-3 h-3" />
@@ -189,7 +189,7 @@ export const NoteEditorPanel: React.FC<NoteEditorPanelProps> = memo(
                 onClick={() => setMode('preview')}
                 aria-pressed={mode === 'preview'}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors ${
-                  mode === 'preview' ? 'bg-card text-ink font-medium shadow-xs' : 'text-muted hover:text-ink'
+                  mode === 'preview' ? 'glass-pill-active font-medium' : 'text-muted hover:text-ink'
                 }`}
               >
                 <Eye className="w-3 h-3" />

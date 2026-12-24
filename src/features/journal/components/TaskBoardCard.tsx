@@ -151,9 +151,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
               aria-pressed={showSearch}
               title={t('Search tasks', 'Поиск задач', 'Пошук завдань')}
               className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-colors ${
-                showSearch
-                  ? 'bg-ink text-canvas border-ink'
-                  : 'bg-inset/80 border-line text-muted hover:text-ink'
+                showSearch ? 'glass-pill-active' : 'bg-inset/80 border-line text-muted hover:text-ink'
               }`}
             >
               <Search className="w-3.5 h-3.5" />
@@ -197,9 +195,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                 type="button"
                 onClick={() => onChangeFilter(id)}
                 className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors border ${
-                  filter === id
-                    ? 'bg-ink text-canvas border-ink'
-                    : 'bg-transparent text-muted border-line hover:text-ink'
+                  filter === id ? 'glass-pill-active' : 'bg-transparent text-muted border-line hover:text-ink'
                 }`}
               >
                 {label}
@@ -354,7 +350,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                       aria-pressed={isDone}
                       className={`mt-0.5 w-[18px] h-[18px] rounded-[6px] flex items-center justify-center shrink-0 border transition-colors ${
                         isDone
-                          ? 'bg-ink border-ink text-canvas'
+                          ? 'bg-info border-info text-white'
                           : 'border-line bg-card/60 hover:border-accent-ink'
                       }`}
                     >

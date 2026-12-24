@@ -109,8 +109,38 @@ export const Layout: React.FC<LayoutProps> = ({
   const bankSyncError = useFinanceStore((s) => s.bankSyncError);
 
   const isMobile = useIsMobileViewport();
+  const [isMaximized, setIsMaximized] = useState(false);
   const userName = rawUserName.trim();
   const activeItem = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    const appWindow = getCurrentWindow();
+    const syncMax = () => {
+      void appWindow
+        .isMaximized()
+        .then((val) => {
+          if (active) setIsMaximized(Boolean(val));
+        })
+        .catch(() => {});
+    };
+    syncMax();
+    let unlisten: (() => void) | undefined;
+    void appWindow
+      .onResized(() => {
+        syncMax();
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   const label = (id: NavSection) => {
     const item = NAV_ITEMS.find((n) => n.id === id)!;
@@ -184,7 +214,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="shrink-0 z-30">
           <header
             data-tauri-drag-region
-            className="titlebar-drag relative h-[52px] w-full border-b border-line/60 bg-card/75 backdrop-blur-xl flex items-center justify-between gap-2 px-3 sm:px-4 select-none"
+            className="titlebar-drag titlebar-glass relative h-[52px] w-full flex items-center justify-between gap-2 px-3 sm:px-4 select-none transition-colors"
           >
             {/* Left: Brand mark + compact sync status indicator */}
             <div className="flex items-center gap-1.5 shrink-0">
@@ -296,10 +326,28 @@ export const Layout: React.FC<LayoutProps> = ({
                   <button
                     type="button"
                     onClick={() => win('toggleMaximize')}
-                    aria-label={tr(locale, 'Maximize', 'Развернуть', 'Розгорнути')}
+                    aria-label={
+                      isMaximized
+                        ? tr(locale, 'Restore', 'Восстановить', 'Відновити')
+                        : tr(locale, 'Maximize', 'Развернуть', 'Розгорнути')
+                    }
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:bg-inset/80 hover:text-ink transition-colors"
                   >
-                    <Square className="w-3 h-3" />
+                    {isMaximized ? (
+                      <svg
+                        viewBox="0 0 12 12"
+                        className="w-3 h-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.2"
+                        aria-hidden="true"
+                      >
+                        <rect x="2" y="4" width="6" height="6" rx="1" />
+                        <path d="M4 4V2.8A.8.8 0 0 1 4.8 2H9.2A.8.8 0 0 1 10 2.8V7.2A.8.8 0 0 1 9.2 8H8" />
+                      </svg>
+                    ) : (
+                      <Square className="w-3 h-3" />
+                    )}
                   </button>
                   <button
                     type="button"

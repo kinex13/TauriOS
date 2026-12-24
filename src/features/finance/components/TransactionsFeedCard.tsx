@@ -152,7 +152,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
               title={t('Search transactions', 'Поиск операций', 'Пошук операцій')}
               className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
                 showSearch || search.trim()
-                  ? 'bg-ink text-canvas border-ink'
+                  ? 'glass-pill-active'
                   : 'bg-inset border-line text-muted hover:text-ink'
               }`}
             >
@@ -209,9 +209,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
                 aria-pressed={txTypeFilter === typeId}
                 onClick={() => onChangeTypeFilter(typeId)}
                 className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
-                  txTypeFilter === typeId
-                    ? 'bg-card text-ink font-medium shadow-sm'
-                    : 'text-muted hover:text-ink'
+                  txTypeFilter === typeId ? 'glass-pill-active font-medium' : 'text-muted hover:text-ink'
                 }`}
               >
                 {txTypeLabel(typeId)}

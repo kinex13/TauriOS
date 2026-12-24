@@ -302,10 +302,25 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       const ySpan = yMax - yMin || 1;
 
       const tickCount = allZero ? 1 : hasFixedMax ? 4 : h >= 148 ? 3 : 2;
-      const yTicks: Array<{ value: number; label: string }> = [];
+      let yTicks: Array<{ value: number; label: string }> = [];
       for (let i = 0; i <= tickCount; i += 1) {
         const val = yMin + (ySpan * i) / tickCount;
         yTicks.push({ value: val, label: renderAxisValue(val) });
+      }
+      if (!allZero && !hasFixedMax && formatAxisValue && yTicks.length > 2) {
+        const deduped: Array<{ value: number; label: string }> = [yTicks[0]];
+        const lastTick = yTicks[yTicks.length - 1];
+        for (let i = 1; i < yTicks.length - 1; i += 1) {
+          const tick = yTicks[i];
+          const prevLabel = deduped[deduped.length - 1].label;
+          if (tick.label !== prevLabel && tick.label !== lastTick.label) {
+            deduped.push(tick);
+          }
+        }
+        if (lastTick.label !== deduped[deduped.length - 1].label) {
+          deduped.push(lastTick);
+        }
+        yTicks = deduped;
       }
 
       const longestYLabel = effectiveShowY
@@ -404,6 +419,7 @@ export const CrispAreaChart: React.FC<CrispAreaChartProps> = memo(
       effectiveShowX,
       effectiveShowY,
       renderAxisValue,
+      formatAxisValue,
       yDomainMax,
     ]);
 

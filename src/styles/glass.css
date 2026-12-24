@@ -48,8 +48,8 @@
       rgb(255 255 255 / var(--card-frost-alpha, 0.08)),
       rgb(255 255 255 / calc(var(--card-frost-alpha, 0.08) * 0.2))
     );
-    backdrop-filter: blur(var(--card-blur, 14px)) saturate(128%);
-    -webkit-backdrop-filter: blur(var(--card-blur, 14px)) saturate(128%);
+    backdrop-filter: blur(var(--card-blur, 14px)) saturate(var(--glass-saturate, 130%));
+    -webkit-backdrop-filter: blur(var(--card-blur, 14px)) saturate(var(--glass-saturate, 130%));
   }
 
   :root[data-backdrop='solid'] .bento-card,
@@ -140,9 +140,26 @@
 
   :root[data-backdrop='rich'] .glass-bar {
     background: rgb(var(--surface) / var(--rail-alpha, 0.72));
-    backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
-    -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(135%);
+    backdrop-filter: blur(var(--rail-blur, 14px)) saturate(var(--glass-saturate, 130%));
+    -webkit-backdrop-filter: blur(var(--rail-blur, 14px)) saturate(var(--glass-saturate, 130%));
     border-color: var(--soft-glass-border);
+  }
+
+  /* Unified top titlebar glass — blends cleanly into DWM Acrylic when seamless */
+  .titlebar-glass {
+    background: rgb(var(--surface) / 0.92);
+    border-bottom: 1px solid var(--soft-glass-border);
+  }
+
+  :root[data-backdrop='rich'] .titlebar-glass {
+    background: rgb(var(--surface) / var(--header-alpha, 0.24));
+    backdrop-filter: blur(var(--header-blur, 10px)) saturate(var(--glass-saturate, 130%));
+    -webkit-backdrop-filter: blur(var(--header-blur, 10px)) saturate(var(--glass-saturate, 130%));
+    border-bottom: 1px solid var(--soft-glass-border);
+  }
+
+  :root[data-backdrop='rich'][data-seamless-header='true'] .titlebar-glass {
+    border-bottom-color: rgb(var(--hairline) / 0.18);
   }
 
   /* Popovers, dropdown menus, and modal dialogs */

@@ -165,16 +165,16 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
           onMouseLeave={scheduleCloseRail}
           onFocus={openRail}
           onBlur={handleBlur}
-          className={`app-rail-autohide glass-bar md:fixed md:left-0 md:top-[calc(50%+26px)] md:-translate-y-1/2 z-30 md:max-h-[calc(100dvh-76px)] md:overflow-y-auto overflow-x-hidden md:rounded-r-2xl md:border md:border-l-0 flex flex-col transition-[width,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`app-rail-autohide glass-bar md:fixed md:left-0 md:top-[calc(50%+26px)] md:-translate-y-1/2 z-30 md:max-h-[calc(100dvh-76px)] md:overflow-y-auto overflow-x-hidden md:rounded-r-2xl md:border md:border-l-0 flex flex-col transition-[width,transform,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             railExpanded
-              ? 'md:w-[184px] md:translate-x-0 md:opacity-100 md:shadow-pop md:items-stretch md:px-2.5 md:py-3 md:gap-1.5'
-              : 'md:w-[50px] md:-translate-x-[8px] md:opacity-75 md:items-end md:pr-[5px] md:py-2.5 md:gap-1.5'
+              ? 'md:w-[184px] md:translate-x-0 md:shadow-pop md:items-stretch md:px-2.5 md:py-3 md:gap-1.5'
+              : 'md:w-[50px] md:-translate-x-[6px] md:items-end md:pl-1.5 md:pr-2 md:py-2.5 md:gap-1.5'
           }`}
         >
           {!railExpanded && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute right-[1px] top-1/2 -translate-y-1/2 w-1 h-7 rounded-full bg-focus/45"
+              className="pointer-events-none absolute right-[2px] top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-full bg-focus/55"
             />
           )}
 

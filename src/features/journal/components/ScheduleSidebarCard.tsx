@@ -95,7 +95,7 @@ export const ScheduleSidebarCard: React.FC<ScheduleSidebarCardProps> = memo(
                   aria-selected={period === tab}
                   onClick={() => onChangePeriod(tab)}
                   className={`px-2 py-1 rounded-[10px] font-medium transition-colors ${
-                    period === tab ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
+                    period === tab ? 'glass-pill-active' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {label}
