@@ -95,6 +95,7 @@ export const Layout: React.FC<LayoutProps> = ({
   const locale = useUIStore((s) => s.locale);
   const rawUserName = useUIStore((s) => s.userName);
   const scene = useUIStore((s) => s.backdrop.preset);
+  const navMode = useUIStore((s) => s.backdrop.navMode);
   const hotkeys = useUIStore((s) => s.hotkeys);
   const openSyncSettings = useUIStore((s) => s.openSyncSettings);
   const globalSyncStatus = useUIStore((s) => s.globalSyncStatus);
@@ -108,8 +109,38 @@ export const Layout: React.FC<LayoutProps> = ({
   const bankSyncError = useFinanceStore((s) => s.bankSyncError);
 
   const isMobile = useIsMobileViewport();
+  const [isMaximized, setIsMaximized] = useState(false);
   const userName = rawUserName.trim();
   const activeItem = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    const appWindow = getCurrentWindow();
+    const syncMax = () => {
+      void appWindow
+        .isMaximized()
+        .then((val) => {
+          if (active) setIsMaximized(Boolean(val));
+        })
+        .catch(() => {});
+    };
+    syncMax();
+    let unlisten: (() => void) | undefined;
+    void appWindow
+      .onResized(() => {
+        syncMax();
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   const label = (id: NavSection) => {
     const item = NAV_ITEMS.find((n) => n.id === id)!;
@@ -183,7 +214,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="shrink-0 z-30">
           <header
             data-tauri-drag-region
-            className="titlebar-drag relative h-[52px] w-full border-b border-line/60 bg-card/75 backdrop-blur-xl flex items-center justify-between gap-2 px-3 sm:px-4 select-none"
+            className="titlebar-drag titlebar-glass relative h-[52px] w-full flex items-center justify-between gap-2 px-3 sm:px-4 select-none transition-colors"
           >
             {/* Left: Brand mark + compact sync status indicator */}
             <div className="flex items-center gap-1.5 shrink-0">
@@ -222,8 +253,8 @@ export const Layout: React.FC<LayoutProps> = ({
               </button>
             </div>
 
-            {/* Center: Unified segmented navigation (hidden on mobile; moves to bottom tab bar) */}
-            {!isMobile && (
+            {/* Center: Unified segmented navigation (only in top nav mode on desktop) */}
+            {!isMobile && navMode === 'top' && (
               <div className="min-w-0 flex items-center justify-center">
                 <NavigationRail activeSection={activeSection} onNavigate={onNavigate} variant="segmented" />
               </div>
@@ -238,45 +269,49 @@ export const Layout: React.FC<LayoutProps> = ({
                 onNavigateCalendar={() => onNavigate('calendar')}
               />
 
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                aria-label={themeToggleLabel}
-                title={themeToggleLabel}
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-inset/80 transition-colors shrink-0"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={theme}
-                    initial={{ rotate: -45, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: 45, opacity: 0 }}
-                    transition={{ duration: 0.16 }}
-                    className="flex items-center justify-center"
+              {(isMobile || navMode === 'top') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    aria-label={themeToggleLabel}
+                    title={themeToggleLabel}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-inset/80 transition-colors shrink-0"
                   >
-                    {theme === 'dark' ? (
-                      <Sun className="w-[16px] h-[16px]" strokeWidth={1.75} />
-                    ) : (
-                      <Moon className="w-[16px] h-[16px]" strokeWidth={1.75} />
-                    )}
-                  </motion.span>
-                </AnimatePresence>
-              </button>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={theme}
+                        initial={{ rotate: -45, opacity: 0 }}
+                        animate={{ rotate: 0, opacity: 1 }}
+                        exit={{ rotate: 45, opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                        className="flex items-center justify-center"
+                      >
+                        {theme === 'dark' ? (
+                          <Sun className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                        ) : (
+                          <Moon className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                        )}
+                      </motion.span>
+                    </AnimatePresence>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                aria-label={settingsLabel}
-                aria-current={activeSection === 'settings' ? 'page' : undefined}
-                title={settingsTitle}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
-                  activeSection === 'settings'
-                    ? 'bg-ink text-canvas'
-                    : 'text-muted hover:text-ink hover:bg-inset/80'
-                }`}
-              >
-                <Settings className="w-[16px] h-[16px]" strokeWidth={1.75} />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('settings')}
+                    aria-label={settingsLabel}
+                    aria-current={activeSection === 'settings' ? 'page' : undefined}
+                    title={settingsTitle}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
+                      activeSection === 'settings'
+                        ? 'glass-pill-active'
+                        : 'text-muted hover:text-ink hover:bg-inset/80'
+                    }`}
+                  >
+                    <Settings className="w-[16px] h-[16px]" strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
 
               {isTauriRuntime() && (
                 <div className="flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-line/60">
@@ -291,10 +326,28 @@ export const Layout: React.FC<LayoutProps> = ({
                   <button
                     type="button"
                     onClick={() => win('toggleMaximize')}
-                    aria-label={tr(locale, 'Maximize', 'Развернуть', 'Розгорнути')}
+                    aria-label={
+                      isMaximized
+                        ? tr(locale, 'Restore', 'Восстановить', 'Відновити')
+                        : tr(locale, 'Maximize', 'Развернуть', 'Розгорнути')
+                    }
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:bg-inset/80 hover:text-ink transition-colors"
                   >
-                    <Square className="w-3 h-3" />
+                    {isMaximized ? (
+                      <svg
+                        viewBox="0 0 12 12"
+                        className="w-3 h-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.2"
+                        aria-hidden="true"
+                      >
+                        <rect x="2" y="4" width="6" height="6" rx="1" />
+                        <path d="M4 4V2.8A.8.8 0 0 1 4.8 2H9.2A.8.8 0 0 1 10 2.8V7.2A.8.8 0 0 1 9.2 8H8" />
+                      </svg>
+                    ) : (
+                      <Square className="w-3 h-3" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -310,18 +363,34 @@ export const Layout: React.FC<LayoutProps> = ({
           </header>
         </div>
 
-        {/* Workspace content scroll container */}
-        <div className={`workspace-scroll relative flex-1 overflow-y-auto ${isMobile ? 'pb-20' : ''}`}>
-          <div className="sky-content max-w-[1480px] mx-auto px-4 sm:px-5 md:px-7 pt-5 pb-6">
-            {activeSection !== 'overview' && (
-              <div className="mb-5">
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title}</h1>
-                <p className="text-sm text-muted dark:text-ink mt-0.5">{subtitle}</p>
-              </div>
-            )}
-            <main id="main-content" tabIndex={-1} className="outline-none">
-              {children}
-            </main>
+        {/* Body row: optional desktop side rail + scrollable workspace */}
+        <div className="relative flex-1 min-h-0 flex">
+          {!isMobile && (navMode === 'sidebar-autohide' || navMode === 'sidebar-pinned') && (
+            <NavigationRail
+              variant={navMode}
+              activeSection={activeSection}
+              onNavigate={onNavigate}
+              theme={theme}
+              onToggleTheme={onToggleTheme}
+            />
+          )}
+
+          <div
+            className={`workspace-scroll relative flex-1 min-w-0 overflow-y-auto ${
+              isMobile ? 'pb-20' : navMode === 'sidebar-autohide' ? 'md:pl-[46px]' : ''
+            }`}
+          >
+            <div className="sky-content max-w-[1480px] mx-auto px-4 sm:px-5 md:px-7 pt-5 pb-6">
+              {activeSection !== 'overview' && (
+                <div className="mb-5">
+                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title}</h1>
+                  <p className="text-sm text-muted dark:text-ink mt-0.5">{subtitle}</p>
+                </div>
+              )}
+              <main id="main-content" tabIndex={-1} className="outline-none">
+                {children}
+              </main>
+            </div>
           </div>
         </div>
 

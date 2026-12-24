@@ -10,6 +10,7 @@ import {
 } from '../../../app/hotkeys';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { GlassSwitch } from '../../../components/ui/GlassSwitch';
 import { useUIStore } from '../../../stores';
 
 interface HotkeysSettingsProps {
@@ -105,26 +106,11 @@ export const HotkeysSettings: React.FC<HotkeysSettingsProps> = ({ onNotify }) =>
             <RotateCcw className="w-3.5 h-3.5" />
             {t('Reset defaults', 'Сбросить по умолчанию', 'Скинути за замовчуванням')}
           </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={hotkeys.enabled}
-            aria-label={t(
-              'Enable keyboard shortcuts',
-              'Включить горячие клавиши',
-              'Увімкнути гарячі клавіші'
-            )}
-            onClick={() => setHotkeysEnabled(!hotkeys.enabled)}
-            className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-              hotkeys.enabled ? 'bg-accent-ink' : 'bg-line'
-            }`}
-          >
-            <span
-              className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                hotkeys.enabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-              }`}
-            />
-          </button>
+          <GlassSwitch
+            checked={hotkeys.enabled}
+            onChange={() => setHotkeysEnabled(!hotkeys.enabled)}
+            ariaLabel={t('Enable keyboard shortcuts', 'Включить горячие клавиши', 'Увімкнути гарячі клавіші')}
+          />
         </div>
       </BentoCard>
 

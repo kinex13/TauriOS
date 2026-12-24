@@ -786,7 +786,7 @@ export const BankingBentoPage: React.FC = () => {
                   type="button"
                   onClick={() => setRange(id)}
                   className={`flex-1 py-1 px-1.5 rounded-full text-center whitespace-nowrap transition-colors ${
-                    range === id ? 'bg-card text-ink font-medium shadow-sm' : 'text-muted hover:text-ink'
+                    range === id ? 'glass-pill-active font-medium' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {label}

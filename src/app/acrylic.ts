@@ -1,9 +1,10 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import type { DesktopMaterial } from './backdrop';
 
 const key = (preset: string) => 'lifeos.acrylic.' + preset;
-const defaults = new Set(['mist']);
+const defaults = new Set(['acrylic', 'mist']);
 const useEffectState = create<{ choices: Record<string, boolean>; unavailable: boolean }>(() => ({
   choices: {},
   unavailable: false,
@@ -35,26 +36,34 @@ export function useAcrylic(preset: string) {
 
 // Serialize native changes so a late reply cannot reverse a newer choice.
 let pending = Promise.resolve();
-export function useDesktopAcrylic(preset: string) {
+export function useDesktopAcrylic(
+  preset: string,
+  theme: 'light' | 'dark',
+  windowTransparency: number,
+  material: DesktopMaterial = 'acrylic'
+) {
   const { enabled } = useAcrylic(preset);
   useEffect(() => {
     let current = true;
     const root = document.documentElement;
-    function apply(active: boolean) {
-      pending = pending.then(async () => {
-        const applied =
-          isTauri() && (await invoke<boolean>('set_acrylic', { enabled: active }).catch(() => false));
-        if (!current) return;
-        if (active && applied === true) root.dataset.acrylic = 'true';
-        else delete root.dataset.acrylic;
-        useEffectState.setState({ unavailable: active && !applied });
-      });
-    }
-    apply(enabled);
+    const clamped = Math.max(0, Math.min(100, windowTransparency));
+    const tintAlpha = Math.round(Math.max(1, Math.min(220, (1 - clamped / 100) * 200)));
+    pending = pending.then(async () => {
+      const applied =
+        isTauri() &&
+        (await invoke<boolean>('set_acrylic', {
+          enabled,
+          dark: theme === 'dark',
+          opacity: tintAlpha,
+          material,
+        }).catch(() => false));
+      if (!current) return;
+      if (enabled && applied === true) root.dataset.acrylic = 'true';
+      else delete root.dataset.acrylic;
+      useEffectState.setState({ unavailable: enabled && !applied });
+    });
     return () => {
       current = false;
-      delete root.dataset.acrylic;
-      if (enabled) apply(false);
     };
-  }, [enabled]);
+  }, [enabled, theme, windowTransparency, material]);
 }

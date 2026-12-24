@@ -5,6 +5,14 @@
  */
 
 /* --- Light Mode Presets --- */
+:root[data-preset='acrylic'] {
+  --canvas: 240 244 249;
+  --surface: 255 255 255;
+  --surface-elevated: 232 238 246;
+  --hairline: 205 215 228;
+  --shade: 236 241 248;
+}
+
 :root[data-preset='ocean'] {
   --canvas: 234 242 243;
   --surface: 249 252 252;
@@ -62,6 +70,14 @@
 }
 
 /* --- Dark Mode Presets --- */
+:root.dark[data-preset='acrylic'] {
+  --canvas: 18 20 28;
+  --surface: 27 30 41;
+  --surface-elevated: 37 41 56;
+  --hairline: 52 58 76;
+  --shade: 14 16 24;
+}
+
 :root.dark[data-preset='ocean'] {
   --canvas: 14 23 28;
   --surface: 22 34 41;
@@ -138,32 +154,20 @@
   background: linear-gradient(155deg, rgb(104 122 156 / 0.32), rgb(44 50 72 / 0.56) 52%, rgb(20 21 28 / 0.86));
 }
 
-/* Soft frosted veil over rich backdrops so foreground text keeps AA contrast */
+/* Soft contrast veil over rich non-acrylic backdrops (no hardcoded blur so blur slider stays visible). */
 .sky-window::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  background: rgb(var(--shade) / 0.72);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: rgb(var(--shade) / 0.58);
 }
 
 :root.dark .sky-window::before {
-  background: linear-gradient(145deg, rgb(var(--shade) / 0.52), rgb(var(--shade) / 0.68));
+  background: linear-gradient(145deg, rgb(var(--shade) / 0.44), rgb(var(--shade) / 0.62));
 }
 
 :root[data-backdrop='solid'] .sky-window::before {
   background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-/* Windows DWM Acrylic compatibility */
-:root[data-acrylic='true'] .lifeos-shell,
-:root[data-acrylic='true'] .lifeos-shell .sky-window::before {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }

@@ -10,6 +10,7 @@ import {
   Moon,
   PanelLeft,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -20,12 +21,17 @@ import { ThemeMode, usePreferences } from '../../../app/LifeOSContext';
 import {
   BACKDROP_PRESETS,
   BackdropPreset,
+  BackdropSettings,
   compressImageToDataUrl,
+  DEFAULT_GLASS_OPTICS,
+  DesktopMaterial,
   GLASS_PRESETS,
   GlassLevel,
+  NavMode,
 } from '../../../app/backdrop';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { GlassSwitch } from '../../../components/ui/GlassSwitch';
 import { SUPPORTED_DISPLAY_CURRENCIES } from '../../../services/CurrencyService';
 
 interface GeneralSettingsProps {
@@ -46,6 +52,9 @@ const BackdropPreviewArt: React.FC<{
   const isDark = theme === 'dark';
 
   const bgByPreset: Record<Exclude<BackdropPreset, 'custom'>, string> = {
+    acrylic: isDark
+      ? 'radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.55), transparent 48%), radial-gradient(circle at 78% 72%, rgba(99, 102, 241, 0.52), transparent 50%), linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #111827 100%)'
+      : 'radial-gradient(circle at 22% 28%, rgba(125, 211, 252, 0.72), transparent 50%), radial-gradient(circle at 78% 72%, rgba(165, 180, 252, 0.62), transparent 52%), linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 55%, #dbeafe 100%)',
     solid: isDark
       ? 'linear-gradient(135deg, #14151c 0%, #1c1e27 55%, #262935 100%)'
       : 'linear-gradient(135deg, #f3f4f7 0%, #ebedf2 60%, #e4e7ee 100%)',
@@ -80,6 +89,29 @@ const BackdropPreviewArt: React.FC<{
   return (
     <div className="absolute inset-0" style={{ background: bgByPreset[presetId] }}>
       {/* Subtle preset-specific landscape/atmosphere silhouette */}
+      {presetId === 'acrylic' && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isDark ? 'rgba(18, 22, 34, 0.35)' : 'rgba(255, 255, 255, 0.4)',
+              backdropFilter: 'blur(3px)',
+            }}
+            aria-hidden="true"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-medium border"
+            style={{
+              background: isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.72)',
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.14)',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            }}
+          >
+            Acrylic
+          </span>
+        </>
+      )}
       {presetId === 'ocean' && (
         <svg viewBox="0 0 120 56" className="absolute inset-0 w-full h-full opacity-55" aria-hidden="true">
           <path
@@ -144,6 +176,238 @@ const BackdropPreviewArt: React.FC<{
   );
 };
 
+interface GlassSliderFieldProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  disabled?: boolean;
+  minHint?: string;
+  maxHint?: string;
+  onChange: (value: number) => void;
+}
+
+const GlassSliderField: React.FC<GlassSliderFieldProps> = ({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit = '%',
+  disabled = false,
+  minHint,
+  maxHint,
+  onChange,
+}) => {
+  const clamped = Math.max(min, Math.min(max, value));
+  const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 0;
+  const formatted = unit === 'px' ? `${clamped} px` : `${clamped}${unit}`;
+
+  return (
+    <label className="block space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-ink truncate">{label}</span>
+        <span className="tabular-nums font-semibold text-ink shrink-0">{formatted}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        aria-label={label}
+        aria-valuetext={formatted}
+        disabled={disabled}
+        value={clamped}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="glass-slider"
+        style={{ '--slider-progress': `${pct.toFixed(1)}%` } as React.CSSProperties}
+      />
+      {(minHint || maxHint) && (
+        <div className="flex items-center justify-between text-[10.5px] text-muted">
+          <span>{minHint ?? ''}</span>
+          <span>{maxHint ?? ''}</span>
+        </div>
+      )}
+    </label>
+  );
+};
+
+const GlassStudioPreview: React.FC<{
+  backdrop: BackdropSettings;
+  theme: 'light' | 'dark';
+  materialLabel: string;
+  acrylicActive: boolean;
+}> = ({ backdrop, theme, materialLabel, acrylicActive }) => {
+  const isDark = theme === 'dark';
+  const isSolid = backdrop.preset === 'solid';
+  const surfaceRgb = isDark ? '28 30 39' : '255 255 255';
+  const canvasRgb = isDark ? '20 21 28' : '243 244 247';
+  const winTint = isSolid ? 1 : Math.max(0.08, 0.72 * (1 - backdrop.windowTransparency / 100));
+  const frostAlpha = isSolid ? 0 : (backdrop.backdropFrost / 100) * 0.34;
+  const headerAlpha = isSolid ? 0.94 : Math.max(0.04, 1 - backdrop.headerTransparency / 100);
+  const cardAlpha = isSolid ? 0.98 : Math.max(0.14, 1 - backdrop.cardTransparency / 100);
+  const railAlpha = isSolid ? 0.95 : Math.max(0.16, 1 - backdrop.railTransparency / 100);
+  const borderAlpha = isDark
+    ? 0.05 + (backdrop.borderLuminosity / 100) * 0.16
+    : 0.04 + (backdrop.borderLuminosity / 100) * 0.11;
+  const borderColor = isDark
+    ? `rgb(255 255 255 / ${borderAlpha.toFixed(3)})`
+    : `rgb(15 23 42 / ${borderAlpha.toFixed(3)})`;
+  const rimAlpha = isDark
+    ? 0.03 + (backdrop.borderLuminosity / 100) * 0.15
+    : 0.35 + (backdrop.borderLuminosity / 100) * 0.55;
+  const rimColor = `rgb(255 255 255 / ${rimAlpha.toFixed(3)})`;
+  const blurPx = isSolid ? 0 : Math.min(14, Math.round(backdrop.cardBlur * 0.6));
+  const bgBlurPx = isSolid ? 0 : Math.round((backdrop.backdropFrost / 100) * 10);
+  const sat = `${backdrop.glassSaturation}%`;
+
+  return (
+    <div
+      className="relative h-[116px] w-full rounded-2xl overflow-hidden border"
+      style={{
+        borderColor,
+        background: isDark
+          ? 'radial-gradient(circle at 18% 28%, #38bdf8 0%, transparent 45%), radial-gradient(circle at 82% 24%, #fb923c 0%, transparent 46%), radial-gradient(circle at 52% 88%, #818cf8 0%, transparent 52%), linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #111827 100%)'
+          : 'radial-gradient(circle at 18% 28%, #7dd3fc 0%, transparent 48%), radial-gradient(circle at 82% 22%, #fdba74 0%, transparent 48%), radial-gradient(circle at 52% 88%, #c4b5fd 0%, transparent 55%), linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 55%, #dbeafe 100%)',
+      }}
+      aria-hidden="true"
+    >
+      {/* Simulated desktop blur / matte veil */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background: `linear-gradient(145deg, rgb(${surfaceRgb} / ${frostAlpha.toFixed(3)}), rgb(${canvasRgb} / ${(frostAlpha * 0.65).toFixed(3)})), rgb(${canvasRgb} / ${winTint.toFixed(2)})`,
+          backdropFilter: bgBlurPx > 0 ? `blur(${bgBlurPx}px)` : undefined,
+          WebkitBackdropFilter: bgBlurPx > 0 ? `blur(${bgBlurPx}px)` : undefined,
+        }}
+      />
+
+      {/* Mini window shell */}
+      <div className="relative h-full w-full flex flex-col">
+        {/* Mini topbar */}
+        <div
+          className="h-7 px-2.5 flex items-center justify-between gap-2 shrink-0"
+          style={{
+            background:
+              backdrop.seamlessHeader && !isSolid
+                ? `linear-gradient(to bottom, rgb(${surfaceRgb} / ${headerAlpha.toFixed(2)}), rgb(${surfaceRgb} / ${(headerAlpha * 0.45).toFixed(2)}))`
+                : `rgb(${surfaceRgb} / ${headerAlpha.toFixed(2)})`,
+            borderBottom:
+              backdrop.seamlessHeader && !isSolid ? '1px solid transparent' : `1px solid ${borderColor}`,
+          }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-focus/90 shrink-0" />
+            <span
+              className="h-1.5 w-10 rounded-full"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.45)' : 'rgb(15 23 42 / 0.35)' }}
+            />
+          </div>
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums border truncate max-w-[170px]"
+            style={{
+              background: isDark ? 'rgb(15 23 42 / 0.48)' : 'rgb(255 255 255 / 0.72)',
+              borderColor,
+              color: isDark ? '#f8fafc' : '#0f172a',
+            }}
+          >
+            {acrylicActive && !isSolid
+              ? `${materialLabel} · ${backdrop.windowTransparency}%`
+              : isSolid
+                ? 'Solid'
+                : `${backdrop.windowTransparency}%`}
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.35)' : 'rgb(15 23 42 / 0.25)' }}
+            />
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.35)' : 'rgb(15 23 42 / 0.25)' }}
+            />
+          </div>
+        </div>
+
+        {/* Mini workspace row: side dock + 2 frosted cards */}
+        <div className="flex-1 min-h-0 flex items-stretch gap-2 p-2">
+          <div
+            className="w-7 rounded-xl border flex flex-col items-center justify-center gap-1.5 shrink-0"
+            style={{
+              background: `rgb(${surfaceRgb} / ${railAlpha.toFixed(2)})`,
+              borderColor,
+              backdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+              WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+            }}
+          >
+            <span className="w-2.5 h-2.5 rounded-md bg-focus/85" />
+            <span
+              className="w-2.5 h-2 rounded-md"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.24)' : 'rgb(15 23 42 / 0.18)' }}
+            />
+            <span
+              className="w-2.5 h-2 rounded-md"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.2)' : 'rgb(15 23 42 / 0.14)' }}
+            />
+          </div>
+
+          <div
+            className="flex-1 min-w-0 rounded-xl border p-2 flex flex-col justify-between"
+            style={{
+              background: `rgb(${surfaceRgb} / ${cardAlpha.toFixed(2)})`,
+              borderColor,
+              boxShadow: `inset 0 1px 0 ${rimColor}`,
+              backdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+              WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="h-1.5 w-14 rounded-full"
+                style={{ background: isDark ? 'rgb(255 255 255 / 0.45)' : 'rgb(15 23 42 / 0.32)' }}
+              />
+              <span className="w-2 h-2 rounded-full bg-accent" />
+            </div>
+            <div className="space-y-1">
+              <div
+                className="h-1.5 w-4/5 rounded-full"
+                style={{ background: isDark ? 'rgb(10 132 255 / 0.85)' : 'rgb(0 122 255 / 0.8)' }}
+              />
+              <div
+                className="h-1.5 w-3/5 rounded-full"
+                style={{ background: isDark ? 'rgb(255 255 255 / 0.28)' : 'rgb(15 23 42 / 0.2)' }}
+              />
+            </div>
+          </div>
+
+          <div
+            className="hidden sm:flex w-[34%] rounded-xl border p-2 flex-col justify-between shrink-0"
+            style={{
+              background: `rgb(${surfaceRgb} / ${cardAlpha.toFixed(2)})`,
+              borderColor,
+              boxShadow: `inset 0 1px 0 ${rimColor}`,
+              backdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+              WebkitBackdropFilter: blurPx > 0 ? `blur(${blurPx}px) saturate(${sat})` : undefined,
+            }}
+          >
+            <span
+              className="h-1.5 w-10 rounded-full"
+              style={{ background: isDark ? 'rgb(255 255 255 / 0.4)' : 'rgb(15 23 42 / 0.28)' }}
+            />
+            <div className="flex items-end gap-1 h-7">
+              <span className="flex-1 h-3 rounded-sm bg-focus/35" />
+              <span className="flex-1 h-5 rounded-sm bg-focus/55" />
+              <span className="flex-1 h-7 rounded-sm bg-accent/85" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onError, backupSlot }) => {
   const {
     locale,
@@ -182,6 +446,46 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             ? activePresetMeta.labelUk
             : activePresetMeta.labelEn
         : backdrop.preset;
+
+  const materialOptions: Array<{ id: DesktopMaterial; label: string; desc: string }> = [
+    {
+      id: 'acrylic',
+      label: 'Acrylic',
+      desc: t(
+        'Translucent blur showing windows and wallpaper behind TauriOS.',
+        'Полупрозрачное размытие окон и рабочего стола позади приложения.',
+        'Напівпрозоре розмиття вікон і робочого столу позаду застосунку.'
+      ),
+    },
+    {
+      id: 'mica',
+      label: 'Mica',
+      desc: t(
+        'Subtle desktop wallpaper tint that keeps strong contrast.',
+        'Мягкий оттенок обоев рабочего стола с высоким контрастом.',
+        'М’який відтінок шпалер робочого столу з високим контрастом.'
+      ),
+    },
+    {
+      id: 'mica-alt',
+      label: 'Mica Alt',
+      desc: t(
+        'Deeper tabbed-window tint designed for crisp reading.',
+        'Более глубокий оттенок фона для комфортного чтения.',
+        'Глибший відтінок тла для комфортного читання.'
+      ),
+    },
+    {
+      id: 'clear',
+      label: t('Clear Blur', 'Чистое размытие', 'Чисте розмиття'),
+      desc: t(
+        'Direct tinted blur that responds smoothly to the opacity slider.',
+        'Прямое размытие с точной реакцией на ползунок прозрачности.',
+        'Пряме розмиття з точною реакцією на повзунок прозорості.'
+      ),
+    },
+  ];
+  const activeMaterial = materialOptions.find((m) => m.id === backdrop.desktopMaterial) ?? materialOptions[0];
 
   const handleUploadBackdrop = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -251,7 +555,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                     onClick={() => setThemeMode(mode)}
                     aria-pressed={themeMode === mode}
                     className={`inline-flex items-center gap-1 px-2.5 max-[320px]:px-0.5 py-1 rounded-full font-medium transition-colors ${
-                      themeMode === mode ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                      themeMode === mode ? 'glass-pill-active' : 'text-muted hover:text-ink'
                     }`}
                   >
                     <Icon className="w-3 h-3 max-[320px]:hidden" />
@@ -287,7 +591,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   onClick={() => setLocale(lang)}
                   aria-pressed={locale === lang}
                   className={`px-3 py-1 rounded-full font-medium uppercase transition-colors ${
-                    locale === lang ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                    locale === lang ? 'glass-pill-active' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {label}
@@ -317,7 +621,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                     aria-pressed={displayCurrency === curr}
                     onClick={() => setDisplayCurrency(curr)}
                     className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
-                      displayCurrency === curr ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+                      displayCurrency === curr ? 'glass-pill-active' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {curr}
@@ -383,7 +687,13 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   key={preset.id}
                   aria-pressed={selected}
                   type="button"
-                  onClick={() => updateBackdrop({ preset: preset.id })}
+                  onClick={() =>
+                    updateBackdrop(
+                      preset.id === 'acrylic' && backdrop.cardTransparency < 20
+                        ? { preset: preset.id, cardTransparency: 32 }
+                        : { preset: preset.id }
+                    )
+                  }
                   className={`group relative rounded-2xl border p-2 text-left transition-all ${
                     selected
                       ? 'border-accent-ink bg-accent/15'
@@ -393,7 +703,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   <div className="h-14 w-full rounded-xl border border-line/50 overflow-hidden relative">
                     <BackdropPreviewArt presetId={preset.id} theme={theme} />
                     {selected && (
-                      <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-ink text-canvas flex items-center justify-center shadow z-10">
+                      <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-focus text-white flex items-center justify-center shadow z-10">
                         <Check className="w-3 h-3" />
                       </span>
                     )}
@@ -446,7 +756,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                 >
                   {!backdrop.customImage && <ImagePlus className="w-5 h-5 text-muted" />}
                   {backdrop.preset === 'custom' && (
-                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-ink text-canvas flex items-center justify-center shadow">
+                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-focus text-white flex items-center justify-center shadow">
                       <Check className="w-3 h-3" />
                     </span>
                   )}
@@ -483,49 +793,139 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </div>
           </div>
 
-          {/* Per-backdrop Windows Acrylic toggle */}
-          <label className="bento-inner p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <Sparkles className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-ink">
-                  {t(
-                    `Windows Acrylic for “${activePresetLabel}”`,
-                    `Windows Acrylic для фона «${activePresetLabel}»`,
-                    `Windows Acrylic для тла «${activePresetLabel}»`
-                  )}
+          {/* Live interactive preview of the active glass configuration */}
+          <GlassStudioPreview
+            backdrop={backdrop}
+            theme={theme}
+            materialLabel={activeMaterial.label}
+            acrylicActive={acrylic.enabled}
+          />
+
+          {/* Per-backdrop Windows Desktop Glass toggle, material & window/header controls */}
+          <div className="bento-inner p-3.5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Sparkles className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-ink">
+                    {t(
+                      `Windows Acrylic for “${activePresetLabel}”`,
+                      `Windows Acrylic для фона «${activePresetLabel}»`,
+                      `Windows Acrylic для тла «${activePresetLabel}»`
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted leading-snug mt-0.5">
+                    {acrylic.unavailable
+                      ? t(
+                          'Desktop blur is unavailable on this platform or display mode.',
+                          'Системное размытие рабочего стола недоступно в этом окружении.',
+                          'Системне розмиття робочого столу недоступне в цьому середовищі.'
+                        )
+                      : activeMaterial.desc}
+                  </p>
                 </div>
-                <p className="text-[11px] text-muted leading-snug mt-0.5">
-                  {acrylic.unavailable
-                    ? t(
-                        'Desktop blur is unavailable on this platform or display mode.',
-                        'Системное размытие рабочего стола недоступно в этом окружении.',
-                        'Системне розмиття робочого столу недоступне в цьому середовищі.'
-                      )
-                    : t(
-                        'Saved independently per backdrop. Translucent Windows DWM blur shows your desktop behind frosted cards.',
-                        'Сохраняется отдельно для каждого фона. Пропускает размытый рабочий стол Windows позади карточек.',
-                        'Зберігається окремо для кожного фону. Пропускає розмитий робочий стіл Windows позаду карток.'
-                      )}
-                </p>
+              </div>
+              <GlassSwitch
+                checked={acrylic.enabled}
+                onChange={acrylic.toggle}
+                ariaLabel={t(
+                  'Windows Acrylic for this backdrop',
+                  'Windows Acrylic для этого фона',
+                  'Windows Acrylic для цього тла'
+                )}
+              />
+            </div>
+
+            {/* 4-way Windows native material selector */}
+            <div className="pt-2.5 border-t border-line/60 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink">
+                {t('Desktop material', 'Материал стекла Windows', 'Матеріал скла Windows')}
+              </span>
+              <div
+                role="group"
+                aria-label={t('Desktop material', 'Материал стекла Windows', 'Матеріал скла Windows')}
+                className="inline-flex flex-wrap max-w-full rounded-2xl sm:rounded-full bg-inset border border-line p-1 text-xs gap-0.5"
+              >
+                {materialOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!acrylic.enabled || backdrop.preset === 'solid'}
+                    aria-pressed={backdrop.desktopMaterial === opt.id}
+                    onClick={() => updateBackdrop({ desktopMaterial: opt.id })}
+                    className={`px-2.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                      backdrop.desktopMaterial === opt.id ? 'glass-pill-active' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t(
-                'Windows Acrylic for this backdrop',
-                'Windows Acrylic для этого фона',
-                'Windows Acrylic для цього тла'
-              )}
-              className="h-4 w-4 accent-accent-ink shrink-0 cursor-pointer"
-              checked={acrylic.enabled}
-              onChange={acrylic.toggle}
-            />
-          </label>
+
+            {/* Window & Top Bar Surface Sliders */}
+            <div className="pt-2.5 border-t border-line/60 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <GlassSliderField
+                label={t('Window background transparency', 'Прозрачность фона окна', 'Прозорість фону вікна')}
+                min={0}
+                max={100}
+                step={1}
+                disabled={!acrylic.enabled || backdrop.preset === 'solid'}
+                value={backdrop.windowTransparency}
+                minHint={t('Matte', 'Матовый', 'Матовий')}
+                maxHint={t('Clear glass', 'Чистое стекло', 'Чисте скло')}
+                onChange={(val) => updateBackdrop({ windowTransparency: val })}
+              />
+
+              <GlassSliderField
+                label={t('Background frost', 'Матовость фона', 'Матовість фону')}
+                min={0}
+                max={100}
+                step={1}
+                disabled={backdrop.preset === 'solid'}
+                value={backdrop.backdropFrost}
+                minHint={t('Clear', 'Прозрачный', 'Прозорий')}
+                maxHint={t('Frosted matte', 'Матовый', 'Матовий')}
+                onChange={(val) => updateBackdrop({ backdropFrost: val })}
+              />
+
+              <GlassSliderField
+                label={t('Top bar transparency', 'Прозрачность верхней панели', 'Прозорість верхньої панелі')}
+                min={0}
+                max={95}
+                step={1}
+                disabled={backdrop.preset === 'solid'}
+                value={backdrop.headerTransparency}
+                minHint={t('Solid', 'Плотная', 'Щільна')}
+                maxHint={t('See-through', 'Прозрачная', 'Прозора')}
+                onChange={(val) => updateBackdrop({ headerTransparency: val })}
+              />
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-card/35 px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-ink truncate">
+                    {t('Seamless titlebar', 'Бесшовная верхняя панель', 'Безшовна верхня панель')}
+                  </div>
+                  <p className="text-[10.5px] text-muted leading-snug">
+                    {t(
+                      'Blend top bar cleanly into backdrop',
+                      'Убрать границу под верхней панелью',
+                      'Прибрати межу під верхньою панеллю'
+                    )}
+                  </p>
+                </div>
+                <GlassSwitch
+                  checked={backdrop.seamlessHeader}
+                  disabled={backdrop.preset === 'solid'}
+                  onChange={() => updateBackdrop({ seamlessHeader: !backdrop.seamlessHeader })}
+                  ariaLabel={t('Seamless titlebar', 'Бесшовная верхняя панель', 'Безшовна верхня панель')}
+                />
+              </div>
+            </div>
+          </div>
         </BentoCard>
 
-        {/* Block 2: Simplified Glass Intensity, Navigation & Collapsible Fine-Tune */}
+        {/* Block 2: Glass Profile, Widget Optics, Navigation & Collapsible Fine-Tune */}
         <BentoCard tone="settings" className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium text-ink">
@@ -533,31 +933,57 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
               <span>{t('Glass & Navigation', 'Стекло и навигация', 'Скло та навігація')}</span>
             </div>
 
-            <div
-              role="group"
-              aria-label={t('Glass intensity', 'Интенсивность стекла', 'Інтенсивність скла')}
-              className="inline-flex rounded-full bg-inset border border-line p-1 text-xs"
-            >
-              {(
-                [
-                  ['solid', t('Dense', 'Плотный', 'Щільний')],
-                  ['frosted', t('Glass', 'Стекло', 'Скло')],
-                  ['airy', t('Ultra Glass', 'Ультра-стекло', 'Ультра-скло')],
-                ] as [GlassLevel, string][]
-              ).map(([lvl, lbl]) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  disabled={backdrop.preset === 'solid'}
-                  aria-pressed={backdrop.glass === lvl}
-                  onClick={() => updateBackdrop({ glass: lvl, ...GLASS_PRESETS[lvl] })}
-                  className={`px-2.5 max-[320px]:px-1 py-1 rounded-full font-medium transition-colors ${
-                    backdrop.glass === lvl ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label={t('Glass intensity', 'Интенсивность стекла', 'Інтенсивність скла')}
+                className="inline-flex flex-wrap max-w-full rounded-2xl sm:rounded-full bg-inset border border-line p-1 text-xs gap-0.5"
+              >
+                {(
+                  [
+                    ['solid', t('Dense', 'Плотный', 'Щільний')],
+                    ['frosted', t('Glass', 'Стекло', 'Скло')],
+                    ['airy', t('Ultra Glass', 'Ультра-стекло', 'Ультра-скло')],
+                    ['crystal', t('Crystal', 'Кристалл', 'Кристал')],
+                  ] as [GlassLevel, string][]
+                ).map(([lvl, lbl]) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    disabled={backdrop.preset === 'solid'}
+                    aria-pressed={backdrop.glass === lvl}
+                    onClick={() => updateBackdrop({ glass: lvl, ...GLASS_PRESETS[lvl] })}
+                    className={`px-2.5 max-[320px]:px-1.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                      backdrop.glass === lvl ? 'glass-pill-active' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  updateBackdrop(DEFAULT_GLASS_OPTICS);
+                  onNotify(
+                    t(
+                      'Glass optics reset to default.',
+                      'Параметры стекла сброшены по умолчанию.',
+                      'Параметри скла скинуто за замовчуванням.'
+                    )
+                  );
+                }}
+                aria-label={t(
+                  'Reset glass settings',
+                  'Сбросить настройки стекла',
+                  'Скинути налаштування скла'
+                )}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-line bg-inset/80 text-xs font-medium text-muted hover:text-ink transition-colors shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t('Reset', 'Сбросить', 'Скинути')}</span>
+              </button>
             </div>
           </div>
 
@@ -580,39 +1006,92 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </div>
           )}
 
-          {/* Top Navigation toggle */}
-          <div className="bento-inner p-3.5 flex items-center justify-between gap-3">
+          {/* Primary widget & panel optics sliders (directly visible) */}
+          <div className="bento-inner p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <GlassSliderField
+              label={t('Widget transparency', 'Прозрачность виджетов', 'Прозорість віджетів')}
+              min={0}
+              max={85}
+              step={1}
+              disabled={backdrop.preset === 'solid'}
+              value={backdrop.cardTransparency}
+              onChange={(val) => updateBackdrop({ cardTransparency: val })}
+            />
+
+            <GlassSliderField
+              label={t('Widget frost', 'Матовость виджетов', 'Матовість віджетів')}
+              min={0}
+              max={28}
+              step={1}
+              unit="px"
+              disabled={backdrop.preset === 'solid'}
+              value={backdrop.cardBlur}
+              onChange={(val) => updateBackdrop({ cardBlur: val })}
+            />
+
+            <GlassSliderField
+              label={t('Sidebar transparency', 'Прозрачность панели', 'Прозорість панелі')}
+              min={0}
+              max={85}
+              step={1}
+              disabled={backdrop.preset === 'solid'}
+              value={backdrop.railTransparency}
+              onChange={(val) => updateBackdrop({ railTransparency: val })}
+            />
+
+            <GlassSliderField
+              label={t('Glass vibrancy', 'Насыщенность стекла', 'Насиченість скла')}
+              min={100}
+              max={180}
+              step={5}
+              disabled={backdrop.preset === 'solid'}
+              value={backdrop.glassSaturation}
+              onChange={(val) => updateBackdrop({ glassSaturation: val })}
+            />
+          </div>
+
+          {/* Navigation layout 3-way segmented control */}
+          <div className="bento-inner p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <PanelLeft className="w-4 h-4 text-muted shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  {t('Top navigation', 'Верхняя навигация', 'Верхня навігація')}
+                  {t('Navigation layout', 'Расположение панели', 'Розташування панелі')}
                 </div>
                 <div className="text-[11px] text-muted">
                   {t(
-                    'Turn off to switch to a fixed side rail',
-                    'Выключите для фиксированной боковой панели',
-                    'Вимкніть для фіксованої бічної панелі'
+                    'Top bar, minimalist slide-out dock, or pinned side rail',
+                    'Верхняя панель, выдвижная боковая или фиксированная',
+                    'Верхня панель, висувна бічна або фіксована'
                   )}
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={backdrop.autoHideRail}
-              aria-label={t('Auto-hide sidebar when idle', 'Скрывать боковую панель', 'Ховати бічну панель')}
-              onClick={() => updateBackdrop({ autoHideRail: !backdrop.autoHideRail })}
-              className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
-                backdrop.autoHideRail ? 'bg-accent-ink' : 'bg-line'
-              }`}
+            <div
+              role="group"
+              aria-label={t('Navigation layout', 'Расположение панели', 'Розташування панелі')}
+              className="inline-flex flex-wrap max-w-full rounded-2xl sm:rounded-full bg-inset border border-line p-1 text-xs gap-0.5"
             >
-              <span
-                className={`block w-4 h-4 rounded-full bg-canvas shadow transition-transform ${
-                  backdrop.autoHideRail ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                }`}
-              />
-            </button>
+              {(
+                [
+                  ['top', t('Top', 'Сверху', 'Зверху')],
+                  ['sidebar-autohide', t('Side (auto)', 'Сбоку (авто)', 'Збоку (авто)')],
+                  ['sidebar-pinned', t('Side (pinned)', 'Сбоку (фикс.)', 'Збоку (фікс.)')],
+                ] as [NavMode, string][]
+              ).map(([mode, lbl]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={backdrop.navMode === mode}
+                  onClick={() => updateBackdrop({ navMode: mode, autoHideRail: mode === 'top' })}
+                  className={`px-2.5 max-[359px]:px-2 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                    backdrop.navMode === mode ? 'glass-pill-active' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Collapsible Fine-Tune disclosure */}
@@ -628,103 +1107,39 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </button>
 
             {showFineTune && (
-              <div className="mt-2.5 bento-inner p-4 space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Backdrop blur', 'Размытие фона', 'Розмиття фону')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.blur} px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={16}
-                      step={1}
-                      disabled={backdrop.preset === 'solid'}
-                      value={Math.min(16, backdrop.blur)}
-                      onChange={(e) => updateBackdrop({ blur: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
+              <div className="mt-2.5 bento-inner p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <GlassSliderField
+                  label={t('Glass border glow', 'Свечение граней стекла', 'Світіння граней скла')}
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={backdrop.preset === 'solid'}
+                  value={backdrop.borderLuminosity}
+                  onChange={(val) => updateBackdrop({ borderLuminosity: val })}
+                />
 
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Readability scrim', 'Затемнение подложки', 'Затемнення підкладки')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.scrim}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={75}
-                      step={5}
-                      disabled={backdrop.preset === 'solid'}
-                      value={backdrop.scrim}
-                      onChange={(e) => updateBackdrop({ scrim: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
-                </div>
+                <GlassSliderField
+                  label={t('Extra backdrop blur', 'Доп. размытие фона', 'Дод. розмиття фону')}
+                  min={0}
+                  max={24}
+                  step={1}
+                  unit="px"
+                  disabled={backdrop.preset === 'solid'}
+                  value={backdrop.blur}
+                  onChange={(val) => updateBackdrop({ blur: val })}
+                />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Cards transparency', 'Прозрачность карточек', 'Прозорість карток')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.cardTransparency}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={80}
-                      step={2}
-                      disabled={backdrop.preset === 'solid'}
-                      value={backdrop.cardTransparency}
-                      onChange={(e) => updateBackdrop({ cardTransparency: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted">
-                        {t('Sidebar transparency', 'Прозрачность панели', 'Прозорість панелі')}
-                      </span>
-                      <span className="tabular-nums font-medium text-ink">{backdrop.railTransparency}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={76}
-                      step={2}
-                      disabled={backdrop.preset === 'solid'}
-                      value={Math.min(76, backdrop.railTransparency)}
-                      onChange={(e) => updateBackdrop({ railTransparency: Number(e.target.value) })}
-                      className="w-full accent-accent-ink cursor-pointer"
-                    />
-                  </label>
-                </div>
-
-                <label className="block space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted">{t('Glass blur', 'Размытие стекла', 'Розмиття скла')}</span>
-                    <span className="tabular-nums font-medium text-ink">{backdrop.cardBlur} px</span>
-                  </div>
-                  <input
-                    type="range"
+                <div className="sm:col-span-2">
+                  <GlassSliderField
+                    label={t('Readability scrim', 'Затемнение подложки', 'Затемнення підкладки')}
                     min={0}
-                    max={20}
-                    step={1}
+                    max={75}
+                    step={5}
                     disabled={backdrop.preset === 'solid'}
-                    value={Math.min(20, backdrop.cardBlur)}
-                    onChange={(e) => updateBackdrop({ cardBlur: Number(e.target.value) })}
-                    className="w-full accent-accent-ink cursor-pointer"
+                    value={backdrop.scrim}
+                    onChange={(val) => updateBackdrop({ scrim: val })}
                   />
-                </label>
+                </div>
               </div>
             )}
           </div>

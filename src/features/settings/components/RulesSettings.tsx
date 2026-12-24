@@ -2,6 +2,7 @@ import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useStat
 import { Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { GlassSwitch } from '../../../components/ui/GlassSwitch';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { ruleRepository } from '../../../repositories/RuleRepository';
@@ -64,23 +65,13 @@ const RuleRow: React.FC<RuleRowProps> = memo(
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isActive}
-            aria-label={`${toggleLabel} ${rule.keyword}`}
+          <GlassSwitch
+            size="sm"
+            checked={isActive}
+            onChange={() => onToggle(rule)}
             disabled={disabled}
-            onClick={() => onToggle(rule)}
-            className={`relative w-8 h-[18px] rounded-full transition-colors ${
-              isActive ? 'bg-accent-ink' : 'bg-line'
-            }`}
-          >
-            <span
-              className={`block w-3.5 h-3.5 rounded-full bg-canvas shadow transition-transform ${
-                isActive ? 'translate-x-[15px]' : 'translate-x-[2px]'
-              }`}
-            />
-          </button>
+            ariaLabel={`${toggleLabel} ${rule.keyword}`}
+          />
           <button
             type="button"
             disabled={disabled}

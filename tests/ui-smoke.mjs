@@ -33,9 +33,18 @@ const browser = await chromium.launch({
   timeout: 20000,
 });
 
+const acrylicCalls = [];
 function attachMockBridge(targetPage) {
   return targetPage.exposeFunction('__testInvoke', (command, args = {}) => {
-    if (command === 'set_acrylic') return Boolean(args.enabled);
+    if (command === 'set_acrylic') {
+      acrylicCalls.push({
+        enabled: Boolean(args.enabled),
+        dark: args.dark,
+        opacity: args.opacity,
+        material: args.material,
+      });
+      return Boolean(args.enabled);
+    }
     if (command === 'plugin:sql|load') return args.db;
     if (command === 'get_db_path') return 'Isolated UI test database';
     if (command === 'plugin:event|listen') return 1;
@@ -68,6 +77,13 @@ function attachMockBridge(targetPage) {
 const failures = [];
 let page;
 let nav;
+let cdpSession;
+async function setSimulatedDesktop(isDark) {
+  if (!cdpSession) return;
+  await cdpSession.send('Emulation.setDefaultBackgroundColorOverride', {
+    color: isDark ? { r: 16, g: 20, b: 28, a: 1 } : { r: 235, g: 240, b: 246, a: 1 },
+  });
+}
 async function resetViewport(width, height, deviceScaleFactor = 1) {
   const storageState = await page?.context().storageState();
   await page?.close();
@@ -84,6 +100,11 @@ async function resetViewport(width, height, deviceScaleFactor = 1) {
     storageState,
     reducedMotion: 'reduce',
   });
+  cdpSession = await page.context().newCDPSession(page);
+  const savedTheme = storageState?.origins?.[0]?.localStorage?.find(
+    (item) => item.name === 'lifeos_theme_mode'
+  )?.value;
+  await setSimulatedDesktop(savedTheme !== 'light');
   await page.clock.setFixedTime(new Date('2026-06-17T12:00:00Z'));
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === baseOrigin ? route.continue() : route.abort()
@@ -324,12 +345,11 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
       }
     }
     if (isOverview) {
-      const chart = document.querySelector('main svg[role="img"]');
-      if (document.querySelectorAll('main svg[role="img"]').length !== 1)
-        errors.push('expected one consolidated activity chart');
-      if (!chart) {
-        errors.push('expected overview activity chart');
-      } else {
+      const charts = [...document.querySelectorAll('main svg[role="img"]')];
+      if (charts.length !== 1) {
+        errors.push(`expected one merged overview chart (activity + completion), got ${charts.length}`);
+      }
+      for (const chart of charts) {
         const r = rect(chart);
         const card = rect(chart.closest('section'));
         if (
@@ -340,7 +360,28 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
           r.top < card.top - 1 ||
           r.bottom > card.bottom + 1
         ) {
-          errors.push('overview chart outside card or collapsed');
+          errors.push(`overview chart outside card or collapsed: ${chart.getAttribute('aria-label')}`);
+        }
+        if (!chart.querySelector('[data-series="completed"]') || !chart.querySelector('[data-series="planned"]')) {
+          errors.push('merged overview chart missing completed or planned data-series path');
+        }
+      }
+      const distDots = [...document.querySelectorAll('main [data-dist-dot]')];
+      if (distDots.length === 4) {
+        const colors = new Set(distDots.map((el) => getComputedStyle(el).backgroundColor));
+        if (colors.size < 4) {
+          errors.push(`expected 4 distinct Task Distribution colors, got ${colors.size}: ${[...colors].join(', ')}`);
+        }
+      }
+      for (const chart of charts) {
+        const yLabels = [...chart.querySelectorAll('text[text-anchor="end"]')].map((el) =>
+          (el.textContent || '').trim()
+        );
+        for (let i = 1; i < yLabels.length; i += 1) {
+          if (yLabels[i] && yLabels[i] === yLabels[i - 1]) {
+            errors.push(`duplicate Y-axis tick label "${yLabels[i]}" in chart: [${yLabels.join(', ')}]`);
+            break;
+          }
         }
       }
     }
@@ -363,21 +404,59 @@ try {
   await resetViewport(1440, 880);
   await nav.waitFor();
   await theme('dark');
+  await page.waitForFunction(() => document.documentElement.dataset.acrylic === 'true');
+  assert.ok(
+    acrylicCalls.some((c) => c.enabled && c.dark === true && typeof c.opacity === 'number'),
+    'Expected initial set_acrylic call with dark: true and opacity byte'
+  );
   await inspect('overview-dark', { overview: true, checkContrast: true });
 
-  // Switch to Light mode and verify authentic light surface (#F3F4F7 range, NOT dark burgundy!)
+  // Capture Dark-mode Tasks Productivity tooltip and verify it stays strictly inside the viewport
+  await navigate('Tasks');
+  await page.screenshot({ path: resolve(output, 'tasks-dark.png'), animations: 'disabled' });
+  const darkLastBar = page.locator('main [tabindex="0"][aria-label]').last();
+  await darkLastBar.hover();
+  const darkTip = page.locator('[data-hatch-tooltip]');
+  await darkTip.waitFor({ state: 'visible' });
+  const darkTipBox = await darkTip.boundingBox();
+  assert.ok(
+    darkTipBox &&
+      darkTipBox.width > 40 &&
+      darkTipBox.x >= 0 &&
+      darkTipBox.x + darkTipBox.width <= 1440 &&
+      darkTipBox.y >= 0 &&
+      darkTipBox.y + darkTipBox.height <= 880,
+    `Dark Productivity tooltip clipped or misplaced at 1440x880: ${JSON.stringify(darkTipBox)}`
+  );
+  await page.screenshot({ path: resolve(output, 'tasks-tooltip-dark.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await darkTip.waitFor({ state: 'hidden' });
+
+  // Capture Dark-mode Transparency Studio
+  await navigate('Settings');
+  await page.screenshot({ path: resolve(output, 'settings-studio-dark.png'), animations: 'disabled' });
+  await navigate('Overview');
+
+  // Switch to Light mode and verify Desktop Glass syncs dark: false and renders light frosted cards
   await button('Switch to light theme').click();
+  await setSimulatedDesktop(false);
   await theme('light');
   await page.waitForFunction(() => {
-    const raw = getComputedStyle(document.body).backgroundColor;
+    const card = document.querySelector('.bento-card');
+    if (!card) return false;
+    const raw = getComputedStyle(card).backgroundColor;
     const parts = raw
       .match(/[\d.]+/g)
       ?.slice(0, 3)
       .map(Number) ?? [0, 0, 0];
     return parts[0] > 180 && parts[1] > 180 && parts[2] > 180;
   });
-  const lightCanvasRgb = await page.evaluate(() => {
-    const raw = getComputedStyle(document.body).backgroundColor;
+  assert.ok(
+    acrylicCalls.some((c) => c.enabled && c.dark === false),
+    'Expected set_acrylic call with dark: false after switching to light mode'
+  );
+  const lightCardRgb = await page.evaluate(() => {
+    const raw = getComputedStyle(document.querySelector('.bento-card')).backgroundColor;
     return (
       raw
         .match(/[\d.]+/g)
@@ -385,10 +464,26 @@ try {
         .map(Number) ?? [0, 0, 0]
     );
   });
-  const lightLum = luminance(lightCanvasRgb);
+  const lightLum = luminance(lightCardRgb);
   assert.ok(
     lightLum >= 0.78,
-    `Light mode canvas is too dark! rgb(${lightCanvasRgb.join(',')}), luminance=${lightLum.toFixed(3)}`
+    `Light mode card surface is too dark! rgb(${lightCardRgb.join(',')}), luminance=${lightLum.toFixed(3)}`
+  );
+  assert.ok(
+    await page.evaluate(() =>
+      ['html', 'body', '#root'].every(
+        (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor === 'rgba(0, 0, 0, 0)'
+      )
+    ),
+    'Default Desktop Glass mode must keep root layers transparent for Windows Acrylic'
+  );
+  const lightActivePillBg = await page.evaluate(() => {
+    const active = document.querySelector('nav[aria-label="Primary navigation"] button[aria-current="page"] .glass-pill-active');
+    return active ? getComputedStyle(active).backgroundColor : null;
+  });
+  assert.ok(
+    lightActivePillBg && lightActivePillBg !== 'rgb(15, 23, 42)',
+    `Light active nav pill should use cohesive frosted surface instead of black inversion, got: ${lightActivePillBg}`
   );
 
   // Full 7-section sweep across 1440×880, 1024×680, 390×844 in Light mode
@@ -419,6 +514,61 @@ try {
           return null;
         });
         if (notesCheck) failures.push(`notes-${width} ${notesCheck}`);
+      }
+      if (section.id === 'overview' && width === 1440) {
+        const inboxActiveAll = await page.evaluate(() => {
+          const btn = [...document.querySelectorAll('main button')].find(
+            (b) => b.textContent?.trim() === 'All' && b.className.includes('glass-pill-active')
+          );
+          return btn ? getComputedStyle(btn).backgroundColor : null;
+        });
+        assert.ok(
+          inboxActiveAll && inboxActiveAll !== 'rgb(15, 23, 42)',
+          `Overview Inbox "All" chip must use .glass-pill-active in Light mode, got: ${inboxActiveAll}`
+        );
+      }
+      if (section.id === 'settings' && width === 1440) {
+        const settingsTabOk = await page.evaluate(() => {
+          const tab = document.querySelector('main [role="tab"][aria-selected="true"]');
+          return tab
+            ? tab.classList.contains('glass-pill-active') &&
+                getComputedStyle(tab).backgroundColor !== 'rgb(15, 23, 42)'
+            : false;
+        });
+        assert.ok(settingsTabOk, 'Active Settings tab must use .glass-pill-active in Light mode');
+        await page.screenshot({ path: resolve(output, 'settings-studio-light.png'), animations: 'disabled' });
+      }
+      if (section.id === 'tasks' && (width === 1440 || width === 1024)) {
+        if (width === 1440) {
+          const tasksPillOk = await page.evaluate(() => {
+            const allBtn = [...document.querySelectorAll('main button')].find(
+              (b) => b.textContent?.trim() === 'All'
+            );
+            const sevenDayTab = document.querySelector('main [role="tab"][aria-selected="true"]');
+            return Boolean(
+              allBtn?.classList.contains('glass-pill-active') &&
+                getComputedStyle(allBtn).backgroundColor !== 'rgb(15, 23, 42)' &&
+                sevenDayTab?.classList.contains('glass-pill-active')
+            );
+          });
+          assert.ok(tasksPillOk, 'Tasks active filter pill and 7d tab must use .glass-pill-active in Light mode');
+        }
+        const lastBar = page.locator('main [tabindex="0"][aria-label]').last();
+        await lastBar.hover();
+        const tip = page.locator('[data-hatch-tooltip]');
+        await tip.waitFor({ state: 'visible' });
+        const tipBox = await tip.boundingBox();
+        assert.ok(
+          tipBox &&
+            tipBox.width > 40 &&
+            tipBox.x >= 0 &&
+            tipBox.x + tipBox.width <= width &&
+            tipBox.y >= 0 &&
+            tipBox.y + tipBox.height <= height,
+          `Light Productivity tooltip clipped at ${width}x${height}: ${JSON.stringify(tipBox)}`
+        );
+        await page.keyboard.press('Escape');
+        await tip.waitFor({ state: 'hidden' });
       }
       if (section.id === 'tasks' && width === 1024) {
         const quickBox = await page.locator('#quick-add-task-input').boundingBox();
@@ -522,6 +672,197 @@ try {
   }
   await button('Новая задача').waitFor();
   await inspect('overview-ru', { overview: true });
+
+  await button('Настройки').click();
+  assert.equal(
+    await button('Стекло рабочего стола').getAttribute('aria-pressed'),
+    'true',
+    'Desktop Glass preset must be selected by default'
+  );
+  const transparencySlider = page.getByRole('slider', { name: 'Прозрачность фона окна' });
+  const backdropFrostSlider = page.getByRole('slider', { name: 'Матовость фона' });
+  const topbarTransparencySlider = page.getByRole('slider', { name: 'Прозрачность верхней панели' });
+  const seamlessSwitch = page.getByRole('switch', { name: 'Бесшовная верхняя панель' });
+  const widgetTransparencySlider = page.getByRole('slider', { name: 'Прозрачность виджетов' });
+  const widgetFrostSlider = page.getByRole('slider', { name: 'Матовость виджетов' });
+  const sidebarTransparencySlider = page.getByRole('slider', { name: 'Прозрачность панели' });
+  const vibrancySlider = page.getByRole('slider', { name: 'Насыщенность стекла' });
+  await transparencySlider.waitFor({ state: 'visible' });
+  await backdropFrostSlider.waitFor({ state: 'visible' });
+  await topbarTransparencySlider.waitFor({ state: 'visible' });
+  await seamlessSwitch.waitFor({ state: 'visible' });
+  await widgetTransparencySlider.waitFor({ state: 'visible' });
+  await widgetFrostSlider.waitFor({ state: 'visible' });
+  await sidebarTransparencySlider.waitFor({ state: 'visible' });
+  await vibrancySlider.waitFor({ state: 'visible' });
+  await page.screenshot({ path: resolve(output, 'settings-ru.png'), animations: 'disabled' });
+
+  // Verify Desktop material 4-way selector invokes set_acrylic with material
+  for (const [label, expected] of [
+    ['Mica', 'mica'],
+    ['Mica Alt', 'mica-alt'],
+    ['Чистое размытие', 'clear'],
+    ['Acrylic', 'acrylic'],
+  ]) {
+    const prevMatCalls = acrylicCalls.length;
+    await button(label).click();
+    await page.waitForFunction(
+      (mat) => document.documentElement.dataset.desktopMaterial === mat,
+      expected
+    );
+    assert.ok(
+      acrylicCalls.slice(prevMatCalls).some((c) => c.enabled && c.material === expected),
+      `Expected set_acrylic call with material: ${expected}`
+    );
+  }
+
+  // Verify Top bar transparency, Seamless titlebar, Sidebar transparency & Glass vibrancy
+  const beforeHeaderAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim()
+  );
+  await topbarTransparencySlider.fill('40');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() !== prev,
+    beforeHeaderAlpha
+  );
+  await seamlessSwitch.click();
+  await page.waitForFunction(() => document.documentElement.dataset.seamlessHeader === 'false');
+  await seamlessSwitch.click();
+  await page.waitForFunction(() => document.documentElement.dataset.seamlessHeader === 'true');
+
+  const beforeRailAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--rail-alpha').trim()
+  );
+  await sidebarTransparencySlider.fill('60');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--rail-alpha').trim() !== prev,
+    beforeRailAlpha
+  );
+
+  const beforeSaturate = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--glass-saturate').trim()
+  );
+  await vibrancySlider.fill('165');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--glass-saturate').trim() !== prev,
+    beforeSaturate
+  );
+
+  // Verify Fine-tune Glass border glow slider
+  await page.getByRole('button', { name: 'Тонкая настройка' }).click();
+  const borderGlowSlider = page.getByRole('slider', { name: 'Свечение граней стекла' });
+  await borderGlowSlider.waitFor({ state: 'visible' });
+  const beforeBorderLight = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--glass-border-alpha-light').trim()
+  );
+  await borderGlowSlider.fill('80');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--glass-border-alpha-light').trim() !==
+      prev,
+    beforeBorderLight
+  );
+
+  // Verify Crystal profile & Reset button
+  await button('Кристалл').click();
+  await page.waitForFunction(
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.36'
+  );
+  await button('Сбросить настройки стекла').click();
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.68' &&
+      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() === '0.24' &&
+      document.documentElement.dataset.desktopMaterial === 'acrylic' &&
+      document.documentElement.dataset.seamlessHeader === 'true'
+  );
+
+  const beforeTint = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim()
+  );
+  const prevCalls = acrylicCalls.length;
+  await transparencySlider.fill('40');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() !== prev,
+    beforeTint
+  );
+  assert.ok(
+    acrylicCalls.slice(prevCalls).some((c) => c.enabled && c.opacity === 120),
+    'Window transparency slider must send updated opacity byte to set_acrylic'
+  );
+  await transparencySlider.fill('72');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() === prev,
+    beforeTint
+  );
+
+  // Verify background frost, widget transparency & widget frost sliders directly update tokens & blur
+  const beforeFrost = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim()
+  );
+  await backdropFrostSlider.fill('60');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() !== prev,
+    beforeFrost
+  );
+  await backdropFrostSlider.fill('35');
+  await page.waitForFunction(
+    (prev) =>
+      getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() === prev,
+    beforeFrost
+  );
+
+  const beforeCardAlpha = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim()
+  );
+  await widgetTransparencySlider.fill('48');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() !== prev,
+    beforeCardAlpha
+  );
+  await widgetTransparencySlider.fill('32');
+  await page.waitForFunction(
+    (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === prev,
+    beforeCardAlpha
+  );
+
+  await widgetFrostSlider.fill('20');
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '20px' &&
+      getComputedStyle(document.querySelector('.bento-card')).backdropFilter.includes('blur(20px)')
+  );
+  await widgetFrostSlider.fill('14');
+  await page.waitForFunction(
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '14px'
+  );
+
+  // Verify minimalist slide-out sidebar mode
+  await button('Сбоку (авто)').click();
+  const autoRail = page.locator('aside[data-sidebar-mode="autohide"]');
+  await autoRail.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('header nav[aria-label="Primary navigation"]').count(), 0);
+  await autoRail.hover();
+  await page.waitForFunction(
+    () => document.querySelector('aside[data-sidebar-mode="autohide"]')?.getAttribute('data-expanded') === 'true'
+  );
+  await autoRail.getByText('Обзор', { exact: true }).waitFor({ state: 'visible' });
+  await autoRail.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await page.locator('.lifeos-shell[data-section="overview"]').waitFor();
+  await autoRail.hover();
+  await page.waitForFunction(
+    () => document.querySelector('aside[data-sidebar-mode="autohide"]')?.getAttribute('data-expanded') === 'true'
+  );
+  await page.screenshot({ path: resolve(output, 'sidebar-autohide.png'), animations: 'disabled' });
+  await autoRail.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await page.locator('.lifeos-shell[data-section="settings"]').waitFor();
+  await button('Сверху').click();
+  await page.locator('header nav[aria-label="Primary navigation"]').waitFor({ state: 'visible' });
 
   for (const [name, preset] of [
     ['Дымка', 'mist'],
@@ -760,7 +1101,10 @@ try {
       await catDialog.getByRole('listbox', { name: 'Category' }).waitFor();
       for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab', 'Tab']) {
         await page.keyboard.press(key);
-        assert.ok(await catDialog.evaluate((el) => el.contains(document.activeElement)), key + ' left picker');
+        assert.ok(
+          await catDialog.evaluate((el) => el.contains(document.activeElement)),
+          key + ' left picker'
+        );
       }
       await page.keyboard.press('Escape');
       await catDialog.waitFor({ state: 'hidden' });
@@ -834,9 +1178,11 @@ try {
       await navigate(section[locale]);
       await inspect('compact-' + locale + '-' + section.id);
     }
-    const labels = await nav.locator('button span.relative').evaluateAll((nodes) =>
-      nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.innerText)
-    );
+    const labels = await nav
+      .locator('button span.relative')
+      .evaluateAll((nodes) =>
+        nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.innerText)
+      );
     assert.deepEqual(labels, [], 'Truncated compact navigation');
   }
 
@@ -863,7 +1209,17 @@ try {
       for (const scale of [1, 1.25, 1.5]) {
         await resetViewport(width, height, scale);
         for (const mode of ['light', 'dark']) {
-          for (const preset of ['solid', 'dusk', 'mist', 'sunset', 'night', 'ocean', 'sage', 'aurora', 'custom']) {
+          for (const preset of [
+            'solid',
+            'dusk',
+            'mist',
+            'sunset',
+            'night',
+            'ocean',
+            'sage',
+            'aurora',
+            'custom',
+          ]) {
             for (const locale of ['en', 'ru', 'uk']) {
               await page.evaluate(
                 ({ loc, p, mode }) => {
@@ -919,6 +1275,10 @@ try {
     reducedMotion: 'no-preference',
   });
   try {
+    const motionCdp = await motionPage.context().newCDPSession(motionPage);
+    await motionCdp.send('Emulation.setDefaultBackgroundColorOverride', {
+      color: { r: 16, g: 20, b: 28, a: 1 },
+    });
     await motionPage.route('**/*', (route) =>
       new URL(route.request().url()).origin === baseOrigin ? route.continue() : route.abort()
     );

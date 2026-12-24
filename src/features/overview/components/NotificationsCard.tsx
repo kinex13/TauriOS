@@ -124,7 +124,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                 onClick={() => setMsgFilter(ch)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border transition-colors shrink-0 ${
                   active
-                    ? 'bg-ink text-canvas border-ink font-medium'
+                    ? 'glass-pill-active font-medium'
                     : 'bg-inset/70 border-line/70 text-muted hover:text-ink'
                 }`}
               >
@@ -133,12 +133,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                   <span
                     className="w-1.5 h-1.5 rounded-full"
                     style={{
-                      backgroundColor:
-                        ch === 'all'
-                          ? active
-                            ? 'rgb(var(--canvas))'
-                            : 'rgb(var(--accent-ink))'
-                          : CHANNEL_META[ch].color,
+                      backgroundColor: ch === 'all' ? 'rgb(var(--accent-ink))' : CHANNEL_META[ch].color,
                     }}
                   />
                 )}

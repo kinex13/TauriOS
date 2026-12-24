@@ -43,7 +43,7 @@
 /* Keep secondary text legible over both the sky and mountain slopes on compact Mist. */
 @media (max-width: 480px) {
   :root[data-acrylic='true'] [data-scene='mist'] .workspace-backdrop {
-    opacity: 0.4;
+    opacity: 0.28;
   }
 
   :root.dark[data-acrylic='true'] [data-scene='mist'] .workspace-backdrop {

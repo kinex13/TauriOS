@@ -33,11 +33,21 @@
     --shade: 243 244 247;
     --hatch: 15 23 42;
     --hatch-alpha: 0.11;
+    --chart-planned: 94 108 132;
+
+    /* Cohesive Switches & Active Pills */
+    --switch-on: 38 184 86;
+    --switch-off: 15 23 42 / 0.16;
+    --switch-thumb: 255 255 255;
+    --pill-active-bg: 255 255 255 / 0.92;
+    --pill-active-border: 15 23 42 / 0.12;
+    --pill-active-ink: 15 23 42;
+    --pill-active-shadow: 0 1px 3px rgb(15 23 42 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.9);
 
     /* Specular Hairline & Soft Glass Material Tokens */
-    --soft-glass-border: rgb(15 23 42 / 0.09);
-    --soft-glass-border-hover: rgb(15 23 42 / 0.16);
-    --soft-glass-rim: rgb(255 255 255 / 0.78);
+    --soft-glass-border: rgb(15 23 42 / var(--glass-border-alpha-light, 0.09));
+    --soft-glass-border-hover: rgb(15 23 42 / min(0.28, calc(var(--glass-border-alpha-light, 0.09) * 1.75)));
+    --soft-glass-rim: rgb(255 255 255 / var(--glass-rim-alpha-light, 0.78));
     --soft-glass-field: rgb(15 23 42 / 0.045);
     --soft-glass-field-hover: rgb(15 23 42 / 0.075);
     --soft-glass-hover: rgb(15 23 42 / 0.055);
@@ -78,11 +88,21 @@
     --shade: 14 15 22;
     --hatch: 244 245 248;
     --hatch-alpha: 0.11;
+    --chart-planned: 255 255 255;
+
+    /* Cohesive Switches & Active Pills */
+    --switch-on: 48 209 88;
+    --switch-off: 255 255 255 / 0.16;
+    --switch-thumb: 255 255 255;
+    --pill-active-bg: 255 255 255 / 0.16;
+    --pill-active-border: 255 255 255 / 0.18;
+    --pill-active-ink: 248 250 252;
+    --pill-active-shadow: 0 1px 4px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.18);
 
     /* Specular Hairline & Soft Glass Material Tokens */
-    --soft-glass-border: rgb(255 255 255 / 0.12);
-    --soft-glass-border-hover: rgb(255 255 255 / 0.2);
-    --soft-glass-rim: rgb(255 255 255 / 0.09);
+    --soft-glass-border: rgb(255 255 255 / var(--glass-border-alpha-dark, 0.12));
+    --soft-glass-border-hover: rgb(255 255 255 / min(0.36, calc(var(--glass-border-alpha-dark, 0.12) * 1.65)));
+    --soft-glass-rim: rgb(255 255 255 / var(--glass-rim-alpha-dark, 0.09));
     --soft-glass-field: rgb(255 255 255 / 0.07);
     --soft-glass-field-hover: rgb(255 255 255 / 0.11);
     --soft-glass-hover: rgb(255 255 255 / 0.06);

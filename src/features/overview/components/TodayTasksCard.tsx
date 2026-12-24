@@ -157,7 +157,7 @@ export const TodayTasksCard: React.FC<TodayTasksCardProps> = memo(
                     aria-pressed={done}
                     className={`w-[18px] h-[18px] rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
                       done
-                        ? 'bg-ink border-ink text-canvas'
+                        ? 'bg-info border-info text-white'
                         : 'border-line bg-card/60 hover:border-accent-ink'
                     }`}
                   >

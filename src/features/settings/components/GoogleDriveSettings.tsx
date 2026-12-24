@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import { GlassSwitch } from '../../../components/ui/GlassSwitch';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { messengerSyncService } from '../../../services/messaging/MessengerSyncService';
 import { useSyncStore, useUIStore } from '../../../stores';
@@ -680,22 +681,12 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={encryption.enabled}
+              <GlassSwitch
+                checked={encryption.enabled}
+                onChange={handleEncryptionToggle}
                 disabled={encryptionBusy}
-                onClick={handleEncryptionToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
-                  encryption.enabled ? 'bg-accent-ink border-accent-ink' : 'bg-inset border-line'
-                } disabled:opacity-50`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-canvas shadow transition-transform ${
-                    encryption.enabled ? 'translate-x-5' : 'translate-x-1'
-                  }`}
-                />
-              </button>
+                ariaLabel={t('Client-Side Encryption', 'Клиентское шифрование', 'Клієнтське шифрування')}
+              />
             </div>
 
             <p className="text-xs text-muted leading-relaxed">
