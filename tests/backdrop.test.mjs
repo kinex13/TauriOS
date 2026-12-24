@@ -40,18 +40,20 @@ function loadBackdrop() {
 test('default backdrop settings include expanded glass studio defaults', () => {
   const { exports } = loadBackdrop();
   const cfg = exports.loadBackdropSettings();
-  assert.equal(cfg.preset, 'acrylic');
-  assert.equal(cfg.glass, 'frosted');
-  assert.equal(cfg.desktopMaterial, 'acrylic');
+  assert.equal(cfg.preset, 'night');
+  assert.equal(cfg.glass, 'crystal');
+  assert.equal(cfg.desktopMaterial, 'clear');
   assert.equal(cfg.seamlessHeader, true);
-  assert.equal(cfg.headerTransparency, 76);
-  assert.equal(cfg.glassSaturation, 130);
-  assert.equal(cfg.borderLuminosity, 45);
-  assert.equal(cfg.cardTransparency, 32);
-  assert.equal(cfg.cardBlur, 14);
-  assert.equal(cfg.railTransparency, 38);
-  assert.equal(cfg.windowTransparency, 72);
-  assert.equal(cfg.backdropFrost, 35);
+  assert.equal(cfg.headerTransparency, 92);
+  assert.equal(cfg.glassSaturation, 155);
+  assert.equal(cfg.borderLuminosity, 68);
+  assert.equal(cfg.cardTransparency, 64);
+  assert.equal(cfg.cardBlur, 8);
+  assert.equal(cfg.railTransparency, 64);
+  assert.equal(cfg.windowTransparency, 92);
+  assert.equal(cfg.backdropFrost, 10);
+  assert.equal(cfg.navMode, 'sidebar-autohide');
+  assert.equal(cfg.autoHideRail, false);
 });
 
 test('legacy stored backdrop JSON migrates safely and clamps out-of-bounds values', () => {
@@ -75,7 +77,7 @@ test('legacy stored backdrop JSON migrates safely and clamps out-of-bounds value
   const cfg = exports.loadBackdropSettings();
   assert.equal(cfg.preset, 'ocean');
   assert.equal(cfg.glass, 'crystal');
-  assert.equal(cfg.desktopMaterial, 'acrylic');
+  assert.equal(cfg.desktopMaterial, 'clear');
   assert.equal(cfg.cardTransparency, 85);
   assert.equal(cfg.railTransparency, 0);
   assert.equal(cfg.cardBlur, 28);
@@ -101,7 +103,7 @@ test('legacy stored backdrop JSON lacking new fields uses glass-level fallbacks'
   assert.equal(cfg.preset, 'mist');
   assert.equal(cfg.glass, 'airy');
   assert.equal(cfg.navMode, 'sidebar-autohide');
-  assert.equal(cfg.desktopMaterial, 'acrylic');
+  assert.equal(cfg.desktopMaterial, 'clear');
   assert.equal(cfg.headerTransparency, exports.GLASS_PRESETS.airy.headerTransparency);
   assert.equal(cfg.glassSaturation, exports.GLASS_PRESETS.airy.glassSaturation);
   assert.equal(cfg.borderLuminosity, exports.GLASS_PRESETS.airy.borderLuminosity);

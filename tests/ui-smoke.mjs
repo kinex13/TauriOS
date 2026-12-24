@@ -279,12 +279,32 @@ async function checkSpendingWidgetLayout(label) {
   for (const issue of issues) failures.push(`${label} ${issue}`);
 }
 
+async function collapseAutohideRail() {
+  const hasAutohide = await page.evaluate(() => {
+    const aside = document.querySelector('aside[data-sidebar-mode="autohide"]');
+    if (!aside) return false;
+    if (document.activeElement instanceof HTMLElement && aside.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    return true;
+  });
+  await page.mouse.move(0, 0);
+  if (hasAutohide) {
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('aside[data-sidebar-mode="autohide"]')
+          ?.getAttribute('data-expanded') === 'false'
+    );
+  }
+}
+
 async function inspect(label, { overview = false, checkContrast = false } = {}) {
   if (overview) {
     await page.locator('svg[role="img"]').first().waitFor();
   }
   await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
+  await collapseAutohideRail();
   const screenshot = await page.screenshot({ path: resolve(output, `${label}.png`), animations: 'disabled' });
   if (BASELINE_LABELS.has(label)) {
     compare(label, screenshot, output, failures);
@@ -413,6 +433,7 @@ try {
 
   // Capture Dark-mode Tasks Productivity tooltip and verify it stays strictly inside the viewport
   await navigate('Tasks');
+  await collapseAutohideRail();
   await page.screenshot({ path: resolve(output, 'tasks-dark.png'), animations: 'disabled' });
   const darkLastBar = page.locator('main [tabindex="0"][aria-label]').last();
   await darkLastBar.hover();
@@ -434,6 +455,7 @@ try {
 
   // Capture Dark-mode Transparency Studio
   await navigate('Settings');
+  await collapseAutohideRail();
   await page.screenshot({ path: resolve(output, 'settings-studio-dark.png'), animations: 'disabled' });
   await navigate('Overview');
 
@@ -536,6 +558,7 @@ try {
             : false;
         });
         assert.ok(settingsTabOk, 'Active Settings tab must use .glass-pill-active in Light mode');
+        await collapseAutohideRail();
         await page.screenshot({ path: resolve(output, 'settings-studio-light.png'), animations: 'disabled' });
       }
       if (section.id === 'tasks' && (width === 1440 || width === 1024)) {
@@ -675,9 +698,9 @@ try {
 
   await button('Настройки').click();
   assert.equal(
-    await button('Стекло рабочего стола').getAttribute('aria-pressed'),
+    await button('Ночь').getAttribute('aria-pressed'),
     'true',
-    'Desktop Glass preset must be selected by default'
+    'Night preset must be selected by default'
   );
   const transparencySlider = page.getByRole('slider', { name: 'Прозрачность фона окна' });
   const backdropFrostSlider = page.getByRole('slider', { name: 'Матовость фона' });
@@ -765,17 +788,17 @@ try {
     beforeBorderLight
   );
 
-  // Verify Crystal profile & Reset button
-  await button('Кристалл').click();
+  // Verify Glass profile & Reset button back to Crystal + Clear Blur defaults
+  await button('Стекло').click();
   await page.waitForFunction(
-    () => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.36'
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.68'
   );
   await button('Сбросить настройки стекла').click();
   await page.waitForFunction(
     () =>
-      getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.68' &&
-      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() === '0.24' &&
-      document.documentElement.dataset.desktopMaterial === 'acrylic' &&
+      getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === '0.36' &&
+      getComputedStyle(document.documentElement).getPropertyValue('--header-alpha').trim() === '0.08' &&
+      document.documentElement.dataset.desktopMaterial === 'clear' &&
       document.documentElement.dataset.seamlessHeader === 'true'
   );
 
@@ -793,7 +816,7 @@ try {
     acrylicCalls.slice(prevCalls).some((c) => c.enabled && c.opacity === 120),
     'Window transparency slider must send updated opacity byte to set_acrylic'
   );
-  await transparencySlider.fill('72');
+  await transparencySlider.fill('92');
   await page.waitForFunction(
     (prev) =>
       getComputedStyle(document.documentElement).getPropertyValue('--window-tint-alpha').trim() === prev,
@@ -810,7 +833,7 @@ try {
       getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() !== prev,
     beforeFrost
   );
-  await backdropFrostSlider.fill('35');
+  await backdropFrostSlider.fill('10');
   await page.waitForFunction(
     (prev) =>
       getComputedStyle(document.documentElement).getPropertyValue('--backdrop-frost-alpha').trim() === prev,
@@ -825,7 +848,7 @@ try {
     (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() !== prev,
     beforeCardAlpha
   );
-  await widgetTransparencySlider.fill('32');
+  await widgetTransparencySlider.fill('64');
   await page.waitForFunction(
     (prev) => getComputedStyle(document.documentElement).getPropertyValue('--card-alpha').trim() === prev,
     beforeCardAlpha
@@ -837,9 +860,9 @@ try {
       getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '20px' &&
       getComputedStyle(document.querySelector('.bento-card')).backdropFilter.includes('blur(20px)')
   );
-  await widgetFrostSlider.fill('14');
+  await widgetFrostSlider.fill('8');
   await page.waitForFunction(
-    () => getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '14px'
+    () => getComputedStyle(document.documentElement).getPropertyValue('--card-blur').trim() === '8px'
   );
 
   // Verify minimalist slide-out sidebar mode

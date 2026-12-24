@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { DesktopMaterial } from './backdrop';
 
 const key = (preset: string) => 'lifeos.acrylic.' + preset;
-const defaults = new Set(['acrylic', 'mist']);
+const defaults = new Set(['acrylic', 'mist', 'night']);
 const useEffectState = create<{ choices: Record<string, boolean>; unavailable: boolean }>(() => ({
   choices: {},
   unavailable: false,
@@ -40,7 +40,7 @@ export function useDesktopAcrylic(
   preset: string,
   theme: 'light' | 'dark',
   windowTransparency: number,
-  material: DesktopMaterial = 'acrylic'
+  material: DesktopMaterial = 'clear'
 ) {
   const { enabled } = useAcrylic(preset);
   useEffect(() => {

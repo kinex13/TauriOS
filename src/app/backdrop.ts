@@ -84,23 +84,23 @@ export const GLASS_PRESETS: Record<
 };
 
 export const DEFAULT_BACKDROP: BackdropSettings = {
-  preset: 'acrylic',
+  preset: 'night',
   customImage: null,
-  glass: 'frosted',
-  desktopMaterial: 'acrylic',
+  glass: 'crystal',
+  desktopMaterial: 'clear',
   blur: 0,
   scrim: 0,
-  cardTransparency: 32,
-  railTransparency: 38,
-  cardBlur: 14,
-  windowTransparency: 72,
-  backdropFrost: 35,
-  headerTransparency: 76,
+  cardTransparency: 64,
+  railTransparency: 64,
+  cardBlur: 8,
+  windowTransparency: 92,
+  backdropFrost: 10,
+  headerTransparency: 92,
   seamlessHeader: true,
-  glassSaturation: 130,
-  borderLuminosity: 45,
-  navMode: 'top',
-  autoHideRail: true,
+  glassSaturation: 155,
+  borderLuminosity: 68,
+  navMode: 'sidebar-autohide',
+  autoHideRail: false,
 };
 
 export const DEFAULT_GLASS_OPTICS: Partial<BackdropSettings> = {
@@ -108,7 +108,7 @@ export const DEFAULT_GLASS_OPTICS: Partial<BackdropSettings> = {
   desktopMaterial: DEFAULT_BACKDROP.desktopMaterial,
   blur: DEFAULT_BACKDROP.blur,
   scrim: DEFAULT_BACKDROP.scrim,
-  ...GLASS_PRESETS.frosted,
+  ...GLASS_PRESETS.crystal,
   seamlessHeader: DEFAULT_BACKDROP.seamlessHeader,
 };
 
