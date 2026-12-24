@@ -68,7 +68,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = memo(
         className={`lg:col-span-3 xl:col-span-3 p-3.5 flex flex-col gap-2.5 min-h-0 ${className}`}
       >
         {/* Header + New Note CTA */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex max-[359px]:flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <h2 className="text-sm font-semibold text-ink truncate">{heading}</h2>
             <span className="px-1.5 py-0.5 rounded-full text-[10.5px] bg-inset border border-line text-muted shrink-0 tabular-nums">

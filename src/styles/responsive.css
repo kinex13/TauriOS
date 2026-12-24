@@ -173,6 +173,36 @@
   }
 }
 
+/* Keep all nine title-bar actions reachable at 390 physical pixels / 150% DPI. */
+@media (max-width: 359px) {
+  .workspace-scroll {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+
+  .titlebar-drag {
+    padding-inline: 4px;
+    gap: 0;
+  }
+
+  .titlebar-drag > div {
+    gap: 0;
+  }
+
+  .titlebar-drag > div > button,
+  .titlebar-drag > div > div > button {
+    width: clamp(26px, 10vw, 32px);
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+
+/* The light sky behind the compact heading can remain visible through Acrylic. */
+@media (max-width: 480px) {
+  :root.dark[data-acrylic='true'] [data-scene='mist'] .workspace-backdrop {
+    opacity: 0.48;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

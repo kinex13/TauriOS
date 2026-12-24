@@ -71,7 +71,7 @@ export const RemindersPopover: React.FC<RemindersPopoverProps> = memo(
     };
 
     return (
-      <div ref={wrapRef} className="relative">
+      <div ref={wrapRef} className="sm:relative">
         <button
           type="button"
           onClick={toggleOpen}
@@ -98,7 +98,7 @@ export const RemindersPopover: React.FC<RemindersPopoverProps> = memo(
               exit={{ opacity: 0, scale: 0.97, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               style={{ willChange: 'transform, opacity', transformOrigin: 'top right' }}
-              className="glass-popover absolute right-0 z-[100] mt-2 w-80 max-w-[calc(100vw-24px)] rounded-[20px] border border-line/70 shadow-pop p-3 space-y-2.5"
+              className="glass-popover absolute right-3 sm:right-0 z-[100] mt-2 w-80 max-h-[calc(100dvh-120px)] overflow-y-auto max-w-[calc(100vw-24px)] rounded-[20px] border border-line/70 shadow-pop p-3 space-y-2.5"
             >
               <div className="flex items-center justify-between px-1">
                 <span className="text-[12.5px] font-medium text-ink">

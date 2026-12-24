@@ -276,6 +276,12 @@ async function inspect(label, { overview = false, checkContrast = false } = {}) 
     const errors = [];
     const rect = (el) => el.getBoundingClientRect();
     const viewport = [innerWidth, innerHeight];
+    for (const button of document.querySelectorAll('header.titlebar-drag button')) {
+      const { left, right, width } = rect(button);
+      if (width && (left < -1 || right > innerWidth + 1)) {
+        errors.push(`title bar control outside viewport: ${button.ariaLabel}`);
+      }
+    }
     for (const selector of ['.lifeos-shell', '.sky-window']) {
       const node = document.querySelector(selector);
       if (!node) {
@@ -492,6 +498,13 @@ try {
   await inspect('command-palette');
   await page.keyboard.press('Escape');
   await paletteDialog.waitFor({ state: 'hidden' });
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await page.keyboard.press('Control+k');
+    await paletteDialog.getByRole('listbox', { name: 'Search results' }).waitFor();
+    await paletteDialog.locator('input:focus').waitFor();
+    await page.keyboard.press('Escape');
+    await paletteDialog.waitFor({ state: 'hidden', timeout: 3000 });
+  }
 
   // Rapid navigation stability sweep (no stale state or leaks)
   for (let cycle = 0; cycle < 10; cycle++) {
@@ -743,6 +756,16 @@ try {
       await catTrigger.click();
       const catDialog = page.getByRole('dialog', { name: 'Category' });
       await catDialog.waitFor();
+      await catDialog.locator('input:focus').waitFor();
+      await catDialog.getByRole('listbox', { name: 'Category' }).waitFor();
+      for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab', 'Tab']) {
+        await page.keyboard.press(key);
+        assert.ok(await catDialog.evaluate((el) => el.contains(document.activeElement)), key + ' left picker');
+      }
+      await page.keyboard.press('Escape');
+      await catDialog.waitFor({ state: 'hidden' });
+      assert.ok(await catTrigger.evaluate((el) => el === document.activeElement));
+      await page.keyboard.press('Enter');
       await catDialog.getByPlaceholder('Search category…').fill('Group 7');
       await catDialog.getByRole('option', { name: 'Group 7' }).first().waitFor();
       await catDialog.getByRole('button', { name: /Clear search/ }).click();
@@ -771,9 +794,56 @@ try {
     }
   }
 
+  // 390 physical pixels at 150% leaves only 260 CSS pixels, including window controls.
+  await resetViewport(390, 844, 1.5);
+  await navigate('Overview');
+  await button('Reminders').click();
+  const reminders = page.locator('header .glass-popover');
+  await reminders.waitFor();
+  await inspect('reminders-150');
+  const popover = await reminders.boundingBox();
+  assert.ok(popover && popover.x >= 0 && popover.x + popover.width <= 260, 'Reminders clipped');
+  await page.keyboard.press('Escape');
+  await reminders.waitFor({ state: 'hidden' });
+
+  const composerTrigger = button('New task with details');
+  await composerTrigger.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[role=dialog] input:focus').waitFor();
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await button('Close').evaluate((el) => el === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await page.getByRole('dialog').evaluate((el) => el.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.ok(await composerTrigger.evaluate((el) => el === document.activeElement));
+
+  await navigate('Banking');
+  await button('Add expense').click();
+  const transaction = page.getByRole('dialog', { name: 'Add Transaction' });
+  await transaction.waitFor();
+  await transaction.getByLabel('Transaction date').waitFor();
+  await inspect('transaction-150');
+  await transaction.getByRole('button', { name: 'Close', exact: true }).click();
+  await transaction.waitFor({ state: 'hidden' });
+
+  for (const locale of ['ru', 'uk']) {
+    await page.evaluate((loc) => localStorage.setItem('lifeos_locale', loc), locale);
+    await page.reload();
+    for (const section of sections) {
+      await navigate(section[locale]);
+      await inspect('compact-' + locale + '-' + section.id);
+    }
+    const labels = await nav.locator('button span.relative').evaluateAll((nodes) =>
+      nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.innerText)
+    );
+    assert.deepEqual(labels, [], 'Truncated compact navigation');
+  }
+
   // Optional full matrix sweep (pass --matrix)
   if (process.argv.includes('--matrix')) {
     for (const [width, height] of [
+      [390, 844],
       [1024, 680],
       [1440, 880],
       [1920, 1080],
@@ -781,13 +851,24 @@ try {
       for (const scale of [1, 1.25, 1.5]) {
         await resetViewport(width, height, scale);
         for (const mode of ['light', 'dark']) {
-          for (const preset of ['solid', 'dusk', 'mist', 'sunset', 'night']) {
+          for (const preset of ['solid', 'dusk', 'mist', 'sunset', 'night', 'ocean', 'sage', 'aurora', 'custom']) {
             for (const locale of ['en', 'ru', 'uk']) {
               await page.evaluate(
                 ({ loc, p, mode }) => {
                   localStorage.lifeos_locale = loc;
                   localStorage.lifeos_theme_mode = mode;
-                  localStorage.lifeos_backdrop_v1 = JSON.stringify({ preset: p });
+                  const backdrop = { preset: p };
+                  if (p === 'custom') {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                    gradient.addColorStop(0, '#748ca4');
+                    gradient.addColorStop(1, '#615379');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    backdrop.customImage = canvas.toDataURL();
+                  }
+                  localStorage.lifeos_backdrop_v1 = JSON.stringify(backdrop);
                 },
                 { loc: locale, p: preset, mode }
               );

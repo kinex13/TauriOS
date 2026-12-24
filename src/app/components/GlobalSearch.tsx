@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addDays, format, subDays } from 'date-fns';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Calendar,
@@ -95,6 +95,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
   const setActiveNoteId = useNotesStore((s) => s.setActiveNoteId);
 
   const isController = variant === 'header';
+  const reduceMotion = useReducedMotion();
   const shortcutHint = useMemo(() => formatShortcutHint(focusSearchBinding), [focusSearchBinding]);
 
   const [query, setQuery] = useState('');
@@ -510,6 +511,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
       </button>
 
       {typeof document !== 'undefined' &&
+        (open || !reduceMotion) &&
         createPortal(
           <AnimatePresence>
             {open && (
@@ -584,6 +586,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = memo(({ variant = 'inli
                   <div
                     ref={listRef}
                     role="listbox"
+                    aria-label={tr(locale, 'Search results', 'Результаты поиска', 'Результати пошуку')}
                     className="max-h-[min(60vh,420px)] overflow-y-auto p-2 space-y-2.5"
                   >
                     {groupedResults.flat.length === 0 ? (

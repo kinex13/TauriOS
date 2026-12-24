@@ -36,7 +36,7 @@ export const CardHeader: React.FC<{
   action?: React.ReactNode;
   className?: string;
 }> = memo(({ title, action, className = '' }) => (
-  <div className={`flex items-center justify-between gap-3 ${className}`}>
+  <div className={`flex max-[359px]:flex-wrap items-center justify-between gap-3 ${className}`}>
     <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
     {action}
   </div>

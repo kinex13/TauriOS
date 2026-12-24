@@ -183,7 +183,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="shrink-0 z-30">
           <header
             data-tauri-drag-region
-            className="titlebar-drag h-[52px] w-full border-b border-line/60 bg-card/75 backdrop-blur-xl flex items-center justify-between gap-2 px-3 sm:px-4 select-none"
+            className="titlebar-drag relative h-[52px] w-full border-b border-line/60 bg-card/75 backdrop-blur-xl flex items-center justify-between gap-2 px-3 sm:px-4 select-none"
           >
             {/* Left: Brand mark + compact sync status indicator */}
             <div className="flex items-center gap-1.5 shrink-0">

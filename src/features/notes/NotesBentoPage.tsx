@@ -515,7 +515,7 @@ export const NotesBentoPage: React.FC = () => {
       )}
 
       {/* Mobile / Narrow (< 1024px) Pane Switcher */}
-      <div className="lg:hidden flex items-center gap-1 p-1 rounded-2xl glass-bar border w-fit">
+      <div className="lg:hidden flex flex-wrap max-w-full items-center gap-1 p-1 rounded-2xl glass-bar border w-fit">
         {(
           [
             ['folders', Folder, t('Notebooks', 'Блокноты', 'Нотатники')],
@@ -616,7 +616,7 @@ export const NotesBentoPage: React.FC = () => {
           <input
             type="text"
             required
-            autoFocus
+            data-modal-autofocus
             value={newNotebookName}
             onChange={(e) => setNewNotebookName(e.target.value)}
             placeholder={t(
@@ -656,7 +656,7 @@ export const NotesBentoPage: React.FC = () => {
           <input
             type="text"
             required
-            autoFocus
+            data-modal-autofocus
             value={renameNotebookValue}
             onChange={(e) => setRenameNotebookValue(e.target.value)}
             className="w-full rounded-xl bg-inset border border-line px-3.5 py-2.5 text-sm text-ink outline-none focus:border-accent-ink/60"

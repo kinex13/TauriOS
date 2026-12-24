@@ -100,7 +100,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
         {/* Top Row: Day Heading + Date Navigation + Search & Rollover Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/70">
           <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink truncate">
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink min-[360px]:truncate">
               {isSelectedToday
                 ? t("Today's Tasks", 'Задачи на сегодня', 'Завдання на сьогодні')
                 : `${format(parseISO(selectedDate), 'dd MMM', { locale: dfLocale })} · ${t('Tasks', 'Задачи', 'Завдання')}`}
@@ -250,7 +250,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
             quickFlash ? 'border-accent-ink bg-card' : ''
           }`}
         >
-          <fieldset disabled={!!pendingAction} className="space-y-2 disabled:opacity-50">
+          <fieldset disabled={!!pendingAction} className="min-w-0 space-y-2 disabled:opacity-50">
             <div className="flex items-center gap-2">
               <Plus className="w-4 h-4 text-accent-ink shrink-0" />
               <input

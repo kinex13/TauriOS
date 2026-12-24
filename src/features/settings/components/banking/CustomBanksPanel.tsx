@@ -437,7 +437,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(
               <input
                 type="text"
                 required
-                autoFocus
+                data-modal-autofocus
                 value={newBankName}
                 onChange={(e) => setNewBankName(e.target.value)}
                 placeholder={t(

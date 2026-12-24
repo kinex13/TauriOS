@@ -110,7 +110,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
           }
         />
 
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
+        <div className="flex max-[359px]:flex-wrap items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
           {(['all', 'telegram', 'whatsapp', 'signal', 'gmail'] as const).map((ch) => {
             const active = msgFilter === ch;
             const hasUnread =

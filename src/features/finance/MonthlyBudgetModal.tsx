@@ -379,7 +379,7 @@ export const MonthlyBudgetModal: React.FC<MonthlyBudgetModalProps> = ({ open, mo
                     : t('Enter monthly budget…', 'Введите бюджет месяца…', 'Введіть бюджет місяця…')
                 }
                 className="w-full h-10 rounded-xl bg-card border border-line px-3.5 text-sm text-ink outline-none focus:border-accent-ink/60 tabular-nums"
-                autoFocus
+                data-modal-autofocus
               />
               <SoftSelect
                 value={overallCurrency}

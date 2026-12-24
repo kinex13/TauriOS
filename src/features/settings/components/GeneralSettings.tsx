@@ -250,11 +250,11 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                     type="button"
                     onClick={() => setThemeMode(mode)}
                     aria-pressed={themeMode === mode}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium transition-colors ${
+                    className={`inline-flex items-center gap-1 px-2.5 max-[320px]:px-0.5 py-1 rounded-full font-medium transition-colors ${
                       themeMode === mode ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
                     }`}
                   >
-                    <Icon className="w-3 h-3" />
+                    <Icon className="w-3 h-3 max-[320px]:hidden" />
                     {lbl}
                   </button>
                 ))}
@@ -373,7 +373,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 max-[320px]:grid-cols-1 sm:grid-cols-3 gap-2.5">
             {BACKDROP_PRESETS.map((preset) => {
               const selected = backdrop.preset === preset.id;
               const presetLabel =
@@ -417,6 +417,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
+                aria-label={t('Custom photo', 'Своё фото', 'Своє фото')}
                 onChange={(e) => void handleUploadBackdrop(e)}
                 className="sr-only"
               />
@@ -550,7 +551,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onNotify, onEr
                   disabled={backdrop.preset === 'solid'}
                   aria-pressed={backdrop.glass === lvl}
                   onClick={() => updateBackdrop({ glass: lvl, ...GLASS_PRESETS[lvl] })}
-                  className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                  className={`px-2.5 max-[320px]:px-1 py-1 rounded-full font-medium transition-colors ${
                     backdrop.glass === lvl ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
                   }`}
                 >

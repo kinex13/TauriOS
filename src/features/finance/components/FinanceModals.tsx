@@ -110,13 +110,14 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
           : t('Choose an account', 'Выберите счёт', 'Оберіть рахунок')
       }
       headerRight={
-        <div className="flex rounded-full bg-inset border border-line p-0.5 text-xs">
+        <div className="flex flex-wrap rounded-xl bg-inset border border-line p-0.5 text-xs">
           {(['expense', 'income', 'transfer'] as const).map((typeId) => (
             <button
               key={typeId}
               type="button"
+              aria-pressed={txType === typeId}
               onClick={() => onChangeTxType(typeId)}
-              className={`px-3 py-1 rounded-full transition-colors ${
+              className={`flex-1 px-1 py-1 rounded-lg transition-colors ${
                 txType === typeId ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'
               }`}
             >
@@ -180,7 +181,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
                 value={txAmount}
                 onChange={(e) => onChangeTxAmount(e.target.value)}
                 className="w-full h-10 rounded-xl bg-inset border border-line pl-3.5 pr-12 text-sm text-ink tabular-nums outline-none focus:border-accent-ink/60"
-                autoFocus
+                data-modal-autofocus
               />
               <span className="pointer-events-none absolute right-3 text-[11px] font-medium text-muted">
                 {sourceCurrency}
@@ -263,6 +264,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
             )}
             <input
               type="date"
+              aria-label={t('Transaction date', 'Дата операции', 'Дата операції')}
               required
               value={txDate}
               onChange={(e) => onChangeTxDate(e.target.value)}
@@ -354,7 +356,7 @@ export const NewAccountModal: React.FC<NewAccountModalProps> = ({
           <input
             type="text"
             required
-            autoFocus
+            data-modal-autofocus
             placeholder={t(
               'Account name (e.g. Monobank Black)',
               'Название счёта (напр. Monobank Black)',

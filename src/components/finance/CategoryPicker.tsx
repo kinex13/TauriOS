@@ -1,3 +1,4 @@
+import { trapDialogTab } from '../ui/dialogFocus';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -185,6 +186,11 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
       if (nextPos) setPos(nextPos);
     };
     const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && menuRef.current) {
+        // The picker lives in a portal outside the transaction dialog.
+        e.stopPropagation();
+        trapDialogTab(menuRef.current, e);
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -268,7 +274,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
           type="button"
           disabled={disabled}
           aria-label={effectiveAriaLabel}
-          aria-haspopup="listbox"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           onClick={(e) => {
@@ -315,7 +321,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
           type="button"
           disabled={disabled}
           aria-label={effectiveAriaLabel}
-          aria-haspopup="listbox"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           onClick={() => (open ? closePicker() : openPicker())}
@@ -528,7 +534,11 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
                     </div>
 
                     {/* Scrollable options list */}
-                    <div role="listbox" className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1">
+                    <div
+                      role="listbox"
+                      aria-label={effectiveAriaLabel}
+                      className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1"
+                    >
                       {/* Recent section */}
                       {recentCategories.length > 0 && (
                         <div className="space-y-0.5 pb-1">

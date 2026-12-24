@@ -875,7 +875,7 @@ export const CalendarPage: React.FC = () => {
                 className="flex-1 min-w-0 bg-transparent text-xs text-ink placeholder:text-muted outline-none"
               />
             </div>
-            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-line/60">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-line/60">
               <SoftTimeSelect
                 variant="compact"
                 fullWidth={false}
@@ -1027,7 +1027,7 @@ export const CalendarPage: React.FC = () => {
                   'Наприклад: Оплата страховки авто'
                 )}
                 className="w-full h-10 rounded-xl border border-line bg-inset px-3 text-sm outline-none focus:border-accent-ink/60"
-                autoFocus
+                data-modal-autofocus
               />
             </div>
 

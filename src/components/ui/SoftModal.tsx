@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { tr } from '../../app/i18n';
 import { useUIStore } from '../../stores';
+import { focusDialog, trapDialogTab } from './dialogFocus';
 
 interface SoftModalProps {
   open: boolean;
@@ -16,9 +17,6 @@ interface SoftModalProps {
   maxWidthClass?: string;
   children: React.ReactNode;
 }
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * GPU-friendly modal dialog rendered via Portal.
@@ -60,9 +58,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
       const dialog = dialogRef.current;
       if (!dialog) return;
       if (!dialog.contains(document.activeElement)) {
-        const firstFocusable = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-        if (firstFocusable) firstFocusable.focus();
-        else dialog.focus();
+        focusDialog(dialog);
       }
     }, 0);
 
@@ -76,25 +72,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
       if (e.key === 'Tab') {
         const dialog = dialogRef.current;
         if (!dialog) return;
-        const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-          (el) => el.offsetParent !== null
-        );
-        if (focusables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey) {
-          if (!active || !dialog.contains(active) || active === first) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (!active || !dialog.contains(active) || active === last) {
-          e.preventDefault();
-          first.focus();
-        }
+        trapDialogTab(dialog, e);
       }
     };
 
@@ -163,7 +141,6 @@ export const SoftModal: React.FC<SoftModalProps> = ({
                   {subtitle && <p className="text-xs text-muted mt-0.5 truncate">{subtitle}</p>}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {headerRight}
                   <button
                     type="button"
                     onClick={onClose}
@@ -175,6 +152,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
                 </div>
               </div>
             )}
+            {headerRight && <div className="px-5 pt-3">{headerRight}</div>}
             <div className="px-5 py-4 overflow-y-auto flex-1 min-h-0">{children}</div>
             {footer && (
               <div className="px-5 py-3.5 border-t border-hairline/70 shrink-0 bg-surface/40">{footer}</div>

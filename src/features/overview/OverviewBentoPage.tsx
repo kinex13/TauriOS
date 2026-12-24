@@ -317,7 +317,7 @@ export const OverviewBentoPage: React.FC = () => {
       </div>
 
       {/* ── 4 Compact KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
           tone="tasks"
           icon={<ListChecks className="w-4 h-4" strokeWidth={1.8} />}

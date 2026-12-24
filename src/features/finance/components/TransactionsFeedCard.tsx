@@ -126,7 +126,7 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
     return (
       <BentoCard className="lg:col-span-4 p-5 flex flex-col gap-3 min-w-0">
         {/* Header with title, active filter counter, search toggle, and CSV/XLSX import */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex max-[359px]:flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <h3 className="text-sm font-medium text-ink truncate">
               {t('Recent Transactions', 'Последние операции', 'Останні операції')}
@@ -201,11 +201,12 @@ export const TransactionsFeedCard: React.FC<TransactionsFeedCardProps> = memo(
 
         {/* Compact filter bar: type pills + uncategorized + active category */}
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <div className="inline-flex items-center gap-0.5 rounded-full bg-inset border border-line p-0.5 text-[11px]">
+          <div className="inline-flex max-[320px]:grid max-[320px]:grid-cols-2 max-[320px]:rounded-xl items-center gap-0.5 rounded-full bg-inset border border-line p-0.5 text-[11px]">
             {(['all', 'expense', 'income', 'transfer'] as const).map((typeId) => (
               <button
                 key={typeId}
                 type="button"
+                aria-pressed={txTypeFilter === typeId}
                 onClick={() => onChangeTypeFilter(typeId)}
                 className={`px-2 py-0.5 rounded-full transition-colors whitespace-nowrap ${
                   txTypeFilter === typeId

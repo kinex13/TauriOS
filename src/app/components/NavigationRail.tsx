@@ -86,7 +86,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
           aria-label="Primary navigation"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-line/70 bg-card/90 backdrop-blur-xl px-1.5 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]"
         >
-          <div className="grid grid-cols-6 gap-0.5 max-w-md mx-auto">
+          <div className="grid grid-cols-6 max-[359px]:grid-cols-3 gap-0.5 max-w-md mx-auto">
             {mainNav.map((item) => {
               const Icon = ICONS[item.id];
               const active = item.id === activeSection;
@@ -99,7 +99,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
                   aria-label={text}
                   aria-current={active ? 'page' : undefined}
                   title={text}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl transition-colors ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 h-12 max-[359px]:flex-row max-[359px]:h-9 rounded-xl transition-colors ${
                     active ? 'text-canvas' : 'text-muted hover:text-ink hover:bg-inset/70'
                   }`}
                 >
@@ -111,7 +111,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = memo(
                     />
                   )}
                   <Icon className="relative z-10 w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
-                  <span className="relative z-10 text-[10px] font-medium leading-[1.25] pb-0.5 truncate max-w-full px-0.5">
+                  <span className="relative z-10 text-[10px] font-medium leading-[1.25] pb-0.5 max-[359px]:pb-0 truncate max-w-full px-0.5">
                     {text}
                   </span>
                 </button>
