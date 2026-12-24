@@ -1,6 +1,6 @@
 [package]
 name = "life-organizer"
-version = "0.4.0"
+version = "0.6.0"
 description = "TauriOS — Personal Task Journal, Long-term Calendar & Budget Manager"
 authors = ["TauriOS"]
 edition = "2021"
