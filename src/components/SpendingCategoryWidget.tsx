@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banknote,
   Book,
@@ -42,11 +42,11 @@ import type { Locale } from '../app/navigation';
 import type { CategorySpendItem } from '../types/analytics';
 import './SpendingCategoryWidget.css';
 
-export type SpendingCategoryItem = Omit<CategorySpendItem, 'icon'> & {
+type SpendingCategoryItem = Omit<CategorySpendItem, 'icon'> & {
   icon?: string;
 };
 
-export interface SpendingCategoryWidgetProps {
+interface SpendingCategoryWidgetProps {
   items: SpendingCategoryItem[];
   currency: string;
   locale: Locale;

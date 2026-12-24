@@ -3,9 +3,8 @@ import { accountRepository } from './AccountRepository';
 import { categoryRepository } from './CategoryRepository';
 import { ruleRepository } from './RuleRepository';
 import { settingsRepository } from './SettingsRepository';
-import { tagRepository } from './TaskRepository';
 
-export class SeedRepository {
+class SeedRepository {
   /**
    * One-time idempotent cleanup for databases where initial seed ran concurrently
    * before `initial_seed_v1` was persisted.

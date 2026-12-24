@@ -48,13 +48,9 @@ function estimateBase64ByteLength(base64: string): number {
   return Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
 }
 
-export class AttachmentService {
+class AttachmentService {
   async listByEntity(entityType: AttachmentEntityType, entityId: string): Promise<Attachment[]> {
     return attachmentRepository.findByEntity(entityType, entityId);
-  }
-
-  async getById(id: string): Promise<Attachment | null> {
-    return attachmentRepository.findById(id);
   }
 
   async attachFromDialog(entityType: AttachmentEntityType, entityId: string): Promise<Attachment[]> {
@@ -171,17 +167,6 @@ export class AttachmentService {
       file.type || 'application/octet-stream',
       buffer
     );
-  }
-
-  async ensureLocalFile(attachment: Attachment): Promise<string> {
-    assertTauriRuntime();
-    if (attachment.local_path) {
-      return attachment.local_path;
-    }
-    if (!attachment.drive_file_id) {
-      throw new Error('Attachment file is not available locally or on Google Drive.');
-    }
-    return this.downloadFromDrive(attachment);
   }
 
   async downloadFromDrive(attachment: Attachment): Promise<string> {

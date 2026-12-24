@@ -46,7 +46,7 @@ interface MenuPos {
   openUp: boolean;
 }
 
-export interface CategoryPickerProps {
+interface CategoryPickerProps {
   /** Selected category ID, or `''` for uncategorized. */
   value: string;
   onChange: (categoryId: string) => void;

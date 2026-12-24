@@ -4,7 +4,7 @@ import { noteRepository } from '../repositories/NoteRepository';
 import { TransactionWithMeta } from '../types/finance';
 import { useUIStore } from './useUIStore';
 
-export interface NotesStoreState {
+interface NotesStoreState {
   activeNoteId: string | null;
   setActiveNoteId: (id: string | null) => void;
   openOrCreateTransactionNote: (tx: TransactionWithMeta) => Promise<void>;

@@ -32,7 +32,7 @@ export function isCrossCurrencyTransferHash(importHash?: string | null): boolean
  * between accounts in different currencies never inflates totalIncome or totalExpense.
  * Handles both explicitly tagged `fx_transfer:` rows and legacy paired manual rows.
  */
-export function filterAnalyticsTransactions<
+function filterAnalyticsTransactions<
   T extends Pick<
     TransactionWithMeta,
     'id' | 'type' | 'currency' | 'occurred_at' | 'description' | 'category_id' | 'source' | 'import_hash'

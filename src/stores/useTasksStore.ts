@@ -12,7 +12,7 @@ export interface LiveSnapshot {
   notesCount: number;
 }
 
-export interface TasksStoreState {
+interface TasksStoreState {
   snapshot: LiveSnapshot;
   lastReminderTriggeredAt: string | null;
   targetTaskDate: string | null;

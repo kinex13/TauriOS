@@ -3,7 +3,7 @@ import { nowUtcIso } from '../types/common';
 import { CategorizationRule, RuleMatchType } from '../types/finance';
 import { BaseRepository } from './BaseRepository';
 
-export interface CreateRuleInput {
+interface CreateRuleInput {
   keyword: string;
   match_type?: RuleMatchType;
   category_id: string;

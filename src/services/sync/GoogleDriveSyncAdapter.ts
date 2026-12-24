@@ -1,14 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../../db/client';
 import { attachmentRepository } from '../../repositories/AttachmentRepository';
-import { BaseEntity, generateUuid, nowUtcIso } from '../../types/common';
+import { BaseEntity, nowUtcIso } from '../../types/common';
 import {
   DriveBackupEntry,
   DriveEncryptionStatus,
   DriveFileMetadata,
   DriveSyncSummary,
   GoogleOAuthStatus,
-  SyncStateRecord,
 } from '../../types/sync';
 import { SYNCABLE_TABLES, SyncAdapter, SyncPullResult, SyncPushPayload, SyncableTable } from './SyncAdapter';
 

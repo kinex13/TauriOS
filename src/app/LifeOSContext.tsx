@@ -27,9 +27,9 @@ import { HotkeyActionId, HotkeyConfig } from './hotkeys';
 import { useAutoSync } from './hooks/useAutoSync';
 import { Locale, NavSection } from './navigation';
 
-export type { LiveSnapshot, MonobankContextState, PendingIntent, PrivatBankContextState, ThemeMode };
+export type { ThemeMode };
 
-export interface PreferencesContextValue {
+interface PreferencesContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   userName: string;
@@ -54,7 +54,7 @@ export interface PreferencesContextValue {
   setIsRecordingHotkey: (recording: boolean) => void;
 }
 
-export interface IntegrationsContextValue {
+interface IntegrationsContextValue {
   monobank: MonobankContextState;
   refreshMonobankState: () => void;
   cancelMonobankSync: () => void;
@@ -95,7 +95,7 @@ export interface IntegrationsContextValue {
   pushTestMessengerMessage: (channel: MessengerChannel) => void;
 }
 
-export interface WorkspaceContextValue {
+interface WorkspaceContextValue {
   section: NavSection;
   navigate: (section: NavSection) => void;
   revision: number;
@@ -112,8 +112,6 @@ export interface WorkspaceContextValue {
   openSyncSettings: () => void;
   openOrCreateTransactionNote: (tx: TransactionWithMeta) => Promise<void>;
 }
-
-export type LifeOSContextValue = PreferencesContextValue & IntegrationsContextValue & WorkspaceContextValue;
 
 /**
  * Lightweight Zustand store synchronizer (no React Context Provider tree re-renders).
@@ -340,18 +338,4 @@ export function useWorkspace(): WorkspaceContextValue {
     }))
   );
   return useMemo(() => ({ ...ui, snapshot, ...notes }), [ui, snapshot, notes]);
-}
-
-export function useLifeOS(): LifeOSContextValue {
-  const prefs = usePreferences();
-  const integrations = useIntegrations();
-  const workspace = useWorkspace();
-  return useMemo(
-    () => ({
-      ...prefs,
-      ...integrations,
-      ...workspace,
-    }),
-    [prefs, integrations, workspace]
-  );
 }

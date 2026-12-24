@@ -18,7 +18,7 @@ export interface QrPollResult {
   message?: string;
 }
 
-export interface TelegramPhoneStartResult {
+interface TelegramPhoneStartResult {
   phoneCodeHash: string;
 }
 
@@ -29,12 +29,7 @@ export interface TelegramVerifyResult {
   message?: string;
 }
 
-export interface GmailOAuthStartResult {
-  email: string;
-  expiresAt: number;
-}
-
-export interface GmailSyncedMessageDto {
+interface GmailSyncedMessageDto {
   id: string;
   sender: string;
   subject: string;
@@ -42,7 +37,7 @@ export interface GmailSyncedMessageDto {
   receivedAt: string;
 }
 
-export interface RawBridgeMessage {
+interface RawBridgeMessage {
   id: string;
   sender: string;
   subject?: string;
@@ -255,7 +250,7 @@ export class WhatsAppBridgeConnector implements LocalBridgeConnector {
  * - Poll:   GET /v1/accounts -> returns array of linked numbers
  * - Feed:   GET /v1/receive/<number>
  */
-export class SignalBridgeConnector implements LocalBridgeConnector {
+class SignalBridgeConnector implements LocalBridgeConnector {
   readonly id = 'signal' as const;
 
   async checkHealth(bridgeUrl: string): Promise<boolean> {
@@ -384,7 +379,7 @@ export class SignalBridgeConnector implements LocalBridgeConnector {
  * - QR poll:      GET  /auth/qr/status?sessionId=... -> { status, accountLabel, sessionToken }
  * - Feed:         GET  /messages -> array of messages
  */
-export class TelegramAuthConnector implements LocalBridgeConnector {
+class TelegramAuthConnector implements LocalBridgeConnector {
   readonly id = 'telegram' as const;
 
   async checkHealth(bridgeUrl: string): Promise<boolean> {
@@ -543,17 +538,7 @@ export class TelegramAuthConnector implements LocalBridgeConnector {
   }
 }
 
-export class GmailOAuthConnector {
-  async startOAuth(clientId: string, clientSecret?: string): Promise<GmailOAuthStartResult> {
-    if (!isTauriRuntime()) {
-      throw new Error('OAuth 2.0 loopback flow requires the Tauri Desktop app.');
-    }
-    return invoke<GmailOAuthStartResult>('gmail_oauth_start', {
-      clientId,
-      clientSecret: clientSecret?.trim() ? clientSecret.trim() : null,
-    });
-  }
-
+class GmailOAuthConnector {
   async cancelOAuth(): Promise<void> {
     if (!isTauriRuntime()) return;
     await invoke('gmail_oauth_cancel').catch(() => {});

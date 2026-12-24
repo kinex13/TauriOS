@@ -1,6 +1,5 @@
 import { useMessengerStore } from '../stores/useMessengerStore';
 
-import { isTauriRuntime } from '../db/client';
 import { customBanksService } from '../services/banking/CustomBanksService';
 import { monobankSyncService } from '../services/banking/MonobankSyncService';
 import { privatBankSyncService } from '../services/banking/PrivatBankSyncService';

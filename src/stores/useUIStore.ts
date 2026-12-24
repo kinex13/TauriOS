@@ -12,11 +12,7 @@ import { Locale, NavSection } from '../app/navigation';
 import { dbClient, isTauriRuntime } from '../db/client';
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
-import {
-  MessengerChannel,
-  MessengerSyncState,
-  messengerSyncService,
-} from '../services/messaging/MessengerSyncService';
+import { MessengerChannel, messengerSyncService } from '../services/messaging/MessengerSyncService';
 import type { GlobalSyncStatus } from './useFinanceStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -44,9 +40,9 @@ function loadInitialCurrency(): string {
 
 let messengerSyncLock = false;
 
-export type ToastTone = 'info' | 'success' | 'error';
+type ToastTone = 'info' | 'success' | 'error';
 
-export interface ToastItem {
+interface ToastItem {
   id: string;
   message: string;
   tone: ToastTone;
@@ -54,7 +50,7 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-export interface UIStoreState {
+interface UIStoreState {
   section: NavSection;
   _onNavigate: ((section: NavSection) => void) | null;
   navigate: (section: NavSection) => void;

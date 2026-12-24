@@ -27,7 +27,7 @@ import {
   MAX_ATTACHMENT_SIZE_BYTES,
 } from '../../types/attachments';
 
-export interface AttachmentsSectionProps {
+interface AttachmentsSectionProps {
   entityType: AttachmentEntityType;
   entityId: string;
   compact?: boolean;

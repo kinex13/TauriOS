@@ -44,7 +44,7 @@ export const PeriodSegmentedToggle: React.FC<{
 });
 PeriodSegmentedToggle.displayName = 'PeriodSegmentedToggle';
 
-export interface KpiCardProps {
+interface KpiCardProps {
   tone: BentoCardTone;
   icon: React.ReactNode;
   title: string;

@@ -5,7 +5,7 @@ import { googleDriveSyncAdapter } from './GoogleDriveSyncAdapter';
 const PUSH_DEBOUNCE_MS = 30_000;
 const PERIODIC_PULL_INTERVAL_MS = 5 * 60 * 1000;
 
-export interface SyncOrchestratorSnapshot {
+interface SyncOrchestratorSnapshot {
   status: DriveSyncStatus;
   lastSummary: DriveSyncSummary | null;
   lastError: string | null;
@@ -13,7 +13,7 @@ export interface SyncOrchestratorSnapshot {
   periodicPullActive: boolean;
 }
 
-export type SyncOrchestratorListener = (snapshot: SyncOrchestratorSnapshot) => void;
+type SyncOrchestratorListener = (snapshot: SyncOrchestratorSnapshot) => void;
 
 export class SyncOrchestrator {
   private generation = 0;

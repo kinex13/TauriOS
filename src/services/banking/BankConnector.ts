@@ -44,33 +44,3 @@ export interface BankConnector {
     toIso: string
   ): Promise<ExternalBankTransaction[]>;
 }
-
-/**
- * Placeholder connector illustrating how concrete providers will be registered.
- */
-export class MockBankConnector implements BankConnector {
-  readonly providerId = 'mock-openbanking';
-  readonly displayName = 'OpenBanking / Monobank (скоро)';
-  readonly supportsRealtimeWebhooks = false;
-
-  async testConnection(): Promise<boolean> {
-    return false;
-  }
-
-  async fetchAccounts(): Promise<ExternalBankAccount[]> {
-    return [];
-  }
-
-  async fetchTransactions(): Promise<ExternalBankTransaction[]> {
-    return [];
-  }
-}
-
-import { monobankConnector } from './MonobankConnector';
-import { privatBankConnector } from './PrivatBankConnector';
-
-export const availableBankConnectors: BankConnector[] = [
-  monobankConnector,
-  privatBankConnector,
-  new MockBankConnector(),
-];

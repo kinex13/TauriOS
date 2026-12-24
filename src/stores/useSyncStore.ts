@@ -97,7 +97,7 @@ function syncMessengerGmailState(status: GoogleOAuthStatus | null): void {
   }
 }
 
-export interface SyncStoreState {
+interface SyncStoreState {
   googleAccount: GoogleOAuthStatus | null;
   encryption: DriveEncryptionStatus;
   status: DriveSyncStatus;

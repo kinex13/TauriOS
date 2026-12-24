@@ -16,7 +16,7 @@ export interface BackdropSettings {
   autoHideRail: boolean;
 }
 
-export const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
+const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
 
 export const GLASS_PRESETS: Record<
   GlassLevel,
@@ -27,7 +27,7 @@ export const GLASS_PRESETS: Record<
   solid: { cardTransparency: 4, railTransparency: 14, cardBlur: 10 },
 };
 
-export const DEFAULT_BACKDROP: BackdropSettings = {
+const DEFAULT_BACKDROP: BackdropSettings = {
   preset: 'dusk',
   customImage: null,
   glass: 'frosted',
@@ -96,7 +96,7 @@ const OCEAN_SVG_LIGHT = encodeURIComponent(
   </svg>`
 );
 
-export interface BackdropPresetMeta {
+interface BackdropPresetMeta {
   id: Exclude<BackdropPreset, 'custom'>;
   labelEn: string;
   labelRu: string;

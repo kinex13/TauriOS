@@ -11,7 +11,7 @@ import {
 import { BaseRepository } from './BaseRepository';
 import { accountRepository } from './AccountRepository';
 
-export interface TransactionFilter {
+interface TransactionFilter {
   month?: string; // YYYY-MM
   fromIso?: string;
   toIso?: string;

@@ -3,7 +3,7 @@ import React, { memo } from 'react';
 export type BentoCardTone =
   'default' | 'balance' | 'income' | 'expense' | 'tasks' | 'notes' | 'analytics' | 'settings';
 
-export interface BentoCardProps {
+interface BentoCardProps {
   children: React.ReactNode;
   /** Semantic domain tone for indicators, icons, badges, and focus rings (never full-card rainbow fills). */
   tone?: BentoCardTone;

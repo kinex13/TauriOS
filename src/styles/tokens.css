@@ -29,13 +29,10 @@
     --danger: 215 0 21;
     --warn: 196 122 0;
 
-    /* Backdrop, Charts & Tooltips */
+    /* Backdrop & Charts */
     --shade: 243 244 247;
     --hatch: 15 23 42;
     --hatch-alpha: 0.11;
-    --tooltip: 15 23 42;
-    --tooltip-ink: 248 250 252;
-    --card-sheen: 0.45;
 
     /* Specular Hairline & Soft Glass Material Tokens */
     --soft-glass-border: rgb(15 23 42 / 0.09);
@@ -44,7 +41,6 @@
     --soft-glass-field: rgb(15 23 42 / 0.045);
     --soft-glass-field-hover: rgb(15 23 42 / 0.075);
     --soft-glass-hover: rgb(15 23 42 / 0.055);
-    --glass-blur: clamp(0px, calc(var(--rail-blur, 14px) * 20 / 14), 20px);
 
     /* Radius Hierarchy */
     --radius-card: 20px;
@@ -78,13 +74,10 @@
     --danger: 255 69 58;
     --warn: 255 159 10;
 
-    /* Backdrop, Charts & Tooltips */
+    /* Backdrop & Charts */
     --shade: 14 15 22;
     --hatch: 244 245 248;
     --hatch-alpha: 0.11;
-    --tooltip: 244 245 248;
-    --tooltip-ink: 20 21 28;
-    --card-sheen: 0.08;
 
     /* Specular Hairline & Soft Glass Material Tokens */
     --soft-glass-border: rgb(255 255 255 / 0.12);

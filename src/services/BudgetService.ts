@@ -3,7 +3,7 @@ import { currencyService } from './CurrencyService';
 
 const MONTHLY_BUDGET_CONFIG_KEY = 'monthly_budget_config_v1';
 
-export interface BudgetAmount {
+interface BudgetAmount {
   amount: number;
   currency: string;
 }
@@ -15,7 +15,7 @@ export interface MonthlyBudgetConfig {
   monthOverrides: Record<string, BudgetAmount>;
 }
 
-export interface ResolvedMonthlyBudget {
+interface ResolvedMonthlyBudget {
   amount: number | null;
   source: MonthlyBudgetSource;
   rawOverride: BudgetAmount | null;

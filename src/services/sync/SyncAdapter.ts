@@ -1,5 +1,5 @@
 import type { SyncableTable } from '../../repositories/SyncRepository';
-export { SYNCABLE_TABLES, syncQueueService, type SyncableTable } from '../../repositories/SyncRepository';
+export { SYNCABLE_TABLES, type SyncableTable } from '../../repositories/SyncRepository';
 import { BaseEntity } from '../../types/common';
 
 export interface SyncPushPayload {

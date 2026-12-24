@@ -16,7 +16,7 @@ import { SECRET_KEYS, secureSecretStore } from './SecureSecretStore';
 
 export type MessengerChannel = 'telegram' | 'whatsapp' | 'signal' | 'gmail';
 export type SyncIntervalMinutes = 'startup' | 0 | 1 | 5 | 15;
-export type { ChannelAuthStatus, QrLinkSession, QrPollResult, TelegramVerifyResult };
+export type { ChannelAuthStatus, QrLinkSession };
 
 export interface MessengerMessage {
   id: string;
@@ -28,7 +28,7 @@ export interface MessengerMessage {
   read: boolean;
 }
 
-export interface ChannelConnectionConfig {
+interface ChannelConnectionConfig {
   enabled: boolean;
   authStatus: ChannelAuthStatus;
   accountLabel: string | null;
@@ -36,23 +36,23 @@ export interface ChannelConnectionConfig {
   lastError: string | null;
 }
 
-export interface TelegramConfig extends ChannelConnectionConfig {
+interface TelegramConfig extends ChannelConnectionConfig {
   authMethod: 'phone' | 'qr';
   bridgeUrl: string;
   phoneNumber: string;
   chatFilter: string;
 }
 
-export interface WhatsAppConfig extends ChannelConnectionConfig {
+interface WhatsAppConfig extends ChannelConnectionConfig {
   bridgeUrl: string;
 }
 
-export interface SignalConfig extends ChannelConnectionConfig {
+interface SignalConfig extends ChannelConnectionConfig {
   bridgeUrl: string;
   phoneNumber: string;
 }
 
-export interface GmailConfig extends ChannelConnectionConfig {
+interface GmailConfig extends ChannelConnectionConfig {
   oauthClientId: string;
   email: string;
 }
@@ -375,65 +375,6 @@ class MessengerSyncService {
       }
     }
     return next;
-  }
-
-  async startGmailOAuth(
-    clientId: string,
-    clientSecret: string | undefined,
-    locale: Locale = 'ru'
-  ): Promise<{ ok: boolean; email?: string; message: string }> {
-    const cleanId = clientId.trim();
-    if (!cleanId) {
-      const msg = tr(
-        locale,
-        'Enter your Google Desktop OAuth Client ID first.',
-        'Сначала укажите Google OAuth Client ID (Desktop app).',
-        'Спочатку вкажіть Google OAuth Client ID (Desktop app).'
-      );
-      this.updateChannelConfig('gmail', { authStatus: 'error', lastError: msg });
-      return { ok: false, message: msg };
-    }
-
-    await this.saveGmailOAuthAppConfig(cleanId, clientSecret);
-    this.updateChannelConfig('gmail', {
-      authStatus: 'connecting',
-      lastError: null,
-    });
-
-    try {
-      const storedSecret =
-        clientSecret?.trim() || (await secureSecretStore.get(SECRET_KEYS.gmailClientSecret)) || undefined;
-      const res = await gmailOAuthConnector.startOAuth(cleanId, storedSecret);
-      this.updateChannelConfig('gmail', {
-        enabled: true,
-        authStatus: 'connected',
-        email: res.email,
-        accountLabel: res.email,
-        lastError: null,
-      });
-      return {
-        ok: true,
-        email: res.email,
-        message: `${tr(locale, 'Gmail connected:', 'Gmail подключён:', 'Gmail підключено:')} ${res.email}`,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const cancelled = msg.toLowerCase().includes('cancelled');
-      this.updateChannelConfig('gmail', {
-        enabled: false,
-        authStatus: cancelled ? 'disconnected' : 'error',
-        lastError: cancelled ? null : msg,
-      });
-      return { ok: false, message: msg };
-    }
-  }
-
-  async cancelGmailOAuth(): Promise<MessengerSyncState> {
-    await gmailOAuthConnector.cancelOAuth();
-    return this.updateChannelConfig('gmail', {
-      authStatus: 'disconnected',
-      lastError: null,
-    });
   }
 
   async requestTelegramPhoneCode(

@@ -1,7 +1,7 @@
 import { BaseEntity } from './common';
 
 export type AttachmentEntityType = 'task' | 'note' | 'transaction';
-export type AttachmentDriveFolder = 'tasks' | 'notes' | 'transactions';
+type AttachmentDriveFolder = 'tasks' | 'notes' | 'transactions';
 export type AttachmentUploadStatus = 'pending' | 'uploaded' | 'error';
 
 export const MAX_ATTACHMENT_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB

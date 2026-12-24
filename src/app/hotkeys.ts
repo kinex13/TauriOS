@@ -21,14 +21,14 @@ export interface HotkeyConfig {
   bindings: Record<HotkeyActionId, string>;
 }
 
-export interface HotkeyMeta {
+interface HotkeyMeta {
   id: HotkeyActionId;
   group: 'navigation' | 'actions';
   label: Record<Locale, string>;
   description: Record<Locale, string>;
 }
 
-export const HOTKEYS_STORAGE_KEY = 'lifeos_hotkeys_v1';
+const HOTKEYS_STORAGE_KEY = 'lifeos_hotkeys_v1';
 
 export const DEFAULT_HOTKEYS: Record<HotkeyActionId, string> = {
   nav_overview: 'Alt+1',
