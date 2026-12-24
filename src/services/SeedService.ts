@@ -1,3 +1,5 @@
+import { loadStoredLocale, tr } from '../app/i18n';
+import { Locale } from '../app/navigation';
 import { seedRepository } from '../repositories/SeedRepository';
 import { accountRepository } from '../repositories/AccountRepository';
 import { categoryRepository } from '../repositories/CategoryRepository';
@@ -5,14 +7,17 @@ import { ruleRepository } from '../repositories/RuleRepository';
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { tagRepository } from '../repositories/TaskRepository';
 
-export class SeedService {
-  async ensureInitialData(): Promise<void> {
+class SeedService {
+  async ensureInitialData(locale?: Locale): Promise<void> {
+    const effectiveLocale: Locale = locale ?? loadStoredLocale();
+    const t = (en: string, ruText: string, ukText: string) => tr(effectiveLocale, en, ruText, ukText);
+
     const seeded = await settingsRepository.get('initial_seed_v1');
     if (seeded !== 'true') {
       const existingAccounts = await accountRepository.findAllActive();
       if (existingAccounts.length === 0) {
         await accountRepository.create({
-          name: 'Основная карта',
+          name: t('Main Card', 'Основная карта', 'Основна картка'),
           type: 'card',
           currency: 'UAH',
           initial_balance: 0,
@@ -20,7 +25,7 @@ export class SeedService {
           icon: 'credit-card',
         });
         await accountRepository.create({
-          name: 'Наличные',
+          name: t('Cash', 'Наличные', 'Готівка'),
           type: 'cash',
           currency: 'UAH',
           initial_balance: 0,
@@ -32,56 +37,56 @@ export class SeedService {
       const existingCategories = await categoryRepository.findAllActive();
       if (existingCategories.length === 0) {
         const groceries = await categoryRepository.create({
-          name: 'Продукты',
+          name: t('Groceries', 'Продукты', 'Продукти'),
           type: 'expense',
           icon: 'shopping-cart',
           color: '#10b981',
           monthly_limit: 12000,
         });
         const transport = await categoryRepository.create({
-          name: 'Транспорт',
+          name: t('Transport', 'Транспорт', 'Транспорт'),
           type: 'expense',
           icon: 'car',
           color: '#3b82f6',
           monthly_limit: 3000,
         });
         const cafes = await categoryRepository.create({
-          name: 'Кафе и рестораны',
+          name: t('Cafes & Restaurants', 'Кафе и рестораны', 'Кафе та ресторани'),
           type: 'expense',
           icon: 'coffee',
           color: '#f59e0b',
           monthly_limit: 4000,
         });
         await categoryRepository.create({
-          name: 'Жилье и коммуналка',
+          name: t('Housing & Utilities', 'Жильё и коммуналка', 'Житло та комуналка'),
           type: 'expense',
           icon: 'home',
           color: '#8b5cf6',
           monthly_limit: 10000,
         });
         await categoryRepository.create({
-          name: 'Здоровье',
+          name: t('Health', 'Здоровье', 'Здоров’я'),
           type: 'expense',
           icon: 'heart',
           color: '#ef4444',
           monthly_limit: 3000,
         });
         await categoryRepository.create({
-          name: 'Подписки и сервисы',
+          name: t('Subscriptions & Services', 'Подписки и сервисы', 'Підписки та сервіси'),
           type: 'expense',
           icon: 'sparkles',
           color: '#ec4899',
           monthly_limit: 1500,
         });
         await categoryRepository.create({
-          name: 'Зарплата',
+          name: t('Salary', 'Зарплата', 'Зарплата'),
           type: 'income',
           icon: 'briefcase',
           color: '#22c55e',
           monthly_limit: null,
         });
         await categoryRepository.create({
-          name: 'Фриланс / Прочее',
+          name: t('Freelance / Other', 'Фриланс / Прочее', 'Фриланс / Інше'),
           type: 'income',
           icon: 'trending-up',
           color: '#06b6d4',
@@ -101,10 +106,10 @@ export class SeedService {
 
       const existingTags = await tagRepository.findAllActive();
       if (existingTags.length === 0) {
-        await tagRepository.create('Работа', '#6366f1');
-        await tagRepository.create('Личное', '#10b981');
-        await tagRepository.create('Финансы', '#f59e0b');
-        await tagRepository.create('Здоровье', '#ef4444');
+        await tagRepository.create(t('Work', 'Работа', 'Робота'), '#6366f1');
+        await tagRepository.create(t('Personal', 'Личное', 'Особисте'), '#10b981');
+        await tagRepository.create(t('Finance', 'Финансы', 'Фінанси'), '#f59e0b');
+        await tagRepository.create(t('Health', 'Здоровье', 'Здоров’я'), '#ef4444');
       }
 
       await settingsRepository.set('initial_seed_v1', 'true');

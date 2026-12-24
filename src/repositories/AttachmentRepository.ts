@@ -8,7 +8,7 @@ import {
 import { generateUuid, nowUtcIso } from '../types/common';
 import { BaseRepository } from './BaseRepository';
 
-export class AttachmentRepository extends BaseRepository<Attachment> {
+class AttachmentRepository extends BaseRepository<Attachment> {
   private tableEnsured = false;
 
   constructor() {

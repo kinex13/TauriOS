@@ -1,4 +1,4 @@
-export type SyncStatus = 'pending' | 'synced';
+type SyncStatus = 'pending' | 'synced';
 
 export interface BaseEntity {
   id: string; // UUID v4

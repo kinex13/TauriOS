@@ -25,11 +25,6 @@ export interface Tag extends BaseEntity {
   color: string;
 }
 
-export interface TaskTag extends BaseEntity {
-  task_id: string;
-  tag_id: string;
-}
-
 export interface Reminder extends BaseEntity {
   task_id: string;
   offset_value: number;

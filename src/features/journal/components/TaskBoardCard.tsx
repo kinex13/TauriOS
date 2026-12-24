@@ -1,7 +1,6 @@
 import React, { memo, useCallback } from 'react';
 import { addDays, format, parseISO, subDays } from 'date-fns';
-import { motion } from 'framer-motion';
-import { ArrowRightCircle, Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRightCircle, Check, ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
@@ -21,6 +20,7 @@ interface TaskBoardCardProps {
   selectedTagFilter: string;
   onClearTagFilter: () => void;
   showSearch: boolean;
+  onToggleSearch: () => void;
   searchQuery: string;
   onChangeSearchQuery: (q: string) => void;
   loading: boolean;
@@ -54,6 +54,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
     selectedTagFilter,
     onClearTagFilter,
     showSearch,
+    onToggleSearch,
     searchQuery,
     onChangeSearchQuery,
     loading,
@@ -79,6 +80,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
       [locale]
     );
     const dfLocale = getDateFnsLocale(locale);
+    const isSelectedToday = selectedDate === format(new Date(), 'yyyy-MM-dd');
 
     const priorityLabel = (p: TaskPriority) => {
       if (p === 'urgent') return t('Urgent', 'Срочно', 'Терміново');
@@ -88,56 +90,76 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
     };
 
     const priorityBadge = (p: TaskPriority) => {
-      if (p === 'urgent' || p === 'high') return 'bg-danger/10 text-danger border-danger/40';
-      if (p === 'medium') return 'bg-warn/15 text-warn border-warn/40';
+      if (p === 'urgent' || p === 'high') return 'bg-danger/10 text-danger border-danger/35';
+      if (p === 'medium') return 'bg-warn/15 text-warn border-warn/35';
       return 'bg-inset text-muted border-line';
     };
 
     return (
-      <BentoCard className="lg:col-span-4 p-4 flex flex-col gap-3.5 min-h-0">
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-line/70">
-          <span className="text-sm font-medium text-ink">
-            {t('Task Board & Backlog', 'Список задач', 'Список завдань')}
-          </span>
-          <div className="flex items-center gap-1 text-xs text-muted">
-            <button
-              type="button"
-              disabled={!!pendingAction}
-              aria-label={t('Previous day', 'Предыдущий день', 'Попередній день')}
-              onClick={() => onChangeDate(format(subDays(parseISO(selectedDate), 1), 'yyyy-MM-dd'))}
-              className="p-1 rounded-md hover:bg-inset hover:text-ink"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeDate(format(new Date(), 'yyyy-MM-dd'))}
-              disabled={!!pendingAction}
-              className="px-2 py-0.5 rounded-md hover:bg-inset text-[11px] font-medium text-ink"
-            >
-              {selectedDate === format(new Date(), 'yyyy-MM-dd')
-                ? t('Today', 'Сегодня', 'Сьогодні')
-                : format(parseISO(selectedDate), 'dd MMM', { locale: dfLocale })}
-            </button>
-            <button
-              type="button"
-              disabled={!!pendingAction}
-              aria-label={t('Next day', 'Следующий день', 'Наступний день')}
-              onClick={() => onChangeDate(format(addDays(parseISO(selectedDate), 1), 'yyyy-MM-dd'))}
-              className="p-1 rounded-md hover:bg-inset hover:text-ink"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+      <BentoCard tone="tasks" className="lg:col-span-7 xl:col-span-8 p-4 md:p-5 flex flex-col gap-3 min-h-0">
+        {/* Top Row: Day Heading + Date Navigation + Search & Rollover Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/70">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink min-[360px]:truncate">
+              {isSelectedToday
+                ? t("Today's Tasks", 'Задачи на сегодня', 'Завдання на сьогодні')
+                : `${format(parseISO(selectedDate), 'dd MMM', { locale: dfLocale })} · ${t('Tasks', 'Задачи', 'Завдання')}`}
+            </h2>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-inset border border-line text-muted tabular-nums shrink-0">
+              {tasks.length}
+            </span>
           </div>
-        </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-ink">
-            {selectedDate === format(new Date(), 'yyyy-MM-dd')
-              ? t("Today's Tasks", 'Задачи на сегодня', 'Завдання на сьогодні')
-              : `${format(parseISO(selectedDate), 'dd MMM', { locale: dfLocale })} · ${t('Tasks', 'Задачи', 'Завдання')}`}
-          </h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Day switcher */}
+            <div className="inline-flex items-center rounded-xl bg-inset/80 border border-line p-0.5 text-xs text-muted">
+              <button
+                type="button"
+                disabled={!!pendingAction}
+                aria-label={t('Previous day', 'Предыдущий день', 'Попередній день')}
+                onClick={() => onChangeDate(format(subDays(parseISO(selectedDate), 1), 'yyyy-MM-dd'))}
+                className="p-1 rounded-[10px] hover:bg-card hover:text-ink transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeDate(format(new Date(), 'yyyy-MM-dd'))}
+                disabled={!!pendingAction}
+                className="px-2 py-0.5 rounded-[10px] hover:bg-card text-[11.5px] font-medium text-ink transition-colors"
+              >
+                {isSelectedToday
+                  ? t('Today', 'Сегодня', 'Сьогодні')
+                  : format(parseISO(selectedDate), 'dd MMM', { locale: dfLocale })}
+              </button>
+              <button
+                type="button"
+                disabled={!!pendingAction}
+                aria-label={t('Next day', 'Следующий день', 'Наступний день')}
+                onClick={() => onChangeDate(format(addDays(parseISO(selectedDate), 1), 'yyyy-MM-dd'))}
+                className="p-1 rounded-[10px] hover:bg-card hover:text-ink transition-colors"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Search toggle (moved into TaskBoardCard header) */}
+            <button
+              type="button"
+              onClick={onToggleSearch}
+              aria-label={t('Search tasks', 'Поиск задач', 'Пошук завдань')}
+              aria-pressed={showSearch}
+              title={t('Search tasks', 'Поиск задач', 'Пошук завдань')}
+              className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-colors ${
+                showSearch
+                  ? 'bg-ink text-canvas border-ink'
+                  : 'bg-inset/80 border-line text-muted hover:text-ink'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Rollover unfinished tasks */}
             {unfinishedCount > 0 && (
               <button
                 type="button"
@@ -148,19 +170,18 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                   'Перенести невыполненные на завтра',
                   'Перенести невиконані на завтра'
                 )}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-info/10 text-info border border-info/40 hover:opacity-85 transition-opacity"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-[11.5px] font-medium bg-info/10 text-info border border-info/35 hover:bg-info/15 transition-colors"
               >
-                <ArrowRightCircle className="w-3 h-3" />
-                {t('Rollover', 'Перенести', 'Перенести')} ({unfinishedCount})
+                <ArrowRightCircle className="w-3.5 h-3.5" />
+                <span>
+                  {t('Rollover', 'Перенести', 'Перенести')} ({unfinishedCount})
+                </span>
               </button>
             )}
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-inset border border-line text-ink tabular-nums">
-              {String(tasks.length).padStart(2, '0')} {t('Tasks', 'Задач', 'Завд.')}
-            </span>
           </div>
         </div>
 
-        {/* Filter Pills */}
+        {/* Filter Pills + Optional Inline Search Input */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -175,7 +196,7 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                 key={id}
                 type="button"
                 onClick={() => onChangeFilter(id)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors border ${
+                className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors border ${
                   filter === id
                     ? 'bg-ink text-canvas border-ink'
                     : 'bg-transparent text-muted border-line hover:text-ink'
@@ -188,133 +209,50 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
               <button
                 type="button"
                 onClick={onClearTagFilter}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] bg-accent/20 text-accent-ink border border-accent/60"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11.5px] bg-accent/20 text-accent-ink border border-accent/50"
               >
                 #{tags.find((tg) => tg.id === selectedTagFilter)?.name ?? 'Tag'}
                 <X className="w-3 h-3" />
               </button>
             )}
           </div>
-          {showSearch && (
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onChangeSearchQuery(e.target.value)}
-              placeholder={t('Filter tasks...', 'Фильтр задач...', 'Фільтр завдань...')}
-              className="bg-inset border border-line rounded-lg px-2.5 py-1 text-xs text-ink outline-none focus:border-accent-ink/60"
-            />
-          )}
-        </div>
 
-        {/* Task List */}
-        <div className="divide-y divide-line flex-1 min-h-0 max-h-[60vh] xl:max-h-none overflow-y-auto pr-0.5 pb-5 scroll-fade-y">
-          {loading && tasks.length === 0 ? (
-            <p role="status" className="py-10 text-center text-xs text-muted">
-              {t('Loading tasks…', 'Загрузка задач…', 'Завантаження завдань…')}
-            </p>
-          ) : visibleTasks.length === 0 ? (
-            <div className="py-10 text-center text-xs text-muted">
-              {t(
-                'No tasks match this view. Add one below and press Enter.',
-                'Задач нет. Добавьте новую задачу ниже.',
-                'Завдань немає. Додайте нове завдання нижче.'
+          {showSearch && (
+            <div className="flex items-center gap-1.5 rounded-xl bg-inset border border-line px-2.5 py-1 focus-within:border-accent-ink/60">
+              <Search className="w-3.5 h-3.5 text-muted shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => onChangeSearchQuery(e.target.value)}
+                placeholder={t('Filter tasks…', 'Поиск по задачам…', 'Пошук за завданнями…')}
+                className="bg-transparent text-xs text-ink placeholder:text-muted outline-none w-40 sm:w-48"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => onChangeSearchQuery('')}
+                  aria-label={t('Clear search', 'Очистить поиск', 'Очистити пошук')}
+                  className="text-muted hover:text-ink"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               )}
             </div>
-          ) : (
-            visibleTasks.map((task) => {
-              const isDone = task.status === 'done';
-              return (
-                <div
-                  key={task.id}
-                  className="group bento-row px-2.5 py-3 flex items-start justify-between gap-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.85 }}
-                      onClick={() => onToggleDone(task)}
-                      disabled={!!pendingAction || task.status === 'deferred'}
-                      aria-label={isDone ? `Mark ${task.title} as pending` : `Complete ${task.title}`}
-                      aria-pressed={isDone}
-                      className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
-                        isDone ? 'bg-ink border-ink text-canvas' : 'border-line hover:border-accent-ink'
-                      }`}
-                    >
-                      {isDone && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                    </motion.button>
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectTask(task)}
-                      className="flex-1 min-w-0 text-left space-y-1.5"
-                    >
-                      <div
-                        className={`text-[13px] font-medium leading-snug ${isDone ? 'line-through text-muted' : 'text-ink'}`}
-                      >
-                        {task.title}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                        <span
-                          className={`px-2 py-0.5 rounded-md border font-medium ${priorityBadge(task.priority)}`}
-                        >
-                          {priorityLabel(task.priority)}
-                        </span>
-                        {task.status === 'in_progress' && (
-                          <span className="px-2 py-0.5 rounded-md bg-info/10 text-info border border-info/40 font-medium">
-                            {t('In Progress', 'В процессе', 'В процесі')}
-                          </span>
-                        )}
-                        {isDone && (
-                          <span className="px-2 py-0.5 rounded-md bg-accent/20 text-accent-ink border border-accent/60 font-medium">
-                            {t('Completed', 'Выполнено', 'Виконано')}
-                          </span>
-                        )}
-                        {task.status === 'deferred' && (
-                          <span className="text-muted">
-                            {t('Moved to next day', 'Перенесено на завтра', 'Перенесено на завтра')}
-                          </span>
-                        )}
-                        {task.scheduled_time && (
-                          <span className="text-muted tabular-nums">{task.scheduled_time}</span>
-                        )}
-                        {task.tags.map((tg) => (
-                          <span
-                            key={tg.id}
-                            className="px-2 py-0.5 rounded-md bg-inset text-muted border border-line"
-                          >
-                            #{tg.name.toLowerCase()}
-                          </span>
-                        ))}
-                      </div>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onDelete(task.id)}
-                    disabled={!!pendingAction}
-                    className="p-1 rounded-md text-faint hover:text-danger opacity-60 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                    title={t('Delete task', 'Удалить задачу', 'Видалити завдання')}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })
           )}
         </div>
 
-        {/* Bottom Quick Add Task Bar */}
+        {/* TOP Quick Add Task Bar — immediately visible at 1024×680 without scrolling */}
         <form
           onSubmit={onQuickAdd}
           autoComplete="off"
-          className={`bento-inner search-shell p-3 space-y-2.5 border-dashed transition-colors ${
-            quickFlash ? 'border-accent-ink bg-card' : 'border-line'
+          className={`bento-inner search-shell p-3 space-y-2 transition-colors ${
+            quickFlash ? 'border-accent-ink bg-card' : ''
           }`}
         >
-          <fieldset disabled={!!pendingAction} className="space-y-2.5 disabled:opacity-50">
+          <fieldset disabled={!!pendingAction} className="min-w-0 space-y-2 disabled:opacity-50">
             <div className="flex items-center gap-2">
-              <Plus className="w-4 h-4 text-muted shrink-0" />
+              <Plus className="w-4 h-4 text-accent-ink shrink-0" />
               <input
                 id="quick-add-task-input"
                 type="text"
@@ -326,26 +264,28 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
                     onQuickAdd(e as unknown as React.FormEvent);
                   }
                 }}
-                placeholder={t('Quick add task...', 'Быстрая задача...', 'Швидке завдання...')}
+                placeholder={t('Quick add task…', 'Быстрая задача…', 'Швидке завдання…')}
                 aria-label={t('New task title', 'Название задачи', 'Назва завдання')}
-                className="flex-1 min-w-0 bg-transparent text-xs text-ink placeholder:text-muted outline-none"
+                className="flex-1 min-w-0 bg-transparent text-[13px] text-ink placeholder:text-muted outline-none"
               />
               {pendingAction === 'add' ? (
-                <span className="pointer-events-none select-none shrink-0 text-[11px] font-medium text-muted/60">
+                <span className="pointer-events-none select-none shrink-0 text-[11px] font-medium text-muted">
                   {t('Saving…', 'Сохранение…', 'Збереження…')}
                 </span>
               ) : (
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none select-none shrink-0 text-[11px] font-medium transition-opacity ${
-                    quickTitle.trim() ? 'text-muted/75' : 'text-muted/40'
+                <button
+                  type="submit"
+                  disabled={!quickTitle.trim() || !!pendingAction}
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                    quickTitle.trim() ? 'bg-ink text-canvas hover:opacity-90' : 'text-muted/60 bg-transparent'
                   }`}
                 >
                   ↵ Enter
-                </span>
+                </button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line/60 text-[10.5px]">
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line/60 text-[11px]">
               <SoftSelect<TaskPriority>
                 variant="compact"
                 fullWidth={false}
@@ -385,6 +325,105 @@ export const TaskBoardCard: React.FC<TaskBoardCardProps> = memo(
             </div>
           </fieldset>
         </form>
+
+        {/* Scrollable Task List */}
+        <div className="divide-y divide-line flex-1 min-h-0 max-h-[56vh] xl:max-h-none overflow-y-auto pr-0.5 pb-4 scroll-fade-y">
+          {loading && tasks.length === 0 ? (
+            <p role="status" className="py-10 text-center text-xs text-muted">
+              {t('Loading tasks…', 'Загрузка задач…', 'Завантаження завдань…')}
+            </p>
+          ) : visibleTasks.length === 0 ? (
+            <div className="py-10 text-center text-xs text-muted">
+              {t(
+                'No tasks match this view. Add one above and press Enter.',
+                'Задач нет. Добавьте новую задачу в поле выше и нажмите Enter.',
+                'Завдань немає. Додайте нове завдання у полі вище та натисніть Enter.'
+              )}
+            </div>
+          ) : (
+            visibleTasks.map((task) => {
+              const isDone = task.status === 'done';
+              return (
+                <div key={task.id} className="bento-row px-2.5 py-2.5 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleDone(task)}
+                      disabled={!!pendingAction || task.status === 'deferred'}
+                      aria-label={isDone ? `Mark ${task.title} as pending` : `Complete ${task.title}`}
+                      aria-pressed={isDone}
+                      className={`mt-0.5 w-[18px] h-[18px] rounded-[6px] flex items-center justify-center shrink-0 border transition-colors ${
+                        isDone
+                          ? 'bg-ink border-ink text-canvas'
+                          : 'border-line bg-card/60 hover:border-accent-ink'
+                      }`}
+                    >
+                      {isDone && <Check className="w-3 h-3" strokeWidth={2.75} />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectTask(task)}
+                      className="flex-1 min-w-0 text-left space-y-1.5"
+                    >
+                      <div
+                        className={`text-[13.5px] font-medium leading-snug ${
+                          isDone ? 'line-through text-muted' : 'text-ink'
+                        }`}
+                      >
+                        {task.title}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span
+                          className={`px-2 py-0.5 rounded-lg border font-medium ${priorityBadge(task.priority)}`}
+                        >
+                          {priorityLabel(task.priority)}
+                        </span>
+                        {task.status === 'in_progress' && (
+                          <span className="px-2 py-0.5 rounded-lg bg-info/10 text-info border border-info/35 font-medium">
+                            {t('In Progress', 'В процессе', 'В процесі')}
+                          </span>
+                        )}
+                        {isDone && (
+                          <span className="px-2 py-0.5 rounded-lg bg-accent/20 text-accent-ink border border-accent/50 font-medium">
+                            {t('Completed', 'Выполнено', 'Виконано')}
+                          </span>
+                        )}
+                        {task.status === 'deferred' && (
+                          <span className="text-muted">
+                            {t('Moved to next day', 'Перенесено на завтра', 'Перенесено на завтра')}
+                          </span>
+                        )}
+                        {task.scheduled_time && (
+                          <span className="text-muted tabular-nums">{task.scheduled_time}</span>
+                        )}
+                        {task.tags.map((tg) => (
+                          <span
+                            key={tg.id}
+                            className="px-2 py-0.5 rounded-lg bg-inset text-muted border border-line"
+                          >
+                            #{tg.name.toLowerCase()}
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onDelete(task.id)}
+                    disabled={!!pendingAction}
+                    className="p-1.5 rounded-lg text-faint hover:text-danger hover:bg-danger/10 transition-colors shrink-0"
+                    title={t('Delete task', 'Удалить задачу', 'Видалити завдання')}
+                    aria-label={t('Delete task', 'Удалить задачу', 'Видалити завдання')}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
       </BentoCard>
     );
   }

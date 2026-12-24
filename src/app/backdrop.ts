@@ -1,6 +1,7 @@
 import type React from 'react';
 
-export type BackdropPreset = 'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'custom';
+export type BackdropPreset =
+  'solid' | 'ocean' | 'sage' | 'aurora' | 'dusk' | 'sunset' | 'night' | 'mist' | 'custom';
 export type GlassLevel = 'solid' | 'frosted' | 'airy';
 
 export interface BackdropSettings {
@@ -15,7 +16,7 @@ export interface BackdropSettings {
   autoHideRail: boolean;
 }
 
-export const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
+const BACKDROP_STORAGE_KEY = 'lifeos_backdrop_v1';
 
 export const GLASS_PRESETS: Record<
   GlassLevel,
@@ -26,7 +27,7 @@ export const GLASS_PRESETS: Record<
   solid: { cardTransparency: 4, railTransparency: 14, cardBlur: 10 },
 };
 
-export const DEFAULT_BACKDROP: BackdropSettings = {
+const DEFAULT_BACKDROP: BackdropSettings = {
   preset: 'dusk',
   customImage: null,
   glass: 'frosted',
@@ -95,7 +96,7 @@ const OCEAN_SVG_LIGHT = encodeURIComponent(
   </svg>`
 );
 
-export interface BackdropPresetMeta {
+interface BackdropPresetMeta {
   id: Exclude<BackdropPreset, 'custom'>;
   labelEn: string;
   labelRu: string;
@@ -166,6 +167,17 @@ export const BACKDROP_PRESETS: BackdropPresetMeta[] = [
     labelUk: 'Рожевий захід',
     swatch: 'linear-gradient(140deg, #ffbe94, #c38691, #603949)',
     getStyle: alpineStyle,
+  },
+  {
+    id: 'mist',
+    labelEn: 'Mist',
+    labelRu: 'Дымка',
+    labelUk: 'Серпанок',
+    swatch: 'linear-gradient(140deg, #c8bccc, #827e98, #37394f)',
+    getStyle: () => ({
+      background:
+        "linear-gradient(155deg, #b5acc799, #a7789066 45%, #34354bad), url('/alpine.jpg') center / cover",
+    }),
   },
   {
     id: 'night',

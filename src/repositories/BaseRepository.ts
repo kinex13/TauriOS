@@ -46,26 +46,4 @@ export abstract class BaseRepository<T extends BaseEntity> {
       [now, id]
     );
   }
-
-  async countPendingSync(): Promise<number> {
-    const rows = await dbClient.select<{ cnt: number }>(
-      `SELECT COUNT(*) as cnt FROM ${this.tableName} WHERE sync_status = 'pending'`
-    );
-    return rows[0]?.cnt ?? 0;
-  }
-
-  async findPendingSync(): Promise<T[]> {
-    return dbClient.select<T>(
-      `SELECT * FROM ${this.tableName} WHERE sync_status = 'pending' ORDER BY updated_at ASC`
-    );
-  }
-
-  async markSynced(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    const placeholders = ids.map((_, idx) => `$${idx + 1}`).join(', ');
-    await dbClient.execute(
-      `UPDATE ${this.tableName} SET sync_status = 'synced' WHERE id IN (${placeholders})`,
-      ids
-    );
-  }
 }

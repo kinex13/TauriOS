@@ -1,8 +1,13 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
 import { usePreferences, useWorkspace } from '../../../app/LifeOSContext';
 import { getIntlLocale, tr } from '../../../app/i18n';
 import { BentoCard } from '../../../components/bento/BentoCard';
+import {
+  CATEGORY_ICON_KEYS,
+  CategoryIcon,
+  resolveCategoryLucideIcon,
+} from '../../../components/finance/CategoryIcon';
 import { SoftModal } from '../../../components/ui/SoftModal';
 import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { categoryRepository } from '../../../repositories/CategoryRepository';
@@ -10,6 +15,103 @@ import { ruleRepository } from '../../../repositories/RuleRepository';
 import { MonthlyBudgetSource } from '../../../services/BudgetService';
 import { currencyService } from '../../../services/CurrencyService';
 import { Category, CategoryType } from '../../../types/finance';
+
+const CATEGORY_COLOR_SWATCHES = [
+  '#10b981',
+  '#22c55e',
+  '#06b6d4',
+  '#3b82f6',
+  '#6366f1',
+  '#8b5cf6',
+  '#ec4899',
+  '#ef4444',
+  '#f97316',
+  '#f59e0b',
+  '#14b8a6',
+  '#64748b',
+] as const;
+
+function resolveCategoryIcon(iconKey?: string | null) {
+  return resolveCategoryLucideIcon(iconKey) ?? Tag;
+}
+
+interface ColorAndIconPickerProps {
+  color: string;
+  icon: string;
+  onChangeColor: (color: string) => void;
+  onChangeIcon: (icon: string) => void;
+  colorLabel: string;
+  iconLabel: string;
+  disabled?: boolean;
+}
+
+const ColorAndIconPicker: React.FC<ColorAndIconPickerProps> = ({
+  color,
+  icon,
+  onChangeColor,
+  onChangeIcon,
+  colorLabel,
+  iconLabel,
+  disabled = false,
+}) => (
+  <div className="bento-inner p-3 space-y-3">
+    <div className="space-y-1.5">
+      <div className="text-[11px] font-medium text-muted">{colorLabel}</div>
+      <div role="radiogroup" aria-label={colorLabel} className="flex flex-wrap items-center gap-2">
+        {CATEGORY_COLOR_SWATCHES.map((swatch) => {
+          const selected = color.toLowerCase() === swatch.toLowerCase();
+          return (
+            <button
+              key={swatch}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={swatch}
+              disabled={disabled}
+              onClick={() => onChangeColor(swatch)}
+              className={`w-6 h-6 rounded-full flex items-center justify-center transition-transform ${
+                selected ? 'ring-2 ring-offset-2 ring-offset-card ring-ink scale-105' : 'hover:scale-110'
+              }`}
+              style={{ backgroundColor: swatch }}
+            >
+              {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow-xs" strokeWidth={3} />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+
+    <div className="space-y-1.5">
+      <div className="text-[11px] font-medium text-muted">{iconLabel}</div>
+      <div role="radiogroup" aria-label={iconLabel} className="grid grid-cols-8 gap-1.5">
+        {CATEGORY_ICON_KEYS.map((key) => {
+          const IconComp = resolveCategoryIcon(key);
+          const selected = icon === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={key}
+              title={key}
+              disabled={disabled}
+              onClick={() => onChangeIcon(key)}
+              className={`h-8 rounded-lg flex items-center justify-center border transition-colors ${
+                selected
+                  ? 'border-accent-ink bg-accent/15 text-ink'
+                  : 'border-line/70 bg-card/70 text-muted hover:text-ink hover:border-line'
+              }`}
+              style={selected ? { color, borderColor: color, backgroundColor: `${color}22` } : undefined}
+            >
+              <IconComp className="w-3.5 h-3.5" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+);
 
 interface CategoriesSettingsProps {
   categories: Category[];
@@ -54,13 +156,16 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
   const [catSearch, setCatSearch] = useState('');
   const [catName, setCatName] = useState('');
   const [catType, setCatType] = useState<CategoryType>('expense');
-  const [catColor, setCatColor] = useState('#7CBE8E');
+  const [catColor, setCatColor] = useState<string>(CATEGORY_COLOR_SWATCHES[0]);
+  const [catIcon, setCatIcon] = useState<string>('tag');
   const [catLimit, setCatLimit] = useState('');
+  const [showAddPicker, setShowAddPicker] = useState(false);
 
   const [editCat, setEditCat] = useState<Category | null>(null);
   const [editCatName, setEditCatName] = useState('');
   const [editCatType, setEditCatType] = useState<CategoryType>('expense');
-  const [editCatColor, setEditCatColor] = useState('#7CBE8E');
+  const [editCatColor, setEditCatColor] = useState<string>(CATEGORY_COLOR_SWATCHES[0]);
+  const [editCatIcon, setEditCatIcon] = useState<string>('tag');
   const [editCatLimit, setEditCatLimit] = useState('');
 
   const [deleteCatTarget, setDeleteCatTarget] = useState<Category | null>(null);
@@ -97,10 +202,12 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
         name: catName.trim(),
         type: catType,
         color: catColor,
+        icon: catIcon,
         monthly_limit: limit,
       });
       setCatName('');
       setCatLimit('');
+      setShowAddPicker(false);
       bumpRevision();
       onNotify(t('Category added.', 'Категория добавлена.', 'Категорію додано.'));
     });
@@ -110,7 +217,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
     setEditCat(cat);
     setEditCatName(cat.name);
     setEditCatType(cat.type);
-    setEditCatColor(cat.color);
+    setEditCatColor(cat.color || CATEGORY_COLOR_SWATCHES[0]);
+    setEditCatIcon(cat.icon || 'tag');
     setEditCatLimit(
       cat.monthly_limit !== null
         ? String(Math.round(currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency) * 100) / 100)
@@ -145,6 +253,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
         name: editCatName.trim(),
         type: editCatType,
         color: editCatColor,
+        icon: editCatIcon,
         monthly_limit: limit,
       });
       setEditCat(null);
@@ -166,10 +275,11 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
   };
 
   const linkedRulesCount = deleteCatTarget ? (rulesCountByCategoryId.get(deleteCatTarget.id) ?? 0) : 0;
+  const ActiveAddIcon = resolveCategoryIcon(catIcon);
 
   return (
     <>
-      <BentoCard className="lg:col-span-6 p-5 flex flex-col gap-3.5">
+      <BentoCard tone="settings" className="lg:col-span-6 p-5 flex flex-col gap-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-ink">
             <Tag className="w-4 h-4 text-accent-ink" />
@@ -180,9 +290,9 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
           </span>
         </div>
 
-        <div className="bento-inner p-3 flex items-center justify-between gap-3">
+        <div className="bento-inner p-3 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium text-ink">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink">
               <span>{t('Overall Monthly Budget', 'Общий бюджет месяца', 'Загальний бюджет місяця')}</span>
               {effectiveBudgetPreview.source !== 'none' && (
                 <span className="px-2 py-0.5 rounded-full bg-card border border-line text-[10px] text-muted font-normal">
@@ -219,9 +329,25 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
           </button>
         </div>
 
+        {/* Add Category Form with Curated Swatch + Lucide Icon Picker */}
         <form onSubmit={handleAddCategory} className="space-y-2">
           <fieldset disabled={disabled} className="min-w-0 space-y-2">
             <div className="flex gap-2">
+              <button
+                type="button"
+                aria-expanded={showAddPicker}
+                aria-label={t(
+                  'Choose category color and icon',
+                  'Выбрать цвет и иконку категории',
+                  'Обрати колір та іконку категорії'
+                )}
+                title={t('Color & Icon', 'Цвет и иконка', 'Колір та іконка')}
+                onClick={() => setShowAddPicker((v) => !v)}
+                className="w-9 h-9 rounded-xl border border-line flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+                style={{ backgroundColor: `${catColor}22`, color: catColor, borderColor: `${catColor}66` }}
+              >
+                <ActiveAddIcon className="w-4 h-4" />
+              </button>
               <input
                 id="settings-category-name"
                 type="text"
@@ -235,18 +361,24 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                 onChange={(e) => setCatName(e.target.value)}
                 className="min-w-0 flex-1 h-9 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
               />
-              <input
-                type="color"
-                aria-label={t('Category color', 'Цвет категории', 'Колір категорії')}
-                value={catColor}
-                onChange={(e) => setCatColor(e.target.value)}
-                className="w-9 h-9 rounded-xl border border-line bg-transparent cursor-pointer shrink-0"
-              />
             </div>
+
+            {showAddPicker && (
+              <ColorAndIconPicker
+                color={catColor}
+                icon={catIcon}
+                onChangeColor={setCatColor}
+                onChangeIcon={setCatIcon}
+                colorLabel={t('Color palette', 'Палитра цветов', 'Палітра кольорів')}
+                iconLabel={t('Category icon', 'Иконка категории', 'Іконка категорії')}
+                disabled={disabled}
+              />
+            )}
+
             <div
               className={`grid gap-2 items-center ${
                 catType === 'expense'
-                  ? 'grid-cols-[118px_minmax(0,1fr)_auto]'
+                  ? 'grid-cols-[112px_minmax(0,1fr)_auto]'
                   : 'grid-cols-[minmax(0,1fr)_auto]'
               }`}
             >
@@ -256,7 +388,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                 onChange={(val) => setCatType(val)}
                 disabled={disabled}
                 fullWidth
-                menuMinWidth={130}
+                menuMinWidth={124}
                 options={[
                   { value: 'expense', label: t('Expense', 'Расход', 'Витрата') },
                   { value: 'income', label: t('Income', 'Доход', 'Дохід') },
@@ -298,6 +430,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
             <button
               type="button"
               onClick={() => setCatSearch('')}
+              aria-label={t('Clear search', 'Очистить поиск', 'Очистити пошук')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
             >
               <X className="w-3.5 h-3.5" />
@@ -321,38 +454,39 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
             return (
               <div key={cat.id} className="bento-row px-2.5 py-2.5 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    <span className="font-medium text-ink truncate">{cat.name}</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-inset border border-line/70 text-[10px] text-muted shrink-0">
-                      {cat.type === 'expense'
-                        ? t('Expense', 'Расход', 'Витрата')
-                        : t('Income', 'Доход', 'Дохід')}
-                    </span>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <CategoryIcon icon={cat.icon} color={cat.color} size="md" className="w-7 h-7" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium text-ink truncate">{cat.name}</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-inset border border-line/70 text-[10px] text-muted shrink-0">
+                          {cat.type === 'expense'
+                            ? t('Expense', 'Расход', 'Витрата')
+                            : t('Income', 'Доход', 'Дохід')}
+                        </span>
+                      </div>
+                      {cat.monthly_limit !== null && (
+                        <div className="tabular-nums text-[10.5px] text-muted mt-0.5">
+                          {Math.round(currencyService.convert(spent, 'UAH', displayCurrency)).toLocaleString(
+                            intlLoc
+                          )}{' '}
+                          /{' '}
+                          {Math.round(
+                            currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency)
+                          ).toLocaleString(intlLoc)}{' '}
+                          {displayCurrency}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {cat.monthly_limit !== null && (
-                      <span className="tabular-nums text-[11px] text-muted">
-                        {Math.round(currencyService.convert(spent, 'UAH', displayCurrency)).toLocaleString(
-                          intlLoc
-                        )}{' '}
-                        /{' '}
-                        {Math.round(
-                          currencyService.convert(cat.monthly_limit, 'UAH', displayCurrency)
-                        ).toLocaleString(intlLoc)}{' '}
-                        {displayCurrency}
-                      </span>
-                    )}
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       disabled={disabled}
                       aria-label={`${t('Edit', 'Редактировать', 'Редагувати')} ${cat.name}`}
                       onClick={() => openEditCategory(cat)}
-                      className="p-1 text-muted hover:text-ink transition-colors"
+                      className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-inset transition-colors"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -361,7 +495,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                       disabled={disabled}
                       aria-label={`${t('Delete', 'Удалить', 'Видалити')} ${cat.name}`}
                       onClick={() => setDeleteCatTarget(cat)}
-                      className="p-1 text-muted hover:text-danger transition-colors"
+                      className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -369,7 +503,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                 </div>
 
                 {cat.type === 'expense' && limit > 0 && (
-                  <div className="flex items-center gap-2 pl-4">
+                  <div className="flex items-center gap-2 pl-9">
                     <div className="flex-1 h-1.5 rounded-full bg-inset overflow-hidden">
                       <div
                         className={`h-full rounded-full ${pctColor} transition-all`}
@@ -377,7 +511,7 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                       />
                     </div>
                     <span
-                      className={`text-[10.5px] tabular-nums ${
+                      className={`text-[10.5px] tabular-nums shrink-0 ${
                         spent > limit ? 'text-danger' : pct >= 80 ? 'text-warn' : 'text-muted'
                       }`}
                     >
@@ -399,7 +533,22 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
         maxWidthClass="max-w-sm"
       >
         <form onSubmit={handleSaveCategory} className="space-y-3.5">
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            {(() => {
+              const EditIcon = resolveCategoryIcon(editCatIcon);
+              return (
+                <span
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                  style={{
+                    backgroundColor: `${editCatColor}22`,
+                    color: editCatColor,
+                    borderColor: `${editCatColor}66`,
+                  }}
+                >
+                  <EditIcon className="w-4 h-4" />
+                </span>
+              );
+            })()}
             <input
               type="text"
               required
@@ -407,13 +556,18 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
               onChange={(e) => setEditCatName(e.target.value)}
               className="flex-1 min-w-0 h-10 rounded-xl bg-inset border border-line px-3 text-xs text-ink outline-none focus:border-accent-ink/60"
             />
-            <input
-              type="color"
-              value={editCatColor}
-              onChange={(e) => setEditCatColor(e.target.value)}
-              className="w-10 h-10 rounded-xl border border-line bg-transparent cursor-pointer shrink-0"
-            />
           </div>
+
+          <ColorAndIconPicker
+            color={editCatColor}
+            icon={editCatIcon}
+            onChangeColor={setEditCatColor}
+            onChangeIcon={setEditCatIcon}
+            colorLabel={t('Color palette', 'Палитра цветов', 'Палітра кольорів')}
+            iconLabel={t('Category icon', 'Иконка категории', 'Іконка категорії')}
+            disabled={busy}
+          />
+
           <div className="grid grid-cols-2 gap-2">
             <SoftSelect<CategoryType>
               ariaLabel={t('Category type', 'Тип категории', 'Тип категорії')}

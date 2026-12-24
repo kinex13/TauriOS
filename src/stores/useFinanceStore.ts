@@ -28,7 +28,7 @@ export interface PrivatBankContextState {
   progress: PrivatBankSyncProgress | null;
 }
 
-export interface FinanceStoreState {
+interface FinanceStoreState {
   bankSyncStatus: GlobalSyncStatus;
   bankLastSyncAt: string | null;
   bankSyncError: string | null;

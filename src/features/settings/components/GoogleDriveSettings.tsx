@@ -562,7 +562,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="bento-inner p-3 space-y-0.5">
-                <div className="text-[10.5px] uppercase tracking-wider text-muted">
+                <div className="text-[11px] font-medium text-muted">
                   {t('Last Sync', 'Последняя синхронизация', 'Остання синхронізація')}
                 </div>
                 <div className="text-xs font-medium text-ink tabular-nums">
@@ -570,7 +570,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
                 </div>
               </div>
               <div className="bento-inner p-3 space-y-0.5">
-                <div className="text-[10.5px] uppercase tracking-wider text-muted">
+                <div className="text-[11px] font-medium text-muted">
                   {t('Cloud Backups', 'Облачные бэкапы', 'Хмарні бекапи')}
                 </div>
                 <div className="text-xs font-medium text-ink tabular-nums">
@@ -612,7 +612,7 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
             )}
 
             <div className="bento-inner p-3 space-y-1.5">
-              <div className="text-[10.5px] uppercase tracking-wider text-muted">
+              <div className="text-[11px] font-medium text-muted">
                 {t('Drive Folder Structure', 'Структура папок Google Drive', 'Структура папок Google Drive')}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 font-mono text-[11px] text-ink">
@@ -706,8 +706,8 @@ export const GoogleDriveSettings: React.FC<GoogleDriveSettingsProps> = ({
               )}
             </p>
 
-            <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 flex items-start gap-2 text-[11px] text-ink">
-              <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+            <div className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 flex items-start gap-2 text-[11px] text-ink">
+              <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-0.5" />
               <span>
                 {t(
                   'Warning: If you lose your passphrase, encrypted sync files and cloud backups cannot be decrypted or recovered.',

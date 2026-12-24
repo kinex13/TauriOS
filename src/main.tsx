@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './app/App';
-import '@fontsource-variable/urbanist';
+import '@fontsource-variable/inter/opsz.css';
 import './index.css';
 
 // WebView2 shows its own autofill history popup over text inputs (it overlaps and gets clipped by

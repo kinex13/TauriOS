@@ -1,0 +1,17 @@
+/* Override the body utility background only after DWM accepts Acrylic. */
+html[data-acrylic='true'] body {
+  background: transparent !important;
+}
+
+html[data-acrylic='true'],
+html[data-acrylic='true'] #root {
+  background: transparent;
+}
+
+html[data-acrylic='true'] .lifeos-shell {
+  background: rgb(var(--canvas) / 0.46);
+}
+
+html[data-acrylic='true'] .workspace-backdrop {
+  opacity: 0.58;
+}

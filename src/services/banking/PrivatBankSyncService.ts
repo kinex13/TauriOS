@@ -4,7 +4,7 @@ import { accountRepository } from '../../repositories/AccountRepository';
 import { categoryRepository } from '../../repositories/CategoryRepository';
 import { ruleRepository } from '../../repositories/RuleRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
-import { categorizationService } from '../CategorizationService';
+import { matchCategory } from '../RuleApplication';
 import { SECRET_KEYS, secureSecretStore } from '../messaging/SecureSecretStore';
 import { ExternalBankAccount } from './BankConnector';
 import { SyncDaysOption } from './MonobankSyncService';
@@ -36,14 +36,14 @@ export interface PrivatBankSyncProgress {
   skippedDuplicates: number;
 }
 
-export interface PrivatSyncRunOptions {
+interface PrivatSyncRunOptions {
   days?: SyncDaysOption;
   signal?: AbortSignal;
   onProgress?: (p: PrivatBankSyncProgress) => void;
   onChunkSaved?: () => void;
 }
 
-export interface PrivatBankSyncResult {
+interface PrivatBankSyncResult {
   syncedAccounts: number;
   importedCount: number;
   skippedDuplicates: number;
@@ -369,7 +369,7 @@ class PrivatBankSyncService {
             }
             if (tx.amount <= 0) continue;
 
-            const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
+            const ruleCategoryId = matchCategory(tx.description, activeRules);
             const categoryId =
               ruleCategoryId && activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
                 ? ruleCategoryId

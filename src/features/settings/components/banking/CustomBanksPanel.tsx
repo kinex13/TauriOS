@@ -437,7 +437,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(
               <input
                 type="text"
                 required
-                autoFocus
+                data-modal-autofocus
                 value={newBankName}
                 onChange={(e) => setNewBankName(e.target.value)}
                 placeholder={t(
@@ -517,7 +517,7 @@ export const CustomBanksCard: React.FC<CustomBanksCardProps> = memo(
                 type="checkbox"
                 checked={newBankCreateWallet}
                 onChange={(e) => setNewBankCreateWallet(e.target.checked)}
-                className="w-4 h-4 rounded accent-emerald-500 cursor-pointer"
+                className="w-4 h-4 rounded accent-accent-ink cursor-pointer"
               />
               {t(
                 'Also create local account in Banking',

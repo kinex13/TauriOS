@@ -1,44 +1,92 @@
-/* Base color tokens */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* macOS Sequoia Soft Glass 2.0 — Semantic Design Tokens (Light & Dark parity) */
 @layer base {
   :root {
-    --canvas: 232 232 230;
-    --card: 245 245 243;
-    --inset: 236 236 233;
-    --ink: 24 24 23;
-    --muted: 118 118 114;
-    --faint: 160 160 156;
-    --line: 226 226 222;
-    --accent: 167 214 178;
-    --accent-ink: 58 138 88;
-    --info: 128 124 236;
-    --danger: 226 124 102;
-    --warn: 214 152 60;
-    --hatch: 24 24 23;
-    --hatch-alpha: 0.13;
-    --tooltip: 24 24 23;
-    --tooltip-ink: 245 245 243;
-    --card-sheen: 0.55;
+    /* Frosted Mist (#F3F4F7) Light Canvas & Surfaces */
+    --canvas: 243 244 247;
+    --surface: 255 255 255;
+    --surface-elevated: 235 237 242;
+
+    /* Ink & Hierarchy */
+    --ink: 15 23 42;
+    --muted: 71 85 105;
+    --faint: 118 128 144;
+    --hairline: 220 224 232;
+
+    /* Legacy token aliases (preserved for Tailwind utilities & existing screens) */
+    --card: var(--surface);
+    --inset: var(--surface-elevated);
+    --line: var(--hairline);
+
+    /* Semantic Accents — Glacier Mint, Cobalt Focus, Coral Alert */
+    --accent: 48 209 88;
+    --accent-ink: 24 111 46;
+    --focus: 0 122 255;
+    --info: 0 122 255;
+    --danger: 215 0 21;
+    --warn: 196 122 0;
+
+    /* Backdrop & Charts */
+    --shade: 243 244 247;
+    --hatch: 15 23 42;
+    --hatch-alpha: 0.11;
+
+    /* Specular Hairline & Soft Glass Material Tokens */
+    --soft-glass-border: rgb(15 23 42 / 0.09);
+    --soft-glass-border-hover: rgb(15 23 42 / 0.16);
+    --soft-glass-rim: rgb(255 255 255 / 0.78);
+    --soft-glass-field: rgb(15 23 42 / 0.045);
+    --soft-glass-field-hover: rgb(15 23 42 / 0.075);
+    --soft-glass-hover: rgb(15 23 42 / 0.055);
+
+    /* Radius Hierarchy */
+    --radius-card: 20px;
+    --radius-modal: 24px;
+    --radius-control: 12px;
+    --radius-pill: 999px;
+
+    /* Workspace height contract */
+    --page-h: calc(100dvh - 17rem);
+
     color-scheme: light;
   }
 
   :root.dark {
-    --canvas: 13 14 15;
-    --card: 22 23 25;
-    --inset: 30 32 34;
-    --ink: 236 236 232;
-    --muted: 142 144 146;
-    --faint: 96 99 102;
-    --line: 39 41 44;
-    --accent: 124 190 142;
-    --accent-ink: 142 210 160;
-    --info: 152 148 246;
-    --danger: 238 136 114;
-    --warn: 230 178 92;
-    --hatch: 236 236 232;
-    --hatch-alpha: 0.12;
-    --tooltip: 244 244 240;
-    --tooltip-ink: 22 23 25;
-    --card-sheen: 0.06;
+    /* Obsidian Glass (#14151C) Dark Canvas & Surfaces */
+    --canvas: 20 21 28;
+    --surface: 28 30 39;
+    --surface-elevated: 38 41 53;
+
+    /* Ink & Hierarchy */
+    --ink: 244 245 248;
+    --muted: 162 167 182;
+    --faint: 112 117 134;
+    --hairline: 48 52 66;
+
+    /* Semantic Accents — Glacier Mint, Cobalt Focus, Coral Alert */
+    --accent: 48 209 88;
+    --accent-ink: 48 209 88;
+    --focus: 10 132 255;
+    --info: 10 132 255;
+    --danger: 255 69 58;
+    --warn: 255 159 10;
+
+    /* Backdrop & Charts */
+    --shade: 14 15 22;
+    --hatch: 244 245 248;
+    --hatch-alpha: 0.11;
+
+    /* Specular Hairline & Soft Glass Material Tokens */
+    --soft-glass-border: rgb(255 255 255 / 0.12);
+    --soft-glass-border-hover: rgb(255 255 255 / 0.2);
+    --soft-glass-rim: rgb(255 255 255 / 0.09);
+    --soft-glass-field: rgb(255 255 255 / 0.07);
+    --soft-glass-field-hover: rgb(255 255 255 / 0.11);
+    --soft-glass-hover: rgb(255 255 255 / 0.06);
+
     color-scheme: dark;
   }
 }

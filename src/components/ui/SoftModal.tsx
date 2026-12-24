@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { tr } from '../../app/i18n';
 import { useUIStore } from '../../stores';
+import { focusDialog, trapDialogTab } from './dialogFocus';
 
 interface SoftModalProps {
   open: boolean;
@@ -16,9 +17,6 @@ interface SoftModalProps {
   maxWidthClass?: string;
   children: React.ReactNode;
 }
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * GPU-friendly modal dialog rendered via Portal.
@@ -44,6 +42,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
   children,
 }) => {
   const locale = useUIStore((s) => s.locale);
+  const reduceMotion = useReducedMotion();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -59,9 +58,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
       const dialog = dialogRef.current;
       if (!dialog) return;
       if (!dialog.contains(document.activeElement)) {
-        const firstFocusable = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-        if (firstFocusable) firstFocusable.focus();
-        else dialog.focus();
+        focusDialog(dialog);
       }
     }, 0);
 
@@ -75,25 +72,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
       if (e.key === 'Tab') {
         const dialog = dialogRef.current;
         if (!dialog) return;
-        const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-          (el) => el.offsetParent !== null
-        );
-        if (focusables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey) {
-          if (!active || !dialog.contains(active) || active === first) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (!active || !dialog.contains(active) || active === last) {
-          e.preventDefault();
-          first.focus();
-        }
+        trapDialogTab(dialog, e);
       }
     };
 
@@ -109,7 +88,7 @@ export const SoftModal: React.FC<SoftModalProps> = ({
     };
   }, [open, titleId]);
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (!open && reduceMotion)) return null;
 
   const isRight = placement === 'right';
 
@@ -144,36 +123,39 @@ export const SoftModal: React.FC<SoftModalProps> = ({
             style={{ willChange: 'transform, opacity' }}
             className={
               isRight
-                ? 'w-full sm:w-[420px] h-full max-h-full flex flex-col rounded-none sm:rounded-[22px] glass-popover border border-line shadow-pop overflow-hidden outline-none'
-                : `w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-[22px] glass-popover border border-line shadow-pop overflow-hidden outline-none`
+                ? 'w-full sm:w-[420px] h-full max-h-full flex flex-col rounded-none sm:rounded-modal glass-popover border overflow-hidden outline-none'
+                : `w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-modal glass-popover border overflow-hidden outline-none`
             }
           >
             {(title || headerRight) && (
-              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0 border-b border-line/60">
+              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 shrink-0 border-b border-hairline/60">
                 <div className="min-w-0">
                   {title && (
-                    <h2 id={titleId} className="text-[17px] font-medium text-ink leading-snug truncate">
+                    <h2
+                      id={titleId}
+                      className="text-[17px] font-semibold tracking-[-0.015em] text-ink leading-snug truncate"
+                    >
                       {title}
                     </h2>
                   )}
                   {subtitle && <p className="text-xs text-muted mt-0.5 truncate">{subtitle}</p>}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {headerRight}
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label={tr(locale, 'Close', 'Закрыть', 'Закрити')}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-muted hover:bg-inset hover:text-ink transition-colors"
+                    className="w-8 h-8 rounded-control flex items-center justify-center text-muted hover:bg-surface-elevated hover:text-ink transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             )}
+            {headerRight && <div className="px-5 pt-3">{headerRight}</div>}
             <div className="px-5 py-4 overflow-y-auto flex-1 min-h-0">{children}</div>
             {footer && (
-              <div className="px-5 py-3.5 border-t border-line/70 shrink-0 bg-card/40">{footer}</div>
+              <div className="px-5 py-3.5 border-t border-hairline/70 shrink-0 bg-surface/40">{footer}</div>
             )}
           </motion.div>
         </motion.div>

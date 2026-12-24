@@ -1,14 +1,13 @@
 import { LatestOperation, afterSaving, type Operation } from '../../services/Operations';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { format, subDays } from 'date-fns';
-import { RotateCcw, Star, Trash2 } from 'lucide-react';
-import { getDateFnsLocale, tr } from '../../app/i18n';
+import { FileText, Folder, List } from 'lucide-react';
+import { tr } from '../../app/i18n';
 import { usePreferences, useWorkspace } from '../../app/LifeOSContext';
-import { BentoCard } from '../../components/bento/BentoCard';
 import { SoftModal } from '../../components/ui/SoftModal';
 import { noteRepository } from '../../repositories/NoteRepository';
 import { NoteItem } from '../../types/notes';
 import { NoteEditorPanel } from './components/NoteEditorPanel';
+import { NotesListPanel } from './components/NotesListPanel';
 import { NotesSidebar } from './components/NotesSidebar';
 import { NoteDraft, NoteDraftStore } from './NoteDraftStore';
 
@@ -17,22 +16,26 @@ const drafts = new NoteDraftStore(
   () => window.localStorage
 );
 
+type MobilePane = 'folders' | 'list' | 'editor';
+
 export const NotesBentoPage: React.FC = () => {
   const { locale } = usePreferences();
-  const { activeNoteId, setActiveNoteId, bumpRevision, revision } = useWorkspace();
+  const { activeNoteId, setActiveNoteId, bumpRevision, revision, pendingIntent, consumeIntent } =
+    useWorkspace();
 
   const t = useCallback(
     (en: string, ruText: string, ukText: string) => tr(locale, en, ruText, ukText),
     [locale]
   );
-  const dfLocale = getDateFnsLocale(locale);
 
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [deletedNotes, setDeletedNotes] = useState<NoteItem[]>([]);
   const [showTrash, setShowTrash] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('');
   const [selectedNotebook, setSelectedNotebook] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [mobilePane, setMobilePane] = useState<MobilePane>('list');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState('');
   const [load, setLoad] = useState<Operation>({ status: 'loading' });
@@ -98,7 +101,7 @@ export const NotesBentoPage: React.FC = () => {
     (change: Partial<NoteDraft>) => {
       if (!activeNote || busyRef.current) return;
       drafts.edit(activeNote, change);
-      setSavedToast(t('Unsaved changes', 'Есть несохранённые правки', 'Є незбережені зміни'));
+      setSavedToast(t('Unsaved', 'Есть правки', 'Є зміни'));
       setEditVersion((value) => value + 1);
     },
     [activeNote, t]
@@ -125,7 +128,7 @@ export const NotesBentoPage: React.FC = () => {
       } catch {
         setError(
           t(
-            'Could not save this note. Use Save Draft to retry.',
+            'Could not save this note. Use Save to retry.',
             'Не удалось сохранить заметку. Черновик сохранён, повторите попытку.',
             'Не вдалося зберегти нотатку. Чернетка збережена, повторіть спробу.'
           )
@@ -172,6 +175,8 @@ export const NotesBentoPage: React.FC = () => {
 
   const notebookNames = useMemo(() => notebooks.map(([name]) => name), [notebooks]);
 
+  const favoritesCount = useMemo(() => notes.filter((n) => n.is_favorite === 1).length, [notes]);
+
   const allTags = useMemo(() => {
     const map = new Map<string, number>();
     for (const n of notes) {
@@ -185,6 +190,7 @@ export const NotesBentoPage: React.FC = () => {
   const filteredSnippets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return notes.filter((n) => {
+      if (favoritesOnly && n.is_favorite !== 1) return false;
       if (selectedNotebook && n.notebook !== selectedNotebook) return false;
       if (selectedTag && !n.tags.includes(selectedTag)) return false;
       if (q && !n.title.toLowerCase().includes(q) && !n.content.toLowerCase().includes(q)) {
@@ -192,7 +198,7 @@ export const NotesBentoPage: React.FC = () => {
       }
       return true;
     });
-  }, [notes, selectedNotebook, selectedTag, search]);
+  }, [notes, favoritesOnly, selectedNotebook, selectedTag, search]);
 
   const filteredTrash = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -204,7 +210,13 @@ export const NotesBentoPage: React.FC = () => {
     });
   }, [deletedNotes, search]);
 
-  const taggedCount = useMemo(() => notes.filter((note) => note.tags.length > 0).length, [notes]);
+  const listHeading = useMemo(() => {
+    if (showTrash) return t('Trash', 'Корзина', 'Кошик');
+    if (favoritesOnly) return t('Favorites', 'Избранное', 'Обране');
+    if (selectedNotebook) return selectedNotebook;
+    if (selectedTag) return `#${selectedTag}`;
+    return t('All Notes', 'Все заметки', 'Усі нотатки');
+  }, [showTrash, favoritesOnly, selectedNotebook, selectedTag, t]);
 
   const runAction = useCallback(
     async (action: () => Promise<void>): Promise<boolean> => {
@@ -232,15 +244,22 @@ export const NotesBentoPage: React.FC = () => {
     [t]
   );
 
-  const handleSelectNote = async (nextId: string) => {
-    if (nextId === activeNote?.id) return;
-    await runAction(async () => {
-      await afterSaving(activeNote?.id, saveNote, () => nextId);
-      setShowTrash(false);
-      setActiveNoteId(nextId);
-      setSavedToast('');
-    });
-  };
+  const handleSelectNote = useCallback(
+    async (nextId: string) => {
+      if (nextId === activeNote?.id) {
+        setMobilePane('editor');
+        return;
+      }
+      await runAction(async () => {
+        await afterSaving(activeNote?.id, saveNote, () => nextId);
+        setShowTrash(false);
+        setActiveNoteId(nextId);
+        setSavedToast('');
+        setMobilePane('editor');
+      });
+    },
+    [activeNote?.id, runAction, saveNote, setActiveNoteId]
+  );
 
   const handleSave = useCallback(() => {
     if (activeNote && !busyRef.current) void saveNote(activeNote.id);
@@ -263,13 +282,21 @@ export const NotesBentoPage: React.FC = () => {
         loader.current.cancel();
         setLoad({ status: 'idle' });
         setShowTrash(false);
+        setFavoritesOnly(false);
         setNotes((list) => [created, ...list]);
         setActiveNoteId(created.id);
         setSavedToast('');
+        setMobilePane('editor');
         bumpRevision();
       }),
     [activeNote, saveNote, selectedNotebook, selectedTag, setActiveNoteId, bumpRevision, runAction, t]
   );
+
+  useEffect(() => {
+    if (pendingIntent !== 'new-note' || loading) return;
+    consumeIntent();
+    void handleCreateNote();
+  }, [pendingIntent, loading, consumeIntent, handleCreateNote]);
 
   const handleToggleFavorite = useCallback(() => {
     if (!activeNote) return;
@@ -289,7 +316,7 @@ export const NotesBentoPage: React.FC = () => {
       void runAction(async () => {
         await noteRepository.update(activeNote.id, { notebook: nextNotebook });
         setNotes((list) => list.map((n) => (n.id === activeNote.id ? { ...n, notebook: nextNotebook } : n)));
-        setSavedToast(t('Moved to notebook', 'Перенесено в блокнот', 'Перенесено до нотатника'));
+        setSavedToast(t('Moved', 'Перенесено', 'Перенесено'));
         bumpRevision();
       });
     },
@@ -309,12 +336,12 @@ export const NotesBentoPage: React.FC = () => {
         setNotes(remainingAll);
         setDeletedNotes((prev) => [{ ...target, deleted_at: new Date().toISOString() }, ...prev]);
         if (activeIdRef.current === target.id) {
-          setActiveNoteId(remainingFiltered[0]?.id ?? remainingAll[0]?.id ?? null);
+          const nextId = remainingFiltered[0]?.id ?? remainingAll[0]?.id ?? null;
+          setActiveNoteId(nextId);
+          if (!nextId) setMobilePane('list');
         }
         setDeletedUndo(removed);
-        setSavedToast(
-          t('Note moved to trash', 'Заметка перемещена в корзину', 'Нотатку переміщено до кошика')
-        );
+        setSavedToast(t('Moved to trash', 'В корзине', 'У кошику'));
         bumpRevision();
       });
     },
@@ -333,7 +360,8 @@ export const NotesBentoPage: React.FC = () => {
         await loadNotes();
         setShowTrash(false);
         setActiveNoteId(id);
-        setSavedToast(t('Note restored', 'Заметка восстановлена', 'Нотатку відновлено'));
+        setMobilePane('editor');
+        setSavedToast(t('Restored', 'Восстановлено', 'Відновлено'));
         bumpRevision();
       });
     },
@@ -355,7 +383,7 @@ export const NotesBentoPage: React.FC = () => {
       await noteRepository.hardDelete(target.id);
       drafts.forget(target.id);
       setDeletedNotes((prev) => prev.filter((n) => n.id !== target.id));
-      setSavedToast(t('Note deleted permanently', 'Заметка удалена навсегда', 'Нотатку видалено назавжди'));
+      setSavedToast(t('Deleted forever', 'Удалено навсегда', 'Видалено назавжди'));
     });
   }, [hardDeleteTarget, runAction, t]);
 
@@ -364,7 +392,7 @@ export const NotesBentoPage: React.FC = () => {
       try {
         if (!navigator.clipboard) throw new Error('Clipboard unavailable');
         await navigator.clipboard.writeText(`${draftTitle}\n\n${draftContent}`);
-        setSavedToast(t('Copied to clipboard', 'Скопировано в буфер', 'Скопійовано в буфер'));
+        setSavedToast(t('Copied', 'Скопировано', 'Скопійовано'));
       } catch {
         setError(
           t('Could not copy the note.', 'Не удалось скопировать заметку.', 'Не вдалося скопіювати нотатку.')
@@ -405,40 +433,61 @@ export const NotesBentoPage: React.FC = () => {
       await noteRepository.deleteNotebook(name, fallback);
       setNotes((list) => list.map((n) => (n.notebook === name ? { ...n, notebook: fallback } : n)));
       if (selectedNotebook === name) setSelectedNotebook('');
-      setSavedToast(
-        t(
-          'Notebook removed; notes moved.',
-          'Блокнот удалён, заметки перенесены.',
-          'Нотатник видалено, нотатки перенесено.'
-        )
-      );
+      setSavedToast(t('Notebook removed', 'Блокнот удалён', 'Нотатник видалено'));
       bumpRevision();
     });
   };
 
-  const handleToggleTag = useCallback((tag: string) => {
-    setSelectedTag((prev) => (prev === tag ? '' : tag));
+  const createNote = useCallback(() => void handleCreateNote(), [handleCreateNote]);
+  const openNewNotebook = useCallback(() => setNewNotebookModal(true), []);
+  const openRenameNotebook = useCallback((name: string) => {
+    setRenameNotebookValue(name);
+    setRenameNotebookTarget(name);
   }, []);
 
-  const activityTrend = useMemo(
-    () =>
-      Array.from({ length: 7 }, (_, index) => {
-        const date = subDays(new Date(), 6 - index);
-        const day = format(date, 'yyyy-MM-dd');
-        return {
-          label: format(date, 'dd MMM', { locale: dfLocale }),
-          value: notes.filter((note) => format(new Date(note.created_at), 'yyyy-MM-dd') === day).length,
-        };
-      }),
-    [notes, dfLocale]
-  );
+  const handleSelectAll = useCallback(() => {
+    setShowTrash(false);
+    setFavoritesOnly(false);
+    setSelectedNotebook('');
+    setSelectedTag('');
+    setMobilePane('list');
+  }, []);
+
+  const handleSelectFavorites = useCallback(() => {
+    setShowTrash(false);
+    setFavoritesOnly(true);
+    setSelectedNotebook('');
+    setSelectedTag('');
+    setMobilePane('list');
+  }, []);
+
+  const handleSelectTrash = useCallback(() => {
+    setShowTrash(true);
+    setFavoritesOnly(false);
+    setSelectedNotebook('');
+    setSelectedTag('');
+    setMobilePane('list');
+  }, []);
+
+  const handleSelectNotebook = useCallback((nb: string) => {
+    setShowTrash(false);
+    setFavoritesOnly(false);
+    setSelectedNotebook((prev) => (prev === nb ? '' : nb));
+    setMobilePane('list');
+  }, []);
+
+  const handleToggleTag = useCallback((tag: string) => {
+    setShowTrash(false);
+    setSelectedTag((prev) => (prev === tag ? '' : tag));
+    setMobilePane('list');
+  }, []);
 
   return (
     <div className="flex flex-col gap-3">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-danger/40 p-3 text-sm text-danger flex items-center justify-between gap-3"
+          className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger flex items-center justify-between gap-3"
         >
           <span>{error}</span>
           <button
@@ -472,28 +521,70 @@ export const NotesBentoPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch page-fill">
+      {/* Mobile / Narrow (< 1024px) Pane Switcher */}
+      <div className="lg:hidden flex flex-wrap max-w-full items-center gap-1 p-1 rounded-2xl glass-bar border w-fit">
+        {(
+          [
+            ['folders', Folder, t('Notebooks', 'Блокноты', 'Нотатники')],
+            ['list', List, t('Notes', 'Список', 'Список')],
+            ['editor', FileText, t('Editor', 'Редактор', 'Редактор')],
+          ] as [MobilePane, typeof Folder, string][]
+        ).map(([pane, Icon, label]) => (
+          <button
+            key={pane}
+            type="button"
+            onClick={() => setMobilePane(pane)}
+            aria-pressed={mobilePane === pane}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+              mobilePane === pane ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* 3-Column Apple Notes Layout: Notebooks/Tags -> Notes List -> Markdown Editor */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch page-fill">
         <NotesSidebar
           notebooks={notebooks}
           allTags={allTags}
           totalNotesCount={notes.length}
+          favoritesCount={favoritesCount}
           trashCount={deletedNotes.length}
           showTrash={showTrash}
-          onToggleTrash={setShowTrash}
+          favoritesOnly={favoritesOnly}
           selectedNotebook={selectedNotebook}
-          onChangeNotebook={setSelectedNotebook}
           selectedTag={selectedTag}
+          onSelectAll={handleSelectAll}
+          onSelectFavorites={handleSelectFavorites}
+          onSelectTrash={handleSelectTrash}
+          onSelectNotebook={handleSelectNotebook}
           onToggleTag={handleToggleTag}
-          search={search}
-          onChangeSearch={setSearch}
-          activityTrend={activityTrend}
-          onCreateNote={(nb) => void handleCreateNote(nb)}
-          onOpenNewNotebookModal={() => setNewNotebookModal(true)}
-          onRenameNotebook={(name) => {
-            setRenameNotebookValue(name);
-            setRenameNotebookTarget(name);
-          }}
+          onOpenNewNotebookModal={openNewNotebook}
+          onRenameNotebook={openRenameNotebook}
           onDeleteNotebook={setDeleteNotebookTarget}
+          className={mobilePane === 'folders' ? 'flex' : 'hidden lg:flex'}
+        />
+
+        <NotesListPanel
+          heading={listHeading}
+          showTrash={showTrash}
+          notes={filteredSnippets}
+          trashNotes={filteredTrash}
+          totalNotesCount={notes.length}
+          activeNoteId={activeNote?.id ?? null}
+          search={search}
+          loading={loading}
+          busy={busy}
+          onChangeSearch={setSearch}
+          onCreateNote={createNote}
+          onSelectNote={handleSelectNote}
+          onDeleteNote={handleDeleteById}
+          onRestoreNote={handleRestoreNote}
+          onRequestHardDelete={setHardDeleteTarget}
+          className={mobilePane === 'list' ? 'flex' : 'hidden lg:flex'}
         />
 
         <NoteEditorPanel
@@ -506,135 +597,16 @@ export const NotesBentoPage: React.FC = () => {
           busy={busy}
           saving={saving}
           savedToast={savedToast}
+          onCreateNote={createNote}
           onEditDraft={editDraft}
           onChangeNotebook={handleChangeNoteNotebook}
           onSave={handleSave}
           onCopy={handleCopy}
           onToggleFavorite={handleToggleFavorite}
           onDelete={handleDeleteActive}
+          onBackToList={() => setMobilePane('list')}
+          className={mobilePane === 'editor' ? 'flex' : 'hidden lg:flex'}
         />
-
-        {/* RIGHT COLUMN — Full-height notes / trash list */}
-        <BentoCard className="md:col-span-2 lg:col-span-3 p-4 flex flex-col gap-3 min-h-0">
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <h3 className="text-sm font-medium text-ink truncate">
-              {showTrash ? t('Trash', 'Корзина', 'Кошик') : t('Notes', 'Заметки', 'Нотатки')}
-            </h3>
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-inset border border-line text-muted shrink-0 tabular-nums">
-              {showTrash
-                ? `${filteredTrash.length}`
-                : `${taggedCount}/${notes.length} ${t('tagged', 'с тег.', 'з тег.')}`}
-            </span>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto scroll-fade-y divide-y divide-line pr-0.5 pb-5">
-            {showTrash ? (
-              <>
-                {filteredTrash.length === 0 && (
-                  <p className="py-6 text-xs text-muted text-center">
-                    {t('Trash is empty.', 'Корзина пуста.', 'Кошик порожній.')}
-                  </p>
-                )}
-                {filteredTrash.map((item) => (
-                  <div key={item.id} className="px-2 py-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-ink truncate">{item.title}</span>
-                      <span className="text-[10px] text-muted shrink-0">
-                        {(item.deleted_at ?? item.updated_at).slice(5, 10)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted truncate">
-                      {item.content.replace(/\s+/g, ' ').slice(0, 60) ||
-                        t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
-                    </p>
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleRestoreNote(item.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent/15 text-accent-ink text-[10.5px] hover:bg-accent/25"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        {t('Restore', 'Восстановить', 'Відновити')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setHardDeleteTarget(item)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-danger text-[10.5px] hover:bg-danger/10"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        {t('Delete forever', 'Удалить навсегда', 'Видалити назавжди')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <>
-                {!loading && filteredSnippets.length === 0 && (
-                  <p className="py-6 text-xs text-muted text-center">
-                    {notes.length
-                      ? t(
-                          'No notes match these filters.',
-                          'Нет заметок по фильтру.',
-                          'Немає нотаток за фільтром.'
-                        )
-                      : t('No notes yet.', 'Заметок пока нет.', 'Нотаток ще немає.')}
-                  </p>
-                )}
-                {filteredSnippets.map((item) => {
-                  const isSelected = item.id === activeNote?.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className={`group flex items-center gap-1 rounded-xl transition-colors ${
-                        isSelected ? 'bg-inset' : 'hover:bg-inset/60'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectNote(item.id)}
-                        disabled={busy}
-                        className="flex-1 min-w-0 text-left px-2.5 py-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1 text-xs font-medium text-ink truncate">
-                            {item.is_favorite === 1 && (
-                              <Star className="w-3 h-3 text-warn shrink-0" fill="currentColor" />
-                            )}
-                            <span className="truncate">{item.title}</span>
-                          </span>
-                          <span className="text-[10px] text-muted shrink-0">
-                            {item.updated_at.slice(5, 10)}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-muted truncate mt-0.5">
-                          {item.content.replace(/\s+/g, ' ').slice(0, 56) ||
-                            t('Empty note', 'Пустая заметка', 'Порожня нотатка')}
-                        </p>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteById(item);
-                        }}
-                        aria-label={`${t('Delete note', 'Удалить заметку', 'Видалити нотатку')}: ${item.title}`}
-                        title={t('Delete note', 'Удалить заметку', 'Видалити нотатку')}
-                        className="mr-1.5 p-1.5 rounded-lg text-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-danger/10 hover:text-danger transition-all shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        </BentoCard>
       </div>
 
       {/* New Notebook Modal */}
@@ -648,7 +620,7 @@ export const NotesBentoPage: React.FC = () => {
           <input
             type="text"
             required
-            autoFocus
+            data-modal-autofocus
             value={newNotebookName}
             onChange={(e) => setNewNotebookName(e.target.value)}
             placeholder={t(
@@ -688,7 +660,7 @@ export const NotesBentoPage: React.FC = () => {
           <input
             type="text"
             required
-            autoFocus
+            data-modal-autofocus
             value={renameNotebookValue}
             onChange={(e) => setRenameNotebookValue(e.target.value)}
             className="w-full rounded-xl bg-inset border border-line px-3.5 py-2.5 text-sm text-ink outline-none focus:border-accent-ink/60"

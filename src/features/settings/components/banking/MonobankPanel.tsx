@@ -31,7 +31,7 @@ const MonobankAccountRow: React.FC<MonobankRowProps> = memo(
           type="checkbox"
           checked={selected}
           onChange={() => onToggle(account.externalId)}
-          className="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0"
+          className="w-4 h-4 rounded accent-accent-ink cursor-pointer shrink-0"
         />
         <div className="min-w-0">
           <div className="text-xs font-medium text-ink truncate">{account.name}</div>
@@ -65,7 +65,7 @@ const MonobankAccountRow: React.FC<MonobankRowProps> = memo(
 );
 MonobankAccountRow.displayName = 'MonobankAccountRow';
 
-export interface MonobankSharedController {
+interface MonobankSharedController {
   monoMeta: MonobankStoredMeta;
   monoBusy: boolean;
   cooldownSec: number;

@@ -1,23 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import {
-  ArrowUpRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Lock,
-  Plus,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Lock, Sparkles, Trash2 } from 'lucide-react';
 import { usePreferences } from '../../../app/LifeOSContext';
 import { getDateFnsLocale, getIntlLocale, tr } from '../../../app/i18n';
+import { CategoryPicker } from '../../../components/finance/CategoryPicker';
 import { SoftModal } from '../../../components/ui/SoftModal';
-import { SoftSelect } from '../../../components/ui/SoftSelect';
 import { AttachmentsSection } from '../../../components/attachments/AttachmentsSection';
 import { dbClient } from '../../../db/client';
-import { categoryRepository } from '../../../repositories/CategoryRepository';
 import { noteRepository } from '../../../repositories/NoteRepository';
 import { ruleRepository } from '../../../repositories/RuleRepository';
 import { transactionRepository } from '../../../repositories/TransactionRepository';
@@ -25,7 +14,7 @@ import { currencyService } from '../../../services/CurrencyService';
 import { Category, TransactionWithMeta } from '../../../types/finance';
 import { NoteItem } from '../../../types/notes';
 
-export interface UndoEntry {
+interface UndoEntry {
   label: string;
   restore: () => Promise<void>;
 }
@@ -43,8 +32,6 @@ interface TransactionDetailsSheetProps {
   onOpenInNotes: (tx: TransactionWithMeta) => void;
   onCategoryCreated: (cat: Category) => void;
 }
-
-const CATEGORY_COLORS = ['#7CBE8E', '#807CEC', '#E27C66', '#D6983C', '#38BDF8', '#F472B6', '#94A3B8'];
 
 function deriveKeyword(description: string): string {
   const cleaned = description.split(/[—–|]/)[0].replace(/\s+/g, ' ').trim();
@@ -96,12 +83,6 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
   const [applyToSimilar, setApplyToSimilar] = useState(true);
   const [similarIds, setSimilarIds] = useState<string[]>([]);
 
-  // Inline new category creator
-  const [showNewCat, setShowNewCat] = useState(false);
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatColor, setNewCatColor] = useState(CATEGORY_COLORS[0]);
-  const [creatingCat, setCreatingCat] = useState(false);
-
   // Feedback / save state
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,8 +102,6 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
     setRuleKeyword(deriveKeyword(tx.description ?? ''));
     setApplyToSimilar(true);
     setSimilarIds([]);
-    setShowNewCat(false);
-    setNewCatName('');
     setError(null);
     setCopiedId(false);
 
@@ -199,11 +178,6 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
     };
   }, [tx, isTransfer, createRule, categoryId, ruleKeyword]);
 
-  const matchingCategories = useMemo(
-    () => (tx && !isTransfer ? categories.filter((c) => c.type === tx.type) : []),
-    [categories, tx, isTransfer]
-  );
-
   const isDirty = useMemo(() => {
     if (!tx) return false;
     if (description.trim() !== (tx.description ?? '').trim()) return true;
@@ -226,34 +200,6 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
     createRule,
     ruleKeyword,
   ]);
-
-  const handleCreateInlineCategory = async () => {
-    if (!tx || isTransfer || creatingCat) return;
-    const trimmed = newCatName.trim();
-    if (!trimmed) return;
-    setCreatingCat(true);
-    setError(null);
-    try {
-      const created = await categoryRepository.create({
-        name: trimmed,
-        type: tx.type as 'income' | 'expense',
-        color: newCatColor,
-        icon: 'tag',
-      });
-      onCategoryCreated(created);
-      setCategoryId(created.id);
-      setNewCatName('');
-      setShowNewCat(false);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t('Could not create category.', 'Не удалось создать категорию.', 'Не вдалося створити категорію.')
-      );
-    } finally {
-      setCreatingCat(false);
-    }
-  };
 
   const handleSave = async () => {
     if (!tx || saving) return;
@@ -575,73 +521,16 @@ export const TransactionDetailsSheet: React.FC<TransactionDetailsSheetProps> = (
                 <span className="text-xs font-medium text-ink">
                   {t('Category', 'Категория', 'Категорія')}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowNewCat((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
-                >
-                  <Plus className="w-3 h-3" />
-                  {t('New category', 'Новая категория', 'Нова категорія')}
-                </button>
               </div>
 
-              <SoftSelect
+              <CategoryPicker
                 value={categoryId}
                 onChange={setCategoryId}
+                categories={categories}
+                type={tx.type as 'income' | 'expense'}
+                onCategoryCreated={onCategoryCreated}
                 ariaLabel={t('Category', 'Категория', 'Категорія')}
-                options={[
-                  { value: '', label: t('Uncategorized', 'Без категории', 'Без категорії') },
-                  ...matchingCategories.map((c) => ({
-                    value: c.id,
-                    label: c.name,
-                    dotColor: c.color,
-                  })),
-                ]}
               />
-
-              {showNewCat && (
-                <div className="bento-inner p-3 space-y-2.5">
-                  <input
-                    type="text"
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleCreateInlineCategory();
-                      }
-                    }}
-                    placeholder={t('Category name…', 'Название категории…', 'Назва категорії…')}
-                    className="w-full h-9 rounded-lg bg-card border border-line px-2.5 text-xs text-ink outline-none focus:border-accent-ink/60"
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {CATEGORY_COLORS.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          onClick={() => setNewCatColor(color)}
-                          aria-label={color}
-                          className={`w-5 h-5 rounded-full transition-transform ${
-                            newCatColor === color
-                              ? 'scale-110 ring-2 ring-ink/60 ring-offset-1 ring-offset-inset'
-                              : ''
-                          }`}
-                          style={{ backgroundColor: color }}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={creatingCat || !newCatName.trim()}
-                      onClick={() => void handleCreateInlineCategory()}
-                      className="px-3 py-1.5 rounded-lg bg-ink text-canvas text-[11px] font-semibold hover:opacity-90 disabled:opacity-40"
-                    >
-                      {t('Add', 'Добавить', 'Додати')}
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {categoryId && (description.trim().length >= 2 || tx.description.trim().length >= 2) && (
                 <div className="bento-inner p-3 space-y-2 text-xs">

@@ -5,7 +5,6 @@ const FX_STORAGE_KEY = 'lifeos_fx_rates_v1';
 const FX_TTL_MS = 6 * 60 * 60 * 1000;
 
 export const SUPPORTED_DISPLAY_CURRENCIES = ['UAH', 'USD', 'EUR'] as const;
-export type DisplayCurrency = (typeof SUPPORTED_DISPLAY_CURRENCIES)[number] | string;
 
 export interface FxRatesSnapshot {
   ratesToUah: Record<string, number>;

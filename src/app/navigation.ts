@@ -1,8 +1,8 @@
-export type NavSection = 'overview' | 'tasks' | 'banking' | 'notes' | 'analytics' | 'settings';
+export type NavSection = 'overview' | 'tasks' | 'calendar' | 'banking' | 'notes' | 'analytics' | 'settings';
 
 export type Locale = 'en' | 'ru' | 'uk';
 
-export interface NavItem {
+interface NavItem {
   id: NavSection;
   labelEn: string;
   labelRu: string;
@@ -35,6 +35,16 @@ export const NAV_ITEMS: NavItem[] = [
     shortcut: '2',
   },
   {
+    id: 'calendar',
+    labelEn: 'Calendar',
+    labelRu: 'Календарь',
+    labelUk: 'Календар',
+    breadcrumbEn: 'Calendar',
+    breadcrumbRu: 'Календарь',
+    breadcrumbUk: 'Календар',
+    shortcut: '3',
+  },
+  {
     id: 'banking',
     labelEn: 'Banking',
     labelRu: 'Финансы',
@@ -42,7 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
     breadcrumbEn: 'Finances',
     breadcrumbRu: 'Финансы',
     breadcrumbUk: 'Фінанси',
-    shortcut: '3',
+    shortcut: '4',
   },
   {
     id: 'notes',
@@ -52,7 +62,7 @@ export const NAV_ITEMS: NavItem[] = [
     breadcrumbEn: 'Notes',
     breadcrumbRu: 'Заметки',
     breadcrumbUk: 'Нотатки',
-    shortcut: '4',
+    shortcut: '5',
   },
   {
     id: 'analytics',
@@ -62,7 +72,7 @@ export const NAV_ITEMS: NavItem[] = [
     breadcrumbEn: 'Analytics',
     breadcrumbRu: 'Аналитика',
     breadcrumbUk: 'Аналітика',
-    shortcut: '5',
+    shortcut: '6',
   },
   {
     id: 'settings',
@@ -72,6 +82,6 @@ export const NAV_ITEMS: NavItem[] = [
     breadcrumbEn: 'Settings',
     breadcrumbRu: 'Настройки',
     breadcrumbUk: 'Налаштування',
-    shortcut: '6',
+    shortcut: '7',
   },
 ];

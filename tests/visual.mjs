@@ -43,7 +43,7 @@ export function compare(label, buffer, output, failures) {
   }
 }
 
-function luminance(rgb) {
+export function luminance(rgb) {
   return rgb.reduce((sum, value, i) => {
     const v = value / 255;
     return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -52,17 +52,28 @@ function luminance(rgb) {
 
 // Sample painted backgrounds, including glass surfaces over the scene.
 export async function contrast(page, label, failures) {
-  const selector = 'main h1, main h2, .sky-intro p, .sky-dashboard button span.text-muted';
+  const selector =
+    '.sky-content h1, main h2, main h3, .sky-content p.text-muted, main button span.text-muted, nav button span.relative';
   const samples = await page.locator(selector).evaluateAll((nodes) =>
     nodes.flatMap((node) => {
       const { x, y, width, height } = node.getBoundingClientRect();
       const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+        return [];
+      }
       const size = parseFloat(style.fontSize);
       const minimum = size >= 24 || (size >= 18.67 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
-      const [r, g, b, a = 1] = style.color.match(/[\d.]+/g).map(Number);
+      const parts = style.color.match(/[\d.]+/g);
+      if (!parts || parts.length < 3) return [];
+      const [r, g, b, a = 1] = parts.map(Number);
       const cy = Math.floor(y + height / 2);
-      if (!width || cy < 0 || cy >= innerHeight) return [];
-      return [{ text: node.innerText, rgb: [r, g, b], a, minimum, cy, cx: Math.floor(x + width / 2) }];
+      const cx = Math.floor(x + Math.min(width / 2, 24));
+      if (!width || !height || cy < 0 || cy >= innerHeight || cx < 0 || cx >= innerWidth) return [];
+      const hit = document.elementFromPoint(cx, cy);
+      if (hit && !node.contains(hit) && !hit.contains(node)) return [];
+      const text = (node.innerText || '').trim();
+      if (!text) return [];
+      return [{ text, rgb: [r, g, b], a, minimum, cy, cx }];
     })
   );
   if (samples.length < 2) failures.push(label + ' insufficient visible headings');
@@ -70,16 +81,38 @@ export async function contrast(page, label, failures) {
     await page.screenshot({
       animations: 'disabled',
       scale: 'css',
-      style: selector + ' {visibility:hidden!important}',
+      style: selector + ' {-webkit-text-fill-color:transparent!important}',
     })
   );
   for (const { text, rgb, a, minimum, cx, cy } of samples) {
+    if (cx < 0 || cx >= bg.width || cy < 0 || cy >= bg.height) continue;
     const i = 4 * (cy * bg.width + cx);
     const pixels = Array.from(bg.data.subarray(i, i + 3));
     const back = luminance(pixels);
     const front = luminance(rgb.map((v, c) => v * a + pixels[c] * (1 - a)));
     const ratio = (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05);
-    if (ratio < minimum)
-      failures.push(label + ' ' + text + ' contrast ' + ratio.toFixed(2) + ' below ' + minimum);
+    if (ratio < minimum) {
+      failures.push(label + ' "' + text + '" contrast ' + ratio.toFixed(2) + ' below ' + minimum);
+    }
   }
+}
+
+// Relative edge sharpness indicator (ΣΔ² / ΣΔ over green-channel deltas > 5); higher is sharper.
+export function sharpness(buffer) {
+  const { width, height, data } = PNG.sync.read(buffer);
+  let sum = 0;
+  let square = 0;
+  for (let y = 1; y < height; y++) {
+    for (let x = 1; x < width; x++) {
+      const i = 4 * (width * y + x);
+      for (const offset of [4, 4 * width]) {
+        const delta = Math.abs(data[i + 1] - data[i + 1 - offset]);
+        if (delta > 5) {
+          sum += delta;
+          square += delta * delta;
+        }
+      }
+    }
+  }
+  return sum ? Math.round((square / sum) * 10) / 10 : 0;
 }

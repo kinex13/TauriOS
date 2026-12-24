@@ -9,6 +9,7 @@ import { MessengerChannel, MessengerMessage } from '../../../services/messaging/
 
 interface NotificationsCardProps {
   busy: boolean;
+  className?: string;
   onCreateTaskFromMessage: (msg: MessengerMessage) => void;
 }
 
@@ -43,7 +44,7 @@ const CHANNEL_META: Record<
 };
 
 export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
-  ({ busy, onCreateTaskFromMessage }) => {
+  ({ busy, className = 'lg:col-span-5', onCreateTaskFromMessage }) => {
     const locale = useUIStore((s) => s.locale);
     const messengersState = useMessengerStore((s) => s.messengersState);
     const messengersSyncing = useUIStore((s) => s.messengersSyncing);
@@ -70,13 +71,13 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
     );
 
     return (
-      <BentoCard className="col-span-2 md:col-span-3 xl:col-span-4 p-5 flex flex-col gap-3">
+      <BentoCard tone="analytics" className={`${className} p-4 md:p-5 flex flex-col gap-3 min-h-0`}>
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2">
-              <span>{t('Notifications', 'Уведомления', 'Сповіщення')}</span>
+              <span>{t('Inbox', 'Входящие', 'Вхідні')}</span>
               {unreadMessagesCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-accent/25 text-accent-ink text-[11px] font-medium tabular">
+                <span className="px-2 py-0.5 rounded-full bento-tone-badge text-[11px] font-medium tabular-nums">
                   {unreadMessagesCount}
                 </span>
               )}
@@ -101,7 +102,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                 onClick={openSyncSettings}
                 title={t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
                 aria-label={t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
-                className="w-8 h-8 rounded-full bento-inner flex items-center justify-center text-muted hover:text-ink transition-colors"
+                className="w-8 h-8 rounded-xl bento-inner flex items-center justify-center text-muted hover:text-ink transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
               </button>
@@ -109,7 +110,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
           }
         />
 
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
+        <div className="flex max-[359px]:flex-wrap items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
           {(['all', 'telegram', 'whatsapp', 'signal', 'gmail'] as const).map((ch) => {
             const active = msgFilter === ch;
             const hasUnread =
@@ -121,7 +122,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                 key={ch}
                 type="button"
                 onClick={() => setMsgFilter(ch)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-colors shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border transition-colors shrink-0 ${
                   active
                     ? 'bg-ink text-canvas border-ink font-medium'
                     : 'bg-inset/70 border-line/70 text-muted hover:text-ink'
@@ -147,7 +148,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
         </div>
 
         {visibleMessages.length === 0 ? (
-          <div className="bento-inner p-4 flex-1 flex flex-col items-center justify-center text-center gap-2.5 min-h-[156px]">
+          <div className="bento-inner p-4 flex-1 flex flex-col items-center justify-center text-center gap-2.5 min-h-[144px]">
             <p className="text-xs text-muted max-w-[260px] leading-relaxed">
               {enabledChannelsCount === 0
                 ? t(
@@ -161,28 +162,23 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                     'Повідомлень у цьому фільтрі ще немає.'
                   )}
             </p>
-            {enabledChannelsCount === 0 ? (
-              <button
-                type="button"
-                onClick={openSyncSettings}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ink text-canvas text-xs font-medium hover:opacity-90"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={openSyncSettings}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-line text-xs font-medium text-ink hover:border-accent/60"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {t('Sync settings', 'Настройки синхронизации', 'Налаштування синхронізації')}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={openSyncSettings}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                enabledChannelsCount === 0
+                  ? 'bg-ink text-canvas hover:opacity-90'
+                  : 'bg-card border border-line text-ink hover:border-accent/60'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {enabledChannelsCount === 0
+                ? t('Configure Sync', 'Настроить синхронизацию', 'Налаштувати синхронізацію')
+                : t('Sync settings', 'Настройки синхронизации', 'Налаштування синхронізації')}
+            </button>
           </div>
         ) : (
-          <div className="divide-y divide-line max-h-[250px] overflow-y-auto pr-0.5 flex-1">
+          <div className="divide-y divide-line max-h-[248px] overflow-y-auto pr-0.5 flex-1">
             {visibleMessages.map((msg) => {
               const meta = CHANNEL_META[msg.channel];
               const dt = new Date(msg.receivedAt);
@@ -195,10 +191,10 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                 <div
                   key={msg.id}
                   onClick={() => !msg.read && markMessageRead(msg.id)}
-                  className="group bento-row -mx-2 px-2 py-2.5 flex items-start gap-2.5 cursor-pointer"
+                  className="bento-row px-2 py-2.5 flex items-start gap-2.5 cursor-pointer"
                 >
                   <span
-                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+                    className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
                     style={{ backgroundColor: meta.bg, color: meta.color }}
                     title={meta.label}
                   >
@@ -215,7 +211,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                           {msg.sender}
                         </span>
                       </span>
-                      <span className="text-[10.5px] text-faint tabular shrink-0">{timeStr}</span>
+                      <span className="text-[10.5px] text-faint tabular-nums shrink-0">{timeStr}</span>
                     </div>
                     {msg.subject && (
                       <div className="text-[11.5px] font-medium text-ink truncate">{msg.subject}</div>
@@ -223,7 +219,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                     <p className="text-[12px] text-muted line-clamp-2 leading-snug">{msg.text}</p>
                   </div>
 
-                  <div className="flex flex-col gap-1 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                  <div className="flex flex-col gap-1 shrink-0">
                     <button
                       type="button"
                       disabled={busy}
@@ -241,7 +237,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                         'Создать задачу на сегодня',
                         'Створити завдання на сьогодні'
                       )}
-                      className="p-1 rounded-md text-muted hover:text-accent-ink hover:bg-inset"
+                      className="p-1 rounded-lg text-muted hover:text-accent-ink hover:bg-inset transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -253,7 +249,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = memo(
                       }}
                       title={t('Dismiss notification', 'Скрыть уведомление', 'Приховати сповіщення')}
                       aria-label={t('Dismiss notification', 'Скрыть уведомление', 'Приховати сповіщення')}
-                      className="p-1 rounded-md text-muted hover:text-danger hover:bg-inset"
+                      className="p-1 rounded-lg text-muted hover:text-danger hover:bg-inset transition-colors"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

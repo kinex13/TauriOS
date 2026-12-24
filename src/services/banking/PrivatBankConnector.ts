@@ -84,7 +84,7 @@ function parsePrivatDateTime(dateTimeStr?: string, dateOnlyStr?: string, timeOnl
   return new Date().toISOString();
 }
 
-export class PrivatBankConnector implements BankConnector {
+class PrivatBankConnector implements BankConnector {
   readonly providerId = 'privatbank';
   readonly displayName = 'PrivatBank Personal API';
   readonly supportsRealtimeWebhooks = false;

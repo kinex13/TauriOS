@@ -2,7 +2,7 @@ import { dbClient } from '../db/client';
 import { BaseEntity, nowUtcIso } from '../types/common';
 import { BaseRepository } from './BaseRepository';
 
-export interface AppSetting extends BaseEntity {
+interface AppSetting extends BaseEntity {
   setting_key: string;
   setting_value: string;
 }

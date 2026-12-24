@@ -14,8 +14,14 @@ import { NavSection } from './navigation';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 import { useFinanceStore, useUIStore } from '../stores';
 
+import { installCardMotion } from '../components/bento/cardMotion';
+import '../styles/controls.css';
+
 const TasksBentoPage = lazy(() =>
   import('../features/journal/TasksBentoPage').then((m) => ({ default: m.TasksBentoPage }))
+);
+const CalendarPage = lazy(() =>
+  import('../features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage }))
 );
 const BankingBentoPage = lazy(() =>
   import('../features/finance/BankingBentoPage').then((m) => ({ default: m.BankingBentoPage }))
@@ -32,7 +38,7 @@ const SettingsPage = lazy(() =>
 
 let initialization: Promise<void> | undefined;
 const initializeData = () =>
-  (initialization ??= seedService.ensureInitialData().catch((error) => {
+  (initialization ??= seedService.ensureInitialData(loadStoredLocale()).catch((error) => {
     initialization = undefined;
     throw error;
   }));
@@ -83,6 +89,9 @@ const GlobalHotkeyListener: React.FC = () => {
       } else if (matchesCombo(e, b.nav_tasks)) {
         e.preventDefault();
         navigate('tasks');
+      } else if (matchesCombo(e, b.nav_calendar)) {
+        e.preventDefault();
+        navigate('calendar');
       } else if (matchesCombo(e, b.nav_banking)) {
         e.preventDefault();
         navigate('banking');
@@ -109,11 +118,10 @@ const GlobalHotkeyListener: React.FC = () => {
         }, 120);
       } else if (matchesCombo(e, b.new_note)) {
         e.preventDefault();
-        navigate('notes');
+        useUIStore.getState().openNewNote();
       } else if (matchesCombo(e, b.open_calendar)) {
         e.preventDefault();
-        navigate('tasks');
-        window.dispatchEvent(new CustomEvent('tauri-os:open-calendar'));
+        navigate('calendar');
       } else if (matchesCombo(e, b.sync_banks)) {
         e.preventDefault();
         void (async () => {
@@ -134,10 +142,19 @@ const GlobalHotkeyListener: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [hotkeys, isRecordingHotkey, navigate, toggleTheme, openQuickExpense]);
 
+  useEffect(() => {
+    const onOpenCalendar = () => {
+      navigate('calendar');
+    };
+    window.addEventListener('tauri-os:open-calendar', onOpenCalendar);
+    return () => window.removeEventListener('tauri-os:open-calendar', onOpenCalendar);
+  }, [navigate]);
+
   return null;
 };
 
 export const App: React.FC = () => {
+  useEffect(installCardMotion, []);
   const [section, setSection] = useState<NavSection>('overview');
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     try {
@@ -307,6 +324,7 @@ export const App: React.FC = () => {
                 >
                   {section === 'overview' && <OverviewBentoPage />}
                   {section === 'tasks' && <TasksBentoPage />}
+                  {section === 'calendar' && <CalendarPage />}
                   {section === 'banking' && <BankingBentoPage />}
                   {section === 'notes' && <NotesBentoPage />}
                   {section === 'analytics' && <AnalyticsPage />}

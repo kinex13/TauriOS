@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown, Clock } from 'lucide-react';
 
-export interface SelectOption<T extends string = string> {
+interface SelectOption<T extends string = string> {
   value: T;
   label: string;
   hint?: string;
@@ -32,6 +32,20 @@ interface MenuPos {
   width: number;
   maxHeight: number;
   openUp: boolean;
+}
+
+function findNextEnabledIndex<T extends string>(
+  options: SelectOption<T>[],
+  start: number,
+  direction: 1 | -1
+): number {
+  const len = options.length;
+  if (len === 0) return 0;
+  for (let step = 0; step < len; step++) {
+    const idx = (start + direction * step + len) % len;
+    if (!options[idx]?.disabled) return idx;
+  }
+  return start;
 }
 
 export function SoftSelect<T extends string = string>({
@@ -82,9 +96,11 @@ export function SoftSelect<T extends string = string>({
     const nextPos = computeMenuPos();
     if (nextPos) setPos(nextPos);
     kbNavRef.current = false;
-    setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
+    const initialIdx =
+      selectedIdx >= 0 && !options[selectedIdx]?.disabled ? selectedIdx : findNextEnabledIndex(options, 0, 1);
+    setActiveIndex(initialIdx);
     setOpen(true);
-  }, [computeMenuPos, disabled, options.length, selectedIdx]);
+  }, [computeMenuPos, disabled, options, selectedIdx]);
 
   useEffect(() => {
     if (!open) return;
@@ -160,19 +176,19 @@ export function SoftSelect<T extends string = string>({
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       kbNavRef.current = true;
-      setActiveIndex((i) => (i + 1) % options.length);
+      setActiveIndex((i) => findNextEnabledIndex(options, (i + 1) % options.length, 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       kbNavRef.current = true;
-      setActiveIndex((i) => (i - 1 + options.length) % options.length);
+      setActiveIndex((i) => findNextEnabledIndex(options, (i - 1 + options.length) % options.length, -1));
     } else if (e.key === 'Home') {
       e.preventDefault();
       kbNavRef.current = true;
-      setActiveIndex(0);
+      setActiveIndex(findNextEnabledIndex(options, 0, 1));
     } else if (e.key === 'End') {
       e.preventDefault();
       kbNavRef.current = true;
-      setActiveIndex(options.length - 1);
+      setActiveIndex(findNextEnabledIndex(options, options.length - 1, -1));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       commit(activeIndex);
@@ -183,14 +199,15 @@ export function SoftSelect<T extends string = string>({
 
   const variantClasses =
     variant === 'pill'
-      ? 'h-8 px-3 rounded-[10px] bg-inset border border-line/80 text-[12px] text-muted hover:text-ink hover:border-line'
+      ? 'h-8 px-3 rounded-control text-[12px] font-medium text-muted hover:text-ink'
       : variant === 'compact'
-        ? 'h-7 px-2.5 rounded-lg bg-card border border-line text-[11.5px] text-ink hover:border-accent-ink/50'
-        : 'h-10 px-3 rounded-xl bg-inset border border-line text-xs text-ink hover:border-accent-ink/50';
+        ? 'h-7 px-2.5 rounded-control text-[12px] font-medium text-ink'
+        : 'h-10 px-3 rounded-control text-[13px] font-normal text-ink';
 
   return (
     <>
       <button
+        data-soft-select=""
         ref={triggerRef}
         type="button"
         disabled={disabled}
@@ -198,11 +215,12 @@ export function SoftSelect<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-activedescendant={open ? `${listId}-opt-${activeIndex}` : undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onKeyDown}
         className={`inline-flex items-center justify-between gap-2 text-left transition-colors select-none ${
           shouldFill ? 'w-full' : ''
-        } ${open ? 'border-accent-ink/60 text-ink' : ''} ${variantClasses} ${className}`}
+        } ${open ? 'border-focus/65 text-ink' : ''} ${variantClasses} ${className}`}
       >
         <span className="inline-flex items-center gap-2 min-w-0 truncate">
           {leadingIcon && <span className="shrink-0 text-muted">{leadingIcon}</span>}
@@ -214,7 +232,7 @@ export function SoftSelect<T extends string = string>({
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 text-muted transition-transform duration-200 ${
+          className={`w-3.5 h-3.5 shrink-0 text-muted transition-transform duration-150 ${
             open ? 'rotate-180 text-ink' : ''
           }`}
           strokeWidth={1.75}
@@ -230,10 +248,10 @@ export function SoftSelect<T extends string = string>({
                 id={listId}
                 role="listbox"
                 aria-label={ariaLabel}
-                initial={{ opacity: 0, scale: 0.96, y: pos.openUp ? 6 : -6 }}
+                initial={{ opacity: 0, scale: 0.97, y: pos.openUp ? 4 : -4 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97, y: pos.openUp ? 4 : -4 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, scale: 0.98, y: pos.openUp ? 3 : -3 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 style={{
                   position: 'fixed',
                   top: pos.top,
@@ -244,7 +262,7 @@ export function SoftSelect<T extends string = string>({
                   transformOrigin: pos.openUp ? 'bottom center' : 'top center',
                   willChange: 'transform, opacity',
                 }}
-                className="z-[120] overflow-y-auto rounded-2xl glass-popover border border-line shadow-pop p-1.5"
+                className="z-[120] overflow-y-auto rounded-[16px] glass-popover border p-1.5"
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;
@@ -252,19 +270,25 @@ export function SoftSelect<T extends string = string>({
                   return (
                     <button
                       key={`${opt.value}-${idx}`}
+                      id={`${listId}-opt-${idx}`}
                       type="button"
                       role="option"
                       data-opt-idx={idx}
                       disabled={opt.disabled}
                       aria-selected={isSelected}
                       onMouseEnter={() => {
+                        if (opt.disabled) return;
                         kbNavRef.current = false;
                         setActiveIndex(idx);
                       }}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => commit(idx)}
-                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12.5px] transition-colors ${
-                        isActive ? 'bg-inset text-ink' : isSelected ? 'text-ink font-medium' : 'text-ink/85'
+                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-control text-left text-[13px] transition-colors ${
+                        isActive
+                          ? 'bg-surface-elevated text-ink'
+                          : isSelected
+                            ? 'text-ink font-medium'
+                            : 'text-ink/85'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
@@ -277,9 +301,7 @@ export function SoftSelect<T extends string = string>({
                         <span className="truncate">{opt.label}</span>
                         {opt.hint && <span className="text-[11px] text-muted truncate">{opt.hint}</span>}
                       </span>
-                      {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-accent-ink shrink-0" strokeWidth={2.4} />
-                      )}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-focus shrink-0" strokeWidth={2.4} />}
                     </button>
                   );
                 })}
@@ -343,7 +365,7 @@ export const SoftTimeSelect: React.FC<SoftTimeSelectProps> = ({
       disabled={disabled}
       leadingIcon={<Clock className="w-3.5 h-3.5" />}
       menuMinWidth={136}
-      className={className}
+      className={`tabular ${className}`}
       options={options}
     />
   );

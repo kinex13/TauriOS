@@ -42,24 +42,28 @@ const RuleRow: React.FC<RuleRowProps> = memo(
     return (
       <div
         className={`bento-row px-2.5 py-2.5 flex items-center justify-between text-xs gap-2 ${
-          isActive ? '' : 'opacity-55'
+          isActive ? '' : 'opacity-60'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="font-mono text-ink truncate">&ldquo;{rule.keyword}&rdquo;</span>
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <span className="font-mono font-medium text-ink truncate max-w-[180px]">
+            &ldquo;{rule.keyword}&rdquo;
+          </span>
           {rule.match_type !== 'contains' && (
-            <span className="px-1.5 py-0.5 rounded bg-inset border border-line/70 text-[10px] text-muted shrink-0">
+            <span className="px-1.5 py-0.5 rounded-md bg-inset border border-line/70 text-[10px] text-muted shrink-0">
               {rule.match_type}
             </span>
           )}
-          <span className="text-faint shrink-0">→</span>
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0">
+          <span className="text-muted shrink-0" aria-hidden="true">
+            →
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-inset border border-line/70 min-w-0 max-w-[180px]">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: categoryColor }} />
             <span className="truncate text-ink">{categoryName}</span>
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             role="switch"
@@ -82,7 +86,7 @@ const RuleRow: React.FC<RuleRowProps> = memo(
             disabled={disabled}
             aria-label={`${editLabel} ${rule.keyword}`}
             onClick={() => onEdit(rule)}
-            className="p-1 text-muted hover:text-ink transition-colors"
+            className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-inset transition-colors"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -91,7 +95,7 @@ const RuleRow: React.FC<RuleRowProps> = memo(
             disabled={disabled}
             aria-label={`${deleteLabel} ${rule.keyword}`}
             onClick={() => onDelete(rule)}
-            className="p-1 text-muted hover:text-danger transition-colors"
+            className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -289,15 +293,15 @@ export const RulesSettings: React.FC<RulesSettingsProps> = ({
 
   return (
     <>
-      <BentoCard className="lg:col-span-6 p-5 flex flex-col gap-3.5">
-        <div className="flex items-center justify-between gap-2">
+      <BentoCard tone="settings" className="lg:col-span-6 p-5 flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-ink">
-            <Sparkles className="w-4 h-4 text-warn" />
+            <Sparkles className="w-4 h-4 text-warn shrink-0" />
             <h2>
               {t('Auto-Categorization Rules', 'Правила автокатегоризации', 'Правила автокатегоризації')}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               disabled={disabled || applyingRules || rules.length === 0}

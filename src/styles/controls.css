@@ -1,0 +1,154 @@
+/* Form Controls, Focus Rings, and Interactive Chrome (zero-specificity :where defaults) */
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file'],
+    [type='hidden'],
+    [type='submit'],
+    [type='button'],
+    .search-shell input
+  ),
+  textarea,
+  select,
+  [data-soft-select],
+  [contenteditable]:not([contenteditable='false'])
+) {
+  background-color: var(--soft-glass-field);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--soft-glass-border);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file'],
+    [type='hidden'],
+    [type='submit'],
+    [type='button'],
+    .search-shell input
+  ),
+  textarea,
+  select,
+  [data-soft-select],
+  [contenteditable]:not([contenteditable='false'])
+):hover:not(:disabled):not([aria-disabled='true']) {
+  background-color: var(--soft-glass-field-hover);
+  border-color: var(--soft-glass-border-hover);
+}
+
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file'],
+    [type='hidden'],
+    [type='submit'],
+    [type='button'],
+    .search-shell input
+  ),
+  textarea,
+  select,
+  [data-soft-select],
+  [contenteditable]:not([contenteditable='false'])
+):focus-visible,
+[data-soft-select][aria-expanded='true'] {
+  outline: 2px solid rgb(var(--focus) / 0.85);
+  outline-offset: 1px;
+  border-color: rgb(var(--focus) / 0.65);
+}
+
+:where(
+  input:not([type='checkbox'], [type='radio'], [type='range'], .search-shell input),
+  textarea,
+  select,
+  [data-soft-select]
+):is(:user-invalid, [aria-invalid='true']) {
+  outline: 2px solid rgb(var(--danger) / 0.85);
+  outline-offset: 1px;
+  border-color: rgb(var(--danger) / 0.7);
+}
+
+:where(input, textarea, select, [data-soft-select]):is(:disabled, [aria-disabled='true']) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Pill radius (999px) strictly for search pill and segmented controls */
+label.search-shell {
+  background-color: var(--soft-glass-field);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--soft-glass-border);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+label.search-shell:hover {
+  background-color: var(--soft-glass-field-hover);
+  border-color: var(--soft-glass-border-hover);
+}
+
+label.search-shell:focus-within {
+  border-color: rgb(var(--focus) / 0.75);
+  box-shadow: 0 0 0 2px rgb(var(--focus) / 0.24);
+}
+
+label.search-shell input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  text-overflow: ellipsis;
+}
+
+label.search-shell input:focus,
+label.search-shell input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Rail brand button */
+button.rail-logo {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  overflow: visible;
+}
+
+button.rail-logo:focus-visible {
+  outline: 2px solid rgb(var(--focus));
+  outline-offset: 4px;
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body[data-mouse] button.rail-logo {
+    transition: scale 180ms ease-out;
+  }
+
+  body[data-mouse] button.rail-logo:hover,
+  button.rail-logo:focus-visible {
+    scale: 1.06;
+  }
+
+  body[data-mouse]
+    button:enabled:not(.bento-card, .rail-logo, [data-soft-select], [draggable='true'], [aria-disabled='true']) {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
+  }
+}

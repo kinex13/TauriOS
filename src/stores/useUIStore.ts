@@ -12,16 +12,12 @@ import { Locale, NavSection } from '../app/navigation';
 import { dbClient, isTauriRuntime } from '../db/client';
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { currencyService, FxRatesSnapshot } from '../services/CurrencyService';
-import {
-  MessengerChannel,
-  MessengerSyncState,
-  messengerSyncService,
-} from '../services/messaging/MessengerSyncService';
+import { MessengerChannel, messengerSyncService } from '../services/messaging/MessengerSyncService';
 import type { GlobalSyncStatus } from './useFinanceStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type PendingIntent =
-  'add-expense' | 'open-monobank-settings' | 'open-banks-settings' | 'open-sync-settings' | null;
+  'add-expense' | 'new-note' | 'open-monobank-settings' | 'open-banks-settings' | 'open-sync-settings' | null;
 
 const DISPLAY_CURRENCY_KEY = 'lifeos_display_currency';
 
@@ -44,9 +40,9 @@ function loadInitialCurrency(): string {
 
 let messengerSyncLock = false;
 
-export type ToastTone = 'info' | 'success' | 'error';
+type ToastTone = 'info' | 'success' | 'error';
 
-export interface ToastItem {
+interface ToastItem {
   id: string;
   message: string;
   tone: ToastTone;
@@ -54,7 +50,7 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-export interface UIStoreState {
+interface UIStoreState {
   section: NavSection;
   _onNavigate: ((section: NavSection) => void) | null;
   navigate: (section: NavSection) => void;
@@ -113,6 +109,7 @@ export interface UIStoreState {
   pendingIntent: PendingIntent;
   consumeIntent: () => void;
   openQuickExpense: () => void;
+  openNewNote: () => void;
   openMonobankSettings: () => void;
   openBanksSettings: () => void;
   openSyncSettings: () => void;
@@ -281,6 +278,10 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
   openQuickExpense: () => {
     set({ pendingIntent: 'add-expense' });
     get().navigate('banking');
+  },
+  openNewNote: () => {
+    set({ pendingIntent: 'new-note' });
+    get().navigate('notes');
   },
   openMonobankSettings: () => {
     set({ pendingIntent: 'open-banks-settings' });

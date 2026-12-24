@@ -96,7 +96,7 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
 
   return (
     <>
-      <BentoCard accent="emerald" className="p-4 space-y-2.5">
+      <BentoCard tone="settings" className="p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium text-accent-ink">
             <Database className="w-4 h-4" />
@@ -123,7 +123,7 @@ export const BackupSettings: React.FC<BackupSettingsProps> = ({
             </p>
           </details>
         )}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+        <div className="grid grid-cols-2 max-[320px]:grid-cols-1 sm:grid-cols-4 gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => void handleBackupDb()}

@@ -45,7 +45,7 @@ export interface ImportBatch extends BaseEntity {
   skipped_duplicates: number;
 }
 
-export type TransactionSource = 'manual' | 'monobank' | 'privatbank' | 'import';
+type TransactionSource = 'manual' | 'monobank' | 'privatbank' | 'import';
 export type CategorySource = 'manual' | 'rule' | 'mcc';
 
 export interface Transaction extends BaseEntity {

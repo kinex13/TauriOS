@@ -52,7 +52,7 @@ export const TaskComposerDialog: React.FC<TaskComposerDialogProps> = ({ open, lo
     <SoftModal open={open} onClose={onClose} title={t('Create New Task', 'Новая задача', 'Нове завдання')}>
       <form onSubmit={submit} className="space-y-4">
         <input
-          autoFocus
+          data-modal-autofocus
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t('What needs to be done?', 'Что нужно сделать?', 'Що потрібно зробити?')}
