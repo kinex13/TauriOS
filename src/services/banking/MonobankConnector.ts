@@ -42,7 +42,7 @@ interface RawMonobankStatementItem {
   comment?: string;
 }
 
-export function iso4217ToCurrency(code: number): string {
+function iso4217ToCurrency(code: number): string {
   switch (code) {
     case 980:
       return 'UAH';
@@ -59,7 +59,7 @@ export function iso4217ToCurrency(code: number): string {
   }
 }
 
-export function formatCardName(acc: RawMonobankAccount): string {
+function formatCardName(acc: RawMonobankAccount): string {
   const typeLabel: Record<string, string> = {
     black: 'Monobank Black',
     white: 'Monobank White',
@@ -83,7 +83,7 @@ async function monobankGet<T>(path: string, token?: string): Promise<T> {
   return JSON.parse(raw) as T;
 }
 
-export class MonobankConnector implements BankConnector {
+class MonobankConnector implements BankConnector {
   readonly providerId = 'monobank';
   readonly displayName = 'Monobank Personal API';
   readonly supportsRealtimeWebhooks = true;

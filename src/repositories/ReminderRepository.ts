@@ -2,7 +2,7 @@ import { dbClient } from '../db/client';
 import { Reminder, ReminderOffsetUnit } from '../types/tasks';
 import { BaseRepository } from './BaseRepository';
 
-export function computeTriggerAtUtc(
+function computeTriggerAtUtc(
   scheduledDate: string,
   scheduledTime: string | null,
   offsetValue: number,

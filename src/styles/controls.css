@@ -120,11 +120,6 @@ label.search-shell input:focus-visible {
   box-shadow: none;
 }
 
-.segmented-control,
-[data-segmented-control] {
-  border-radius: var(--radius-pill);
-}
-
 /* Rail brand button */
 button.rail-logo {
   background: transparent;

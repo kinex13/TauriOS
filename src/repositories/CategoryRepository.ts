@@ -3,7 +3,7 @@ import { nowUtcIso } from '../types/common';
 import { Category, CategoryType } from '../types/finance';
 import { BaseRepository } from './BaseRepository';
 
-export interface CreateCategoryInput {
+interface CreateCategoryInput {
   name: string;
   type: CategoryType;
   icon?: string;

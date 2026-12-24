@@ -23,26 +23,6 @@ export const SYNCABLE_TABLES = [
 
 export type SyncableTable = (typeof SYNCABLE_TABLES)[number];
 
-class SyncQueueService {
-  async getPendingSummary(): Promise<{ totalPending: number; byTable: Record<string, number> }> {
-    const byTable: Record<string, number> = {};
-    let totalPending = 0;
-
-    for (const table of SYNCABLE_TABLES) {
-      const rows = await dbClient.select<{ cnt: number }>(
-        `SELECT COUNT(*) AS cnt FROM ${table} WHERE sync_status = 'pending'`
-      );
-      const cnt = rows[0]?.cnt ?? 0;
-      byTable[table] = cnt;
-      totalPending += cnt;
-    }
-
-    return { totalPending, byTable };
-  }
-}
-
-export const syncQueueService = new SyncQueueService();
-
 export function parseIsoTime(value: unknown): number {
   if (typeof value !== 'string' || !value) return 0;
   const parsed = Date.parse(value);

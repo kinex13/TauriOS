@@ -14,7 +14,7 @@ import { currencyService } from '../../../services/CurrencyService';
 import { Category, TransactionWithMeta } from '../../../types/finance';
 import { NoteItem } from '../../../types/notes';
 
-export interface UndoEntry {
+interface UndoEntry {
   label: string;
   restore: () => Promise<void>;
 }

@@ -6,7 +6,7 @@ import { ruleRepository } from '../../repositories/RuleRepository';
 import { settingsRepository } from '../../repositories/SettingsRepository';
 import { transactionRepository } from '../../repositories/TransactionRepository';
 import { Category } from '../../types/finance';
-import { categorizationService } from '../CategorizationService';
+import { matchCategory } from '../RuleApplication';
 import { SECRET_KEYS, secureSecretStore } from '../messaging/SecureSecretStore';
 import { ExternalBankAccount } from './BankConnector';
 import { monobankConnector } from './MonobankConnector';
@@ -42,14 +42,14 @@ export interface MonobankSyncProgress {
   nextChunkAt: number;
 }
 
-export interface SyncRunOptions {
+interface SyncRunOptions {
   days?: SyncDaysOption;
   signal?: AbortSignal;
   onProgress?: (p: MonobankSyncProgress) => void;
   onChunkSaved?: () => void;
 }
 
-export interface MonobankSyncResult {
+interface MonobankSyncResult {
   syncedAccounts: number;
   importedCount: number;
   skippedDuplicates: number;
@@ -567,7 +567,7 @@ class MonobankSyncService {
             }
             if (tx.amount <= 0) continue;
 
-            const ruleCategoryId = categorizationService.matchCategory(tx.description, activeRules);
+            const ruleCategoryId = matchCategory(tx.description, activeRules);
             const matchedRuleCategory =
               ruleCategoryId && activeCategories.some((c) => c.id === ruleCategoryId && c.type === tx.type)
                 ? ruleCategoryId

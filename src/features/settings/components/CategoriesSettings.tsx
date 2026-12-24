@@ -16,9 +16,7 @@ import { MonthlyBudgetSource } from '../../../services/BudgetService';
 import { currencyService } from '../../../services/CurrencyService';
 import { Category, CategoryType } from '../../../types/finance';
 
-export { CATEGORY_ICON_KEYS };
-
-export const CATEGORY_COLOR_SWATCHES = [
+const CATEGORY_COLOR_SWATCHES = [
   '#10b981',
   '#22c55e',
   '#06b6d4',

@@ -2,13 +2,13 @@ import React, { memo } from 'react';
 import type { Locale } from '../../app/navigation';
 import { CrispAreaChart, type ChartTone } from '../charts/CrispAreaChart';
 
-export interface TrendPoint {
+interface TrendPoint {
   label: string;
   value: number;
   tooltipLabel?: string;
 }
 
-export interface TrendAreaChartProps {
+interface TrendAreaChartProps {
   data: TrendPoint[];
   deltaLabel?: string;
   positive?: boolean;

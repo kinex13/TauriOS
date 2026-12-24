@@ -3,7 +3,7 @@ import { nowUtcIso } from '../types/common';
 import { Account, AccountType, AccountWithBalance } from '../types/finance';
 import { BaseRepository } from './BaseRepository';
 
-export interface CreateAccountInput {
+interface CreateAccountInput {
   name: string;
   type: AccountType;
   currency?: string;

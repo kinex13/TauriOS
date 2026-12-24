@@ -1,4 +1,4 @@
-export type Failure = { operation: string; code: string; messageKey: string; retryable: boolean };
+type Failure = { operation: string; code: string; messageKey: string; retryable: boolean };
 export type Operation = { status: 'idle' | 'loading' | 'success' } | { status: 'error'; error: Failure };
 export function failure(operation: string, cause: unknown): Failure {
   const denied = cause instanceof Error && cause.name === 'NotAllowedError';

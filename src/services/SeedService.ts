@@ -7,7 +7,7 @@ import { ruleRepository } from '../repositories/RuleRepository';
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { tagRepository } from '../repositories/TaskRepository';
 
-export class SeedService {
+class SeedService {
   async ensureInitialData(locale?: Locale): Promise<void> {
     const effectiveLocale: Locale = locale ?? loadStoredLocale();
     const t = (en: string, ruText: string, ukText: string) => tr(effectiveLocale, en, ruText, ukText);

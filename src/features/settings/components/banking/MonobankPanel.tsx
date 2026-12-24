@@ -65,7 +65,7 @@ const MonobankAccountRow: React.FC<MonobankRowProps> = memo(
 );
 MonobankAccountRow.displayName = 'MonobankAccountRow';
 
-export interface MonobankSharedController {
+interface MonobankSharedController {
   monoMeta: MonobankStoredMeta;
   monoBusy: boolean;
   cooldownSec: number;

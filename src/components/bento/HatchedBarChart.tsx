@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState }
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
-export interface HatchedBarDetail {
+interface HatchedBarDetail {
   label: string;
   value: string | number;
   swatch?: 'accent' | 'hatch';
@@ -19,7 +19,7 @@ export interface HatchedBarItem {
   details?: HatchedBarDetail[];
 }
 
-export interface HatchedBarChartProps {
+interface HatchedBarChartProps {
   items: HatchedBarItem[];
   /** Y-axis tick labels from bottom to top, e.g. [0, 10, 20, 30, 40]. Defaults to [0, 25, 50, 75, 100]. */
   ticks?: (string | number)[] | false;

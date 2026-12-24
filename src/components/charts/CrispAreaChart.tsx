@@ -11,7 +11,7 @@ export interface CrispAreaPoint {
 
 export type ChartTone = 'accent' | 'info' | 'danger' | 'warn';
 
-export interface CrispAreaChartProps {
+interface CrispAreaChartProps {
   data: CrispAreaPoint[];
   /** Fixed CSS pixel height or `'100%'` to fill a flex/grid parent. Defaults to `180`. */
   height?: number | '100%';

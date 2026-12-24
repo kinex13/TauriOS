@@ -65,7 +65,7 @@ const PrivatBankAccountRow: React.FC<PrivatBankRowProps> = memo(
 );
 PrivatBankAccountRow.displayName = 'PrivatBankAccountRow';
 
-export interface PrivatBankSharedController {
+interface PrivatBankSharedController {
   pbMeta: PrivatBankStoredMeta;
   pbBusy: boolean;
   pbTokenInput: string;

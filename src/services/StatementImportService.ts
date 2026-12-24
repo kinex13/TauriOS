@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { ruleRepository } from '../repositories/RuleRepository';
 import { importBatchRepository, transactionRepository } from '../repositories/TransactionRepository';
 import { ColumnMapping, ParsedStatementRow } from '../types/finance';
-import { categorizationService } from './CategorizationService';
+import { matchCategory } from './RuleApplication';
 
 export interface RawStatementData {
   fileName: string;
@@ -162,7 +162,7 @@ class StatementImportService {
       const normalizedDesc = descRaw.toLowerCase().replace(/\s+/g, ' ');
       const hashInput = `${accountId}|${dateDay}|${absAmount.toFixed(2)}|${normalizedDesc}`;
       const importHash = await sha256Hex(hashInput);
-      const categoryId = categorizationService.matchCategory(descRaw, rules);
+      const categoryId = matchCategory(descRaw, rules);
 
       preliminary.push({
         rowIndex: i + 1,

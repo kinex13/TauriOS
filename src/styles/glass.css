@@ -10,15 +10,6 @@
     app-region: no-drag;
   }
 
-  /* Diagonal hatching — chart remainders and progress strips */
-  .bento-hatch {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      transparent 0 4px,
-      rgb(var(--hatch) / var(--hatch-alpha)) 4px 5.5px
-    );
-  }
-
   .bento-divider {
     height: 1px;
     width: 100%;

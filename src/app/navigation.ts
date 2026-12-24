@@ -2,7 +2,7 @@ export type NavSection = 'overview' | 'tasks' | 'calendar' | 'banking' | 'notes'
 
 export type Locale = 'en' | 'ru' | 'uk';
 
-export interface NavItem {
+interface NavItem {
   id: NavSection;
   labelEn: string;
   labelRu: string;
